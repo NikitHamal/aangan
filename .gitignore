@@ -1,0 +1,23 @@
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+.venv/
+# Builds
+/build/
+/core/build/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+/android/local.properties
+/android/keystore.properties
+*.jks
+/desktop/target/
+/server/db.sqlite3
+/server/media/
+# Content sources are fetched by tools/content; only the finished packs are kept
+/tools/content/cache/

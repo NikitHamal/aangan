@@ -1,0 +1,11 @@
+# Code from other projects
+
+| folder | from | licence |
+|---|---|---|
+| `engines/sakhiya_laya.hpp`, `laya_post.hpp`, `sakhiya/*.js` | [Sakhiya](https://github.com/NikitHamal/Sakhiya) by Nikit Hamal | MIT (code) |
+| `engines/shrota_gguf.hpp` | Shrota ASR by Nikit Hamal ([web version](https://github.com/NikitHamal/asr)) | used by its author |
+| `engines/glyph_gguf.hpp` | [Glyph OCR](https://github.com/prashantchataut/ocr) | MIT (code) |
+| `engines/tlm_gguf.hpp`, `transliteration/tlm.js` | [TransliterationLM](https://github.com/NikitHamal/transliteration) by Nikit Hamal | MIT |
+| `quickjs/` | [quickjs-ng](https://github.com/quickjs-ng/quickjs) 0.8 by Fabrice Bellard, Charlie Gordon and others | MIT |
+
+Local changes: `glyph_gguf.hpp`, `shrota_gguf.hpp` and `tlm_gguf.hpp` also take their WebAssembly SIMD paths when `engines/simd_from_wasm.h` provides those operations for SSE2 or NEON. Nothing else was changed.
