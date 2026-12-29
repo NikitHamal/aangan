@@ -1,8 +1,14 @@
 // The models that run on the device. Each downloads when asked for, runs in its own worker, and answers with a promise.
-import { download, kept, place } from './net.js';
+import { DownloadError, download, kept, place } from './net.js';
+import './runtimes.js';
 
 const WORKERS = { voice: { type: 'classic' }, ear: { type: 'module' }, eye: { type: 'module' }, keys: { type: 'module' }, 'ne-en': { type: 'module' }, 'en-ne': { type: 'module' } };
 const FILE = { 'ne-en': 'translate', 'en-ne': 'translate' };
+const RUNTIME_CACHE = globalThis.TOOL_RUNTIME_CACHE;
+const RUNTIMES = globalThis.TOOL_RUNTIMES;
+const runtimeFiles = id => RUNTIMES[id] || [];
+const runtimeUrl = file => new URL(file, place.base).href;
+const hasCaches = () => 'caches' in self && !!self.caches;
 let manifest = null;
 const running = {};
 
@@ -30,7 +36,12 @@ export const forWeb = tools => tools.map(t => { const files = t.files.filter(f =
 export async function has(id) {
   try {
     const tool = (await list()).find(t => t.id === id), names = new Set(await kept.names());
-    return tool.files.every(f => names.has(name(tool, f)));
+    if (!tool || !tool.files.every(f => names.has(name(tool, f)))) return false;
+    const files = runtimeFiles(id);
+    if (!files.length || !hasCaches()) return true;
+    const cache = await caches.open(RUNTIME_CACHE);
+    for (const f of files) if (!await cache.match(runtimeUrl(f), { ignoreSearch: true })) return false;
+    return true;
   } catch { return false; }
 }
 
@@ -46,11 +57,33 @@ export async function get(id, onProgress = () => {}, gate) {
     before += file.size;
     onProgress(before / tool.size);
   }
+  const files = runtimeFiles(id);
+  if (files.length && hasCaches()) {
+    const cache = await caches.open(RUNTIME_CACHE);
+    for (const f of files) {
+      if (gate) await gate();
+      const url = runtimeUrl(f);
+      if (await cache.match(url, { ignoreSearch: true })) continue;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(r.status);
+        await cache.put(url, r);
+      } catch (e) { throw e instanceof DownloadError ? e : new DownloadError('net'); }
+    }
+  }
 }
 
 export async function remove(id) {
   close(id);
   for (const n of await kept.names()) if (n.startsWith(`tool/${id}/`)) await kept.remove(n);
+  const files = runtimeFiles(id);
+  if (!files.length || !hasCaches()) return;
+  const candidates = new Set(files), keep = new Set();
+  for (const [other, list] of Object.entries(RUNTIMES)) {
+    if (other !== id && list.some(f => candidates.has(f)) && await has(other)) for (const f of list) keep.add(f);
+  }
+  const cache = await caches.open(RUNTIME_CACHE);
+  for (const f of files) if (!keep.has(f)) await cache.delete(runtimeUrl(f), { ignoreSearch: true });
 }
 
 export function close(id) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Copies the shared files into web/, which is served as it is. --check fails if a copy is out of date."""
-import pathlib, sys
+import pathlib, re, sys
 ROOT = pathlib.Path(__file__).parent.parent
 COPIES = {
     "spec/strings.json": "web/data/strings.json", "spec/icons.json": "web/data/icons.json", "spec/site.json": "web/data/site.json", "spec/sample/sample.json": "web/data/sample.json",
@@ -21,4 +21,19 @@ for a, b in COPIES.items():
         target.write_bytes(data)
 if stale and "--check" in sys.argv:
     sys.exit("Run tools/sync.py. Out of date: " + ", ".join(stale))
+if "--check" in sys.argv:
+    cached = set()
+    for rel in ("web/js/runtimes.js", "web/sw.js"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        cached.update(re.findall(r"['\"](engine/(?:shared|sakhiya)/[^'\"]+)['\"]", text))
+        for arr, prefix, suffix in re.findall(r"\[([^\]]+)\]\.map\(\w+\s*=>\s*`(engine/(?:shared|sakhiya)/)\$\{\w+\}([^`]+)`\)", text):
+            for item in re.findall(r"['\"]([^'\"]+)['\"]", arr):
+                cached.add(f"{prefix}{item}{suffix}")
+    missing = [b for b in COPIES.values() if b.startswith(("web/engine/shared/", "web/engine/sakhiya/")) and b[4:] not in cached]
+    if missing:
+        sys.exit("Not in web/js/runtimes.js or web/sw.js: " + ", ".join(missing))
+    runtimes_text = (ROOT / "web/js/runtimes.js").read_text(encoding="utf-8")
+    absent = [p for p in re.findall(r"['\"]((?:js|engine)/[^'\"]+)['\"]", runtimes_text) if not (ROOT / "web" / p).exists()]
+    if absent:
+        sys.exit("Missing runtime files in web/: " + ", ".join(absent))
 print(f"{len(COPIES)} shared files, {len(stale)} updated")
