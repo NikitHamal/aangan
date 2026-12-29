@@ -6,7 +6,7 @@ First version, for the UDAAN Provincial Hackathon.
 
 - Scan pages one after another, or open photos, PDFs, web articles and text.
 - Hear a page word by word, read it back, translate it between Nepali and English, look up and practise its words.
-- Everything runs on the device after one download. Translation over the internet is a choice.
+- Reading, speaking and listening run on the device after one download. The apps translate over the internet, if allowed; the web app can also translate on the device.
 - Whole documents are read and translated in the background, with pause and cancel.
 - Habre, an optional teacher to call or write to, with your own Gemini key.
 - Habre uses Aangan's own voice, ear, page reader and translator, finds news and Wikipedia articles, and opens links, photos and files.

@@ -21,7 +21,7 @@ The site is a folder of static files, and the web app downloads its tools from i
 
 **No build step for the web.** Plain modules, styles and HTML. Anyone can open a file and change it, and the site runs from any static host. `web/data` and `web/engine/shared` are copies that `tools/sync.py` keeps in step.
 
-**Our own engine for translation in the apps.** ONNX Runtime would make each app several times larger, and its current versions no longer support Windows 7. `core/src/translate.cpp` runs the same weights. The browser uses ONNX Runtime Web.
+**Our own engine for translation in the apps** (not offered to readers until the translators have a public download address). ONNX Runtime would make each app several times larger, and its current versions no longer support Windows 7. `core/src/translate.cpp` runs the same weights. The browser uses ONNX Runtime Web.
 
 **IndexedDB for storage, not the Cache API.** On a plain `http` address browsers switch off the Cache API, `crypto.subtle`, the camera and the microphone. Files, reading and translation still work there. Scanning and speaking need the https site or one of the native apps.
 

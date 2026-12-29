@@ -14,10 +14,10 @@ fn online(text: &str, from: &str) -> Result<String, Wrong> {
     let url = format!("https://api.mymemory.translated.net/get?langpair={from}%7C{}&q={}", target(from), quoted(text));
     let mut all = vec![];
     let r = request(&Ask { url: &url, ..Ask::default() }, &mut |_, b| { all.extend_from_slice(b); all.len() < 1 << 20 }).map_err(|_| "error.net")?;
-    if r.code == 429 { return Err("tr.limit") }
+    if r.code == 429 { return Err("tr.limit.day") }
     let o: Value = serde_json::from_slice(&all).map_err(|_| "error.net")?;
     let status = o["responseStatus"].as_u64().or_else(|| o["responseStatus"].as_str()?.parse().ok()).unwrap_or(0);
-    if status == 429 { return Err("tr.limit") }
+    if status == 429 { return Err("tr.limit.day") }
     let s = o["responseData"]["translatedText"].as_str().unwrap_or("");
     if r.code != 200 || status != 200 || s.is_empty() { return Err("error.net") }
     Ok(plain(s))

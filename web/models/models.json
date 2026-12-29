@@ -188,9 +188,6 @@
     {
      "name": "index.txt",
      "for": "app",
-     "urls": [
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/index.txt"
-     ],
      "parts": [
       "ne-en/index.txt"
      ],
@@ -199,18 +196,6 @@
     },
     {
      "name": "weights.bin",
-     "urls": [
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.0",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.1",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.2",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.3",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.4",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.5",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.6",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.7",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.8",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.9"
-     ],
      "parts": [
       "ne-en/weights.bin.0",
       "ne-en/weights.bin.1",
@@ -228,9 +213,6 @@
     },
     {
      "name": "pieces.json",
-     "urls": [
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/pieces.json"
-     ],
      "parts": [
       "ne-en/pieces.json"
      ],
@@ -284,9 +266,6 @@
     {
      "name": "index.txt",
      "for": "app",
-     "urls": [
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/index.txt"
-     ],
      "parts": [
       "en-ne/index.txt"
      ],
@@ -295,18 +274,6 @@
     },
     {
      "name": "weights.bin",
-     "urls": [
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.0",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.1",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.2",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.3",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.4",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.5",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.6",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.7",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.8",
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.9"
-     ],
      "parts": [
       "en-ne/weights.bin.0",
       "en-ne/weights.bin.1",
@@ -324,9 +291,6 @@
     },
     {
      "name": "pieces.json",
-     "urls": [
-      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/pieces.json"
-     ],
      "parts": [
       "en-ne/pieces.json"
      ],

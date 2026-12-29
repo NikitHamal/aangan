@@ -106,6 +106,7 @@ impl Hands {
 /// Makes sure that one of our own models is here, or says honestly why not.
 async fn mine(k: &str) -> Result<(), Sorry> {
     if on(|a| a.tools.has(k)) { return Ok(()) }
+    if !on(|a| a.offers(k)) { return Err("It cannot be downloaded here. Translation works over the internet instead.".into()) }
     if need(k, false).await { Ok(()) } else { Err("It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.".into()) }
 }
 /// Puts a question with one button to the reader.

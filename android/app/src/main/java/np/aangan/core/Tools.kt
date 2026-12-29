@@ -95,6 +95,9 @@ object Tools {
 
     fun has(id: String) = here[id] == true
 
+    /** Whether it can be had at all: the translators have no public address yet. */
+    fun offered(id: String) = has(id) || Net.mirror.isNotEmpty() || list().first { it.id == id }.files.all { it.bundled || it.urls.isNotEmpty() }
+
     suspend fun get(id: String, gate: suspend () -> Unit = {}, onPart: (Float) -> Unit = {}) {
         val tool = list().first { it.id == id }
         jobs.getOrPut(id) {

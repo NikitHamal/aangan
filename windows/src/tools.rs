@@ -109,6 +109,10 @@ fn bundled(tool: &str, f: &Part) -> Option<Vec<u8>> {
     miniz_oxide::inflate::decompress_to_vec(packed?).ok()
 }
 #[derive(Clone)] pub struct Tool { pub id: String, pub credit: String, pub link: String, files: Vec<Part>, /** bytes to download */ pub size: u64 }
+impl Tool {
+    /// Every file is either inside the program or has a public address.
+    pub fn public(&self) -> bool { self.files.iter().all(|f| f.bundled || !f.urls.is_empty()) }
+}
 
 type Job = Box<dyn FnOnce(&Result<Model, String>) + Send>;
 pub struct Tools { dir: PathBuf, pub list: Vec<Tool>, here: HashMap<String, bool>, running: HashMap<String, Sender<Job>> }

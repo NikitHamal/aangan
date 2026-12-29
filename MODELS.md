@@ -22,7 +22,7 @@ Everything here runs on the device, on the processor, after one download. `web/m
 
 **TransliterationLM** offers spellings to choose from.
 
-**IndicTrans2** was made for sentences. It can lose the sense of a very short line, a poem or a technical term. The original stays above the translation.
+**IndicTrans2** runs in the web app only: there is no public address for the Android and Windows apps to download it from. It was made for sentences. It can lose the sense of a very short line, a poem or a technical term. The original stays above the translation.
 
 **The dictionary** marks the words whose meaning a machine wrote.
 

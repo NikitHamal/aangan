@@ -1,6 +1,6 @@
 # Aangan
 
-Point a phone at a page. Aangan reads it aloud, translates it between Nepali and English, and explains any word you tap. It runs on the web, Android and Windows, and works without internet once its tools are downloaded.
+Point a phone at a page. Aangan reads it aloud, translates it between Nepali and English, and explains any word you tap. It runs on the web, Android and Windows, and reads and listens without internet once its tools are downloaded.
 
 Built for the UDAAN Provincial Hackathon, Sudurpashchim, problem ED-03: *How might we make curriculum-aligned digital educational content more accessible through Nepali and local languages?*
 
@@ -21,7 +21,7 @@ The curriculum already exists, on paper and in PDFs. Many students cannot use it
 
 - **Brings any page in.** Scan a book page after page, or open a photo, a PDF, a web article, or text that you write, paste or speak.
 - **Reads it to you.** Each word lights as it is said, on the text and on the picture.
-- **Translates it.** Whole pages or whole books, under the original text. On the device, or through a free service if you allow it.
+- **Translates it.** Whole pages or whole books, under the original text. The apps send the text to a free service if you allow it; the web app can also translate on the device.
 - **Explains words.** Tap one for its meaning, keep it, and Aangan asks about it again after a day, then after longer.
 - **Listens.** Read a sentence back and see which words were heard. There is no grade.
 - **Writes Nepali.** Type `hamro gaun` for हाम्रो गाउँ, or speak.
@@ -38,7 +38,7 @@ Nothing comes with the app. Each tool downloads when it is first needed and then
 | Sakhiya | speaks Nepali and English | 7.5 MB |
 | Shrota | writes spoken Nepali, follows reading aloud | 30.6 MB |
 | TransliterationLM | Roman letters to Nepali | 7.2 MB |
-| IndicTrans2 | translates, one file for each direction | 190 MB each |
+| IndicTrans2 | translates on the device in the web app, one file for each direction | 190 MB each |
 | Dictionary | Nepali and English words | 0.6 MB |
 
 The first four are small models made in Nepal. Where each came from, its licence and its limits: [MODELS.md](MODELS.md).

@@ -18,7 +18,8 @@ pub fn view(app: &mut App) -> El {
     kids.push(setting(app, "set.online", two(), &online, |a, v| { a.state.online = v; a.state.save() }));
     let head = |app: &App, k: &str| app.head(t(k)).pads([0.0, 20.0, 0.0, 0.0]);
     kids.push(head(app, "set.tools"));
-    for tool in app.tools.list.clone().into_iter().filter(|t| t.size > 0) { kids.push(tool_row(app, &tool)) }
+    let shown: Vec<_> = app.tools.list.iter().filter(|t| t.size > 0 && app.offers(&t.id)).cloned().collect();
+    for tool in shown { kids.push(tool_row(app, &tool)) }
     kids.push(app.fine(t("set.voice.note")));
     kids.push(head(app, "set.storage"));
     kids.push(app.lead(tf("set.storage.text", &[("n", number(app.docs.count()))])));

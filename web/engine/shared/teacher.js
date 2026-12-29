@@ -33,7 +33,7 @@ export const TOOLS = [
   tool('add_file', 'Lets the reader choose a PDF, photos or a text file, and opens it as a page.'),
   tool('note', 'Writes the reader\'s note on the open page.', { text: [S, 'The note.'], add: [B, 'Add to what is there. Otherwise it is replaced.'] }, ['text']),
   tool('correct', 'Replaces the text of a paragraph that was read wrongly.', { paragraph, text: [S, 'The right text.'] }, ['paragraph', 'text']),
-  tool('translate_text', 'Aangan\'s own translator puts any text into the other language, Nepali or English.', { text: [S, 'The text.'] }, ['text']),
+  tool('translate_text', 'Aangan\'s translator puts any text into the other language, Nepali or English.', { text: [S, 'The text.'] }, ['text']),
   tool('to_nepali', 'Aangan\'s own keyboard model writes Nepali that was typed with Roman letters, such as mero naam, in Devanagari.', { text: [S, 'The text in Roman letters.'] }, ['text']),
   tool('look_up', 'Finds a word in the Nepali and English dictionary.', { word: [S, 'The word.'] }, ['word']),
   tool('save_word', 'Keeps a word for the reader to practise.', { word: [S, 'The word.'], meaning: [S, 'A short meaning in the other language.'], sentence: [S, 'The sentence it came from.'] }, ['word', 'meaning']),

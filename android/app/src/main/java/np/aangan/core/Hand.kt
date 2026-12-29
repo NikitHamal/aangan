@@ -105,6 +105,7 @@ object Hand {
     /** Makes sure that one of our own models is here, or says honestly why not. */
     private suspend fun own(id: String) {
         if (Tools.has(id)) return
+        if (!Tools.offered(id)) throw Sorry("It cannot be downloaded here. Translation works over the internet instead.")
         if (!need(id)) throw Sorry("It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.")
     }
     /** Puts a question with one button to the reader. */

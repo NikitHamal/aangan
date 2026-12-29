@@ -5,7 +5,7 @@ Before you start: open the app once with internet and download the page reader, 
 1. **Scan.** Tap Scan pages and hold the phone over a textbook page. It is found, straightened and taken without a tap. No book at hand: Settings, or the sample page on the first screen.
 2. **Listen.** Tap Listen. Each word lights as it is said, and its paragraph lights on the photo.
 3. **Tap a word.** Its meaning opens. Save it.
-4. **Translate.** The English comes under each paragraph. Turn on airplane mode first to show that it stays on the phone.
+4. **Translate.** The English comes under each paragraph. On the phone this needs internet and asks first; in the web app, with the translator downloaded, it also works without.
 5. **Read aloud.** Tap Read aloud and read the first sentence. The words it heard turn green.
 6. **Bring a PDF** of a government textbook, open the menu and choose Translate everything. Leave the page. The work goes on above every screen, and can be paused.
 7. **Words.** Type `ghar` with Roman on. Then practise the word you saved.

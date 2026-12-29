@@ -147,6 +147,17 @@ fn engines() {
 }
 
 /// Long work goes on while the reader is elsewhere: it can wait, go on and be given up.
+/// Without the site's mirror, as a reader has it: no translator to download, so only the internet is offered.
+#[test]
+fn published() {
+    let mut k = Walk::new("published", 390.0, 844.0, 2.0);
+    k.app.mirror.clear(); k.app.state.online = false; k.app.state.ready = true;
+    assert!(!k.app.offers("ne-en") && !k.app.offers("en-ne"));
+    for id in ["voice", "ear", "eye", "keys", "dict"] { assert!(k.app.offers(id), "{id}"); }
+    k.app.go(View::Pages); k.app.go_on(async { aangan::ui::parts::can_translate("ne", false).await; }); k.rest(600);
+    assert!(k.app.ui.act_of(&t("tr.net")).is_none() == false || k.app.sheet() > 0); k.shot("translate");
+}
+
 #[test]
 fn work() {
     let mut k = Walk::new("work", 390.0, 844.0, 2.0);

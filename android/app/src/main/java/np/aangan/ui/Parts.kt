@@ -103,7 +103,7 @@ suspend fun canTranslate(from: String, patient: Boolean = false): Boolean {
     val done = CompletableDeferred<String>()
     Overlay.show(t("tr.title"), { done.complete("") }) { close ->
         val ways: @Composable (Modifier) -> Unit = { m ->
-            Way("download", t("tr.device"), t("tr.device.text", "size" to (size?.let(::sizeText) ?: "")), palette.indigo, m) { done.complete("device"); close() }
+            if (Tools.offered(id)) Way("download", t("tr.device"), t("tr.device.text", "size" to (size?.let(::sizeText) ?: "")), palette.indigo, m) { done.complete("device"); close() }
             Way("link", t("tr.net"), t("tr.net.text"), null, m) { done.complete("net"); close() }
         }
         if (wide()) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { ways(Modifier.weight(1f).fillMaxHeight()) } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ways(Modifier.fillMaxWidth()) }

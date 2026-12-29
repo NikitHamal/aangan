@@ -193,7 +193,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             try {
                 if (p.paras.any { it.tr == null } && !canTranslate(Tools.ask("langOf", p.text) as String)) { State.both = false; return@launch }
                 blocks.forEachIndexed { i, b -> if (b.para.tr == null && Translate.way(b.lang) != null) { part = ""; coming = i; b.para.tr = Translate.paragraph(b.para.text, b.lang) { part = it } } }
-            } catch (e: CancellationException) { throw e } catch (_: Translate.Limit) { Overlay.say(t("tr.limit")) } catch (e: Exception) { Overlay.say(t("error.net")) } finally { if (change === coroutineContext[Job]) coming = -1 }
+            } catch (e: CancellationException) { throw e } catch (_: Translate.Limit) { Overlay.say(t("tr.limit.day")) } catch (e: Exception) { Overlay.say(t("error.net")) } finally { if (change === coroutineContext[Job]) coming = -1 }
             Docs.save(doc)
         }
     }

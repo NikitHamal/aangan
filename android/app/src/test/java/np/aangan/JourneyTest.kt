@@ -165,6 +165,15 @@ class JourneyTest {
         run { Docs.remove(doc) }
     }
 
+    /** Without the site's mirror, as a reader has it: no translator to download, so only the internet is offered. */
+    @Test fun published() {
+        Net.mirror = ""; State.online = false
+        assertFalse(Tools.offered("ne-en")); assertFalse(Tools.offered("en-ne")); for (id in listOf("voice", "ear", "eye", "keys", "dict")) assertTrue(id, Tools.offered(id))
+        rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { np.aangan.ui.canTranslate("ne") } }
+        wait("the question") { there(t("tr.net")) }; assertFalse(there(t("tr.device"))); shot("phone-40-translate"); rule.runOnUiThread { Overlay.clear(); Nav.go(Route.Settings) }
+        wait("the tools") { there(t("tool.voice")) }; assertFalse(there(t("tool.ne-en")))
+    }
+
     /** A page on a dark table, a web article, and translation, all with the engines themselves. */
     @Test fun engines() {
         val sample = rule.activity.assets.open("sample.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }

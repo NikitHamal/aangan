@@ -86,8 +86,10 @@ pub async fn can_translate(from: &str, patient: bool) -> bool {
     on(|a| a.show(t("tr.title"), move |_| tell.tell(()), move |a| {
         let p = a.p;
         let size = a.tools.tool(key).map_or(String::new(), |t| size_text(t.size));
+        let offered = a.offers(key);
         let mut way = |n: i32, mark: &'static str, name: String, about: String, fill: Color, ink: Color| { let c = c.clone(); col(8.0, vec![icon(mark, ink, 24.0), text(name, NAME.at(18.0, 1.4), ink), text(about, SMALL, ink)]).full().pad(20.0, 20.0).fill(fill, 22.0).on(&mut a.ui, id(("way", n)), move |a| { c.set(n); a.close() }) };
-        let both = vec![way(1, "download", t("tr.device"), tf("tr.device.text", &[("size", size)]), p.indigo.fill, p.indigo.ink), way(2, "link", t("tr.net"), t("tr.net.text"), p.surface, p.ink)];
+        let mut both = vec![way(2, "link", t("tr.net"), t("tr.net.text"), p.surface, p.ink)];
+        if offered { both.insert(0, way(1, "download", t("tr.device"), tf("tr.device.text", &[("size", size)]), p.indigo.fill, p.indigo.ink)); }
         vec![if a.ui.wide() { row(12.0, both.into_iter().map(El::grow).collect()).align(Side::Start).full() } else { col(12.0, both).full() }]
     }));
     told.await;

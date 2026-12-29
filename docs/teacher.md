@@ -27,7 +27,7 @@ Habre works with the same tools as the reader, and with our own models on the de
 | listen to the reader read, and see which words were clear | Shrota, our speech recognition |
 | read the print in front of the camera or in a photo, and keep it as a page | Glyph, our page reader |
 | turn Roman typing into Nepali | our TransliterationLM |
-| translate a text, or a whole document in the background | IndicTrans2 on the device |
+| translate a text, or a whole document in the background | IndicTrans2 on the device in the web app; MyMemory over the internet, if allowed |
 | find news in Nepali or English, and Wikipedia articles | the public feeds of the newspapers, and Wikipedia |
 | open a link, a headline he found, or a file that the reader picks | the same reader that "Link" and "File" use |
 

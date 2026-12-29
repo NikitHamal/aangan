@@ -49,8 +49,8 @@ impl App {
         a
     }
     pub fn source(&self) -> Source { Source { mirror: self.mirror.clone() } }
-    /// Asks for the list of tools.
-
+    /// Whether a tool can be had at all: the translators have no public address yet.
+    pub fn offers(&self, id: &str) -> bool { self.tools.has(id) || !self.mirror.is_empty() || self.tools.tool(id).is_some_and(|t| t.public()) }
     // Where the reader is. Tabs replace each other; everything else is laid on top and taken off again.
     pub fn go(&mut self, view: View) {
         self.close();

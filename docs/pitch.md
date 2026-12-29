@@ -3,7 +3,7 @@
 Three minutes, with the product open the whole time. Bring a real textbook.
 
 1. **The problem (25 s).** Hold up the book. "Every student in Sudurpashchim has this. The curriculum is already in it. But at seven in the evening, if you do not understand this page, there is nobody to ask."
-2. **The page speaks (50 s).** Airplane mode on. Scan the page in front of the judges. Play it, let the words light up, tap one for its meaning, translate the page. "No internet. The page reader, the voice, the speech recognition and the Roman typing are small models made in Nepal. The first three together are 46 megabytes."
+2. **The page speaks (50 s).** Airplane mode on. Scan the page in front of the judges. Play it, let the words light up, tap one for its meaning. "No internet. The page reader, the voice, the speech recognition and the Roman typing are small models made in Nepal. The first three together are 46 megabytes." Then turn the internet on and translate the page.
 3. **Read back (20 s).** Read one sentence aloud and show the words it heard. "It does not mark children. It only offers the missed words again."
 4. **A whole book (20 s).** Open a textbook PDF, choose Translate everything, leave the page, show the work going on.
 5. **Habre (45 s).** Internet on. Call him, ask in Nepali about the page. He opens it, points and draws. "He is optional and needs an adult's own key. Everything you saw before works without him."

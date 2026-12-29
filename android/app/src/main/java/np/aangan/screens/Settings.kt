@@ -25,7 +25,7 @@ private fun <T> Setting(name: String, options: List<Pair<T, String>>, chosen: T,
 @Composable
 fun SettingsScreen() {
     val scope = rememberCoroutineScope()
-    val tools = remember { Tools.list().filter { it.size > 0 } }
+    val tools = remember { Tools.list().filter { it.size > 0 && Tools.offered(it.id) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
             Title(t("nav.settings"))
