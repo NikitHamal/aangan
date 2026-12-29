@@ -50,7 +50,7 @@ export async function get(id, onProgress = () => {}, gate) {
 
 export async function remove(id) {
   close(id);
-  for (const n of await kept.names()) if (n.startsWith(`tool/${id}/`)) await kept.remove(n);
+  await kept.removePrefix(`tool/${id}/`);
 }
 
 export function close(id) {
@@ -60,9 +60,10 @@ export function close(id) {
 function open(id, copy = '') {
   return running[id + copy] ??= (async () => {
     const tool = (await list()).find(t => t.id === id), files = {};
-    for (const f of tool.files) {
-      files[f.name] = await kept.get(name(tool, f));
-      if (!files[f.name]) throw new Error('not downloaded');
+    const data = await kept.getMany(tool.files.map(f => name(tool, f)));
+    for (let i = 0; i < tool.files.length; i++) {
+      if (!data[i]) throw new Error('not downloaded');
+      files[tool.files[i].name] = data[i];
     }
     const worker = new Worker(new URL(`./tools/${FILE[id] || id}-worker.js`, import.meta.url), WORKERS[id]);
     const waiting = new Map();
