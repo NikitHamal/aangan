@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> emptyList()
-        }
+        }.filter { Bring.allowed(this, it) }
         val text = (intent?.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: if (Build.VERSION.SDK_INT >= 23) intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) else null)?.toString()?.trim().orEmpty()
         if (files.isEmpty() && text.isEmpty()) return
         State.ready = true
