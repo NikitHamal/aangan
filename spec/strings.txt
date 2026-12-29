@@ -163,8 +163,21 @@ set.server.text | An address on the school network, such as http://192.168.1.10:
 set.server.ok | Connected | जोडियो
 set.server.bad | No answer from this address. | यो ठेगानाबाट जवाफ आएन।
 set.about | About | बारेमा
-set.about.text | Books: Let's Read, The Asia Foundation, and the writers, artists and translators named in each book. Voice by Sakhiya. Powered by Shrota ASR by Nikit Hamal and Glyph OCR. Pictures of dots: details from Kailari, drawn by Mitthu Tharu. | किताब: Let's Read, The Asia Foundation र प्रत्येक किताबमा नाम भएका लेखक, चित्रकार र अनुवादक। आवाज: Sakhiya। Shrota ASR (निकित हमाल) र Glyph OCR ले चलेको। थोप्लाका चित्र: कैलारी किताबबाट, चित्रकार मिठ्ठु थारू।
+set.about.text | Books: Let's Read, The Asia Foundation, and the writers, artists and translators named in each book. Voice by Sakhiya. Powered by Shrota ASR by Nikit Hamal and Glyph OCR. Wall painting: details from Kailari, drawn by Mitthu Tharu. | किताब: Let's Read, The Asia Foundation र प्रत्येक किताबमा नाम भएका लेखक, चित्रकार र अनुवादक। आवाज: Sakhiya। Shrota ASR (निकित हमाल) र Glyph OCR ले चलेको। भित्ते चित्र: कैलारी किताबबाट, चित्रकार मिठ्ठु थारू।
 set.voice.note | The Nepali voice is made by a computer. Tharu is only ever a real person's recording. | नेपाली आवाज कम्प्युटरले बनाएको हो। थारू आवाज भने सधैँ साँचो मान्छेको मात्र हुन्छ।
 save | Save | सेभ
 kb | {n} KB | {n} केबी
 mb | {n} MB | {n} एमबी
+home.ne | Nepali, and I am learning English | नेपाली, अङ्ग्रेजी सिक्दै छु
+home.other | My language is not here | मेरो भाषा यहाँ छैन
+home.other.text | You can add it in Studio, with a speaker of your language. | स्टुडियोमा, आफ्नो भाषाका वक्तासँग मिलेर थप्न सकिन्छ।
+dty | डोटेली | डोटेली
+bho | भोजपुरी | भोजपुरी
+mai | मैथिली | मैथिली
+mgp | मगर | मगर
+read.others | In {lang} | {lang}मा
+reader.sentence | Read this sentence | यो वाक्य पढ
+reader.nextsentence | Next sentence | अर्को वाक्य
+practice.start | Start | सुरु गरौँ
+install | Install the app | एप राख
+studio.shared | Shared at school | विद्यालयमा बाँडिएका

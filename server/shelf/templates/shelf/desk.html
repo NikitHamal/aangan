@@ -1,0 +1,16 @@
+{% extends "shelf/base.html" %}
+{% block page %}
+<header class="top"><h1>Sent by the class</h1><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="button quiet">Sign out</button></form></header>
+<section><h2>Waiting</h2>
+{% for x, lang in waiting %}
+  <article class="tool"><div><strong>{{ x.title }}, {{ lang }}</strong><p>By {{ x.by }}. {{ x.pages }} written, {{ x.recorded }} recorded, {{ x.checked }} checked by a second person.</p><a class="fine" href="{% url 'layer' x.key %}">Download to listen</a></div>
+  <form class="actions" method="post" action="{% url 'decide' x.key %}">{% csrf_token %}<button class="button" name="state" value="shared">Share with everyone</button><button class="button quiet" name="state" value="declined">Decline</button></form></article>
+{% empty %}<p>Nothing is waiting.</p>{% endfor %}
+</section>
+{% if done %}<section><h2>Decided</h2>
+{% for x, lang in done %}
+  <article class="tool"><div><strong>{{ x.title }}, {{ lang }}</strong><p>By {{ x.by }}. {{ x.get_state_display }}.</p></div>
+  <form method="post" action="{% url 'decide' x.key %}">{% csrf_token %}<button class="button quiet" name="state" value="waiting">Move back to waiting</button></form></article>
+{% endfor %}
+</section>{% endif %}
+{% endblock %}

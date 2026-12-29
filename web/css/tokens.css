@@ -1,0 +1,148 @@
+/* Consica Labs design tokens, version 2.0, the ones Aangan uses. docs/design.md explains them. */
+:root,
+[data-consica-theme="light"],
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces and text */
+  --cs-bg:#fff;
+  --cs-surface-1:#f6f6f8;
+  --cs-surface-2:#ededf1;
+  --cs-surface-3:#dedfe5;
+  --cs-petal:#fff;
+  --cs-line:#dedfe5;
+  --cs-line-strong:#c3c5ce;
+  --cs-ink:#16120e;
+  --cs-ink-secondary:#484951;
+  --cs-ink-tertiary:#676873;
+  --cs-inverse:#16120e;
+  --cs-on-inverse:#fdfcfa;
+  --cs-accent:#c4391d;
+  --cs-selection:#f7d58e;
+  --cs-scrim:rgba(22,18,14,.42);
+
+  /* The painted border: Kailari red and green on wall white */
+  --wall:#fff;
+  --wall-red:#d01f42;
+  --wall-green:#25805d;
+  --wall-line:#1d1a18;
+
+  /* Tones: a ground, the ink that reads on it, and the deeper tide that rises on hover */
+  --cs-translit:#e4f0e3;
+  --cs-translit-ink:#2c6741;
+  --cs-translit-tide:#bfdfc1;
+  --cs-voice:#fbe5e6;
+  --cs-voice-ink:#a3384e;
+  --cs-voice-tide:#f5c3d0;
+  --cs-recognition:#fcf0d5;
+  --cs-recognition-ink:#9a5e08;
+  --cs-recognition-tide:#f7dc9c;
+  --cs-indigo:#dde5f8;
+  --cs-indigo-ink:#1c3276;
+  --cs-indigo-tide:#c3d1f3;
+
+  /* The one luminous button. The same in both themes. */
+  --cs-action:#171411;
+  --cs-action-hover:#29241c;
+  --cs-action-border:#c08b33;
+  --cs-action-ink:#fff;
+}
+[data-consica-theme="dark"],
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --cs-bg:#0b0c10;
+  --cs-surface-1:#17181e;
+  --cs-surface-2:#212229;
+  --cs-surface-3:#30323b;
+  --cs-petal:#1c1d24;
+  --cs-line:#32343e;
+  --cs-line-strong:#4a4c58;
+  --cs-ink:#f4efe7;
+  --cs-ink-secondary:#c6c7cd;
+  --cs-ink-tertiary:#a6a8b4;
+  --cs-inverse:#f4efe7;
+  --cs-on-inverse:#0f0d0b;
+  --cs-accent:#f07454;
+  --cs-selection:#6b4b12;
+  --cs-scrim:rgba(0,0,0,.6);
+
+  --wall:#fbf8f3;
+
+  --cs-translit:#162419;
+  --cs-translit-ink:#9ad2a8;
+  --cs-translit-tide:#234a30;
+  --cs-voice:#2d1a20;
+  --cs-voice-ink:#f3a8b8;
+  --cs-voice-tide:#56273a;
+  --cs-recognition:#2c2311;
+  --cs-recognition-ink:#f1c267;
+  --cs-recognition-tide:#4f3b14;
+  --cs-indigo:#1e2c4e;
+  --cs-indigo-ink:#b4cbff;
+  --cs-indigo-tide:#2b4070;
+
+
+  --cs-action:#171411;
+  --cs-action-hover:#29241c;
+  --cs-action-border:#c08b33;
+  --cs-action-ink:#fff;
+
+
+}
+
+/* The same in both themes. The selector list keeps these available inside an embedded, scoped theme. */
+:root,
+[data-consica-theme],
+[data-theme] {
+  --cs-focus:2px solid var(--cs-accent);
+  --cs-focus-offset:3px;
+
+  --cs-font-sans:'Aangan Sans',system-ui,sans-serif;
+  --cs-font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+
+  /* Type: rem with a little vw, so zoom and the reader's own text size work */
+  --cs-text-title:clamp(2.125rem,1.5rem + 1.85vw,3.75rem);
+  --cs-text-head:clamp(1.5rem,1.3rem + .6vw,2.125rem);
+  --cs-text-row:clamp(1.25rem,1.1rem + .5vw,1.75rem);
+  --cs-text-sub:clamp(1.1875rem,1.1rem + .3vw,1.5rem);
+  --cs-text-lead:clamp(1.0625rem,1rem + .2vw,1.25rem);
+  --cs-text-article:clamp(1.0625rem,1.03rem + .12vw,1.1875rem);
+  --cs-text-body:1.0625rem;
+  --cs-text-small:.9375rem;
+  --cs-text-compact:.8125rem;
+  --cs-track-title:-.045em;
+  --cs-track-head:-.035em;
+  --cs-track-row:-.03em;
+  --cs-track-sub:-.025em;
+
+  --cs-radius-control:12px;
+  --cs-radius-row:18px;
+  --cs-radius-art:22px;
+  --cs-radius-panel:26px;
+  --cs-radius-portrait:50%;
+  --cs-radius-pill:999px;
+
+  --cs-gutter:clamp(16px,2.5vw,36px);
+  --cs-gap-section:clamp(2.5rem,4.4vw,5rem);
+  --cs-gap-grid:12px;
+  --cs-gap-segment:3px;
+  --cs-measure:42rem;
+  --cs-measure-article:44rem;
+  --cs-hit:44px;
+
+  --cs-ease-out:cubic-bezier(.2,.8,.2,1);
+  --cs-ease:cubic-bezier(.2,0,0,1);
+  --cs-ease-search:cubic-bezier(.16,1,.3,1);
+  --cs-ease-turn:cubic-bezier(.77,0,.175,1);
+  --cs-time-color:.16s;
+  --cs-time-press:.25s;
+  --cs-time-shape:.35s;
+  --cs-time-open:.65s;
+}
+@media (max-width:900px) {
+  :root, [data-consica-theme], [data-theme] { --cs-radius-panel:22px; --cs-gap-grid:10px; }
+}
+
+
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important; } }
