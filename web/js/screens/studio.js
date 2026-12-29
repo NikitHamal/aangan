@@ -112,7 +112,7 @@ export function writing(value, lang, onchange) {
 async function edit(layer, page, go, back) {
   const info = shelf.book(layer.book);
   if (!shelf.isHere(layer.book) && !await fetchBook(info)) { go('studio', true); return home(go); }
-  const book = await shelf.open(layer.book), total = book.pages.length, body = el('div', { class: 'edit' }), langName = t(layer.lang);
+  const book = await shelf.open(layer.book), total = book.pages.length, body = el('div', { class: 'edit' }), sounds = el('div', { class: 'actions' }), langName = t(layer.lang);
   let recorder = null, timer = 0, draft = null;
   const flush = async () => { clearTimeout(timer); if (draft) { draft = null; await shelf.saveLayer(layer); } };
   const put = change => { layer.pages[page] = { ...(layer.pages[page] || { text: '', audio: false }), state: 'draft', checkedBy: '', ...change }; };
@@ -154,21 +154,22 @@ async function edit(layer, page, go, back) {
       Object.entries(p.text).filter(([l]) => l !== layer.lang).map(([l, x]) => el('div', { class: 'given', lang: l }, el('small', {}, t(l)), el('p', {}, x))),
       given ? el('div', { class: 'given strong', lang: layer.lang }, el('small', {}, langName), el('p', {}, given))
         : el('div', {}, el('small', {}, t('studio.write', { lang: langName })), writing(mine.text || '', layer.lang, text => { put({ text: text.trim() ? text : '' }); draft = true; drawStatus(); clearTimeout(timer); timer = setTimeout(flush, 500); })),
-      el('div', { class: 'actions' }, record, play), el('div', { class: 'actions' }, status, tick)));
+      el('div', { class: 'actions' }, status, tick)));
+    sounds.replaceChildren(record, play);
     drawStatus();
     before.style.visibility = page ? 'visible' : 'hidden'; after.style.visibility = page < total - 1 ? 'visible' : 'hidden';
   }
   const turn = async way => { if (page + way < 0 || page + way >= total) return; if (recorder) { recorder.stop(); recorder = null; } sound.stop(); await flush(); page += way; draw(); };
   const before = iconButton('back', t('back'), () => turn(-1), { class: 'icon-button round' }), after = iconButton('next', t('next'), () => turn(1), { class: 'icon-button round' });
-  const share = button(t('studio.save'), async () => { await flush(); saveFile(await shelf.shareLayer(layer), `${titleOf(info).replace(/[\\/:*?"<>|\s]+/g, '-')}-${layer.lang}.aangan`); }, { icon: 'share' });
-  const send = place.school && button(t('studio.send'), async () => {
+  const share = iconButton('share', t('studio.save'), async () => { await flush(); saveFile(await shelf.shareLayer(layer), `${titleOf(info).replace(/[\\/:*?"<>|\s]+/g, '-')}-${layer.lang}.aangan`); });
+  const send = place.school && iconButton('send', t('studio.send'), async () => {
     await flush();
     try { const r = await fetch(new URL('api/layers', place.base), { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: await shelf.shareLayer(layer) }); if (!r.ok) throw new Error(r.status); say(t('studio.sent')); } catch { say(t('set.server.bad')); }
-  }, { icon: 'share' });
+  });
   const remove = iconButton('trash', t('studio.delete'), () => {
     const box = sheetOf(t('studio.delete'), el('p', { class: 'lead' }, `${titleOf(info)} · ${langName}`), el('div', { class: 'actions' }, button(t('studio.delete'), async () => { draft = null; clearTimeout(timer); await shelf.removeLayer(layer.id); box.close(); go('studio', true); }, { kind: 'danger' }), button(t('cancel'), () => box.close())));
   });
-  const view = el('div', { class: 'studio' }, el('header', {}, iconButton('close', t('close'), () => back('studio')), el('strong', {}, `${titleOf(info)} · ${langName}`), count, remove, meter), body, el('footer', {}, before, el('div', { class: 'actions' }, share, send), after));
+  const view = el('div', { class: 'studio' }, el('header', {}, iconButton('close', t('close'), () => back('studio')), el('strong', {}, `${titleOf(info)} · ${langName}`), count, share, send, remove, meter), body, el('footer', {}, before, sounds, after));
   draw();
   return { view, full: true, title: titleOf(info), close() { recorder?.stop(); recorder = null; sound.stop(); flush(); book.close(); } };
 }

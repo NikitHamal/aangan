@@ -15,7 +15,7 @@ const server = spawn('python3', ['run.py', port], { cwd: root, env: { ...process
     await s.saveLayer({ id: 'ltest', book: '603230bd', lang: 'dty', by: 'Speaker', consent: true, pages: { 0: { text: 'x', state: 'checked', checkedBy: 'Other' } } });
     location.hash = '#/studio/ltest';
   });
-  await p.click('.studio footer .actions .button:nth-child(2)');
+  await p.click('.studio header .icon-button:nth-of-type(3)');
   await p.waitForSelector('.note');
   assert.equal((await (await fetch(at + 'api/layers')).json()).layers.length, 0);
   // The teacher accepts it, and a second device finds it

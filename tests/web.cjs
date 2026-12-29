@@ -62,8 +62,7 @@ const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('con
     await p.waitForSelector('.under [aria-pressed=true]', { timeout: 60000 });
     await p.locator('textarea').pressSequentially('hamro ', { delay: 60 });
     await p.waitForFunction(() => document.querySelector('textarea').value.startsWith('हाम्रो'), null, { timeout: 30000 });
-    await p.click('.desk .aloud'); await wait(1500); await p.click('.desk .aloud');
-    await p.click('.desk .actions .button:has-text("सुन") >> visible=true').catch(() => {});
+    await p.click('footer .aloud'); await wait(1500); await p.click('footer .aloud');
     await p.click('.desk .small:not(.under *) >> visible=true');
     await p.fill('.sheet input', 'Test Speaker'); await p.click('.sheet .gold');
     assert(await p.isVisible('.sheet'), 'the speaker cannot check their own page');
@@ -71,9 +70,9 @@ const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('con
     await p.waitForSelector('.status[data-ok=yes]');
   });
   await step('sharing a layer and opening it again', async () => {
-    const [file] = await Promise.all([p.waitForEvent('download'), p.click('footer .actions .button')]);
+    const [file] = await Promise.all([p.waitForEvent('download'), p.click('.studio header .icon-button:nth-of-type(2)')]);
     const saved = path.join(tmp, 'layer.aangan'); await file.saveAs(saved);
-    await p.click('header .icon-button[title]:nth-of-type(2)').catch(() => {});
+    await p.click('.studio header .icon-button:last-of-type');
     await p.click('.sheet .danger');
     await p.waitForSelector('.ways'); assert.equal(await p.locator('.list button').count(), 0);
     const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('.ways button:nth-child(3)')]);
