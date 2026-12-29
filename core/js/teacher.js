@@ -2,7 +2,17 @@
 // The three apps bring those and run this same file, so a call and a chat behave the same everywhere.
 import { HOW, PICTURES } from './how.js';
 export const LIVE = 'gemini-4-live';
-export const MODELS = [{ id: 'gemini-helium', name: 'Gemini Helium' }, { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' }];
+export const VOICES = [
+  { id: 'Leda', label: 'teacher.voice.Leda', about: 'teacher.voice.Leda.about' },
+  { id: 'Kore', label: 'teacher.voice.Kore', about: 'teacher.voice.Kore.about' },
+  { id: 'Aoede', label: 'teacher.voice.Aoede', about: 'teacher.voice.Aoede.about' },
+  { id: 'Puck', label: 'teacher.voice.Puck', about: 'teacher.voice.Puck.about' },
+  { id: 'Charon', label: 'teacher.voice.Charon', about: 'teacher.voice.Charon.about' },
+];
+export const MODELS = [
+  { id: 'gemini-helium', name: 'Gemini Helium', label: 'teacher.model.fast', about: 'teacher.model.fast.about' },
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', label: 'teacher.model.deep', about: 'teacher.model.deep.about' },
+];
 const HOST = 'generativelanguage.googleapis.com';
 export const SOCKET = `wss://${HOST}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
 /** What Google allows a free key each minute in a call. It publishes no daily limit for this model. */
@@ -196,6 +206,56 @@ export function makeCall({ voice = 'Leda', app = 'ne', now = '', before = [] } =
 /** Microphone sound, 16 kHz mono 16 bit in base64, and a camera picture, as they are sent. */
 export const sound = data => `{"realtimeInput":{"audio":{"data":"${data}","mimeType":"audio/pcm;rate=16000"}}}`;
 export const frame = data => `{"realtimeInput":{"video":{"data":"${data}","mimeType":"image/jpeg"}}}`;
+
+/**
+ * One receive-only voice preview: opens a short Live session without a microphone, asks for a one-sentence greeting
+ * in the chosen voice, emits { chunk: base64 } for each 24 kHz PCM piece, and ends with { close: true }, { over: kind }.
+ */
+export function makeSample({ voice = 'Leda', app = 'ne' } = {}) {
+  let out = [], ended = false, got = false, up = false;
+  const view = { state: 'loading', tokens: 0, error: '' };
+  const todo = x => { out.push(x); }, take = () => { const o = out; out = []; return o; };
+  const finish = kind => { if (ended) return; ended = true; up = false; view.state = 'over'; view.error = kind; todo({ close: true }); todo({ over: kind }); };
+  return {
+    view,
+    start() { todo({ open: true }); return take(); },
+    opened() {
+      if (ended) return take();
+      todo({ send: JSON.stringify({ setup: {
+        model: 'models/' + LIVE,
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+        systemInstruction: { parts: [{ text: app === 'ne'
+          ? 'You are Habre, a warm teacher in Aangan. Say only one short friendly greeting in Nepali (about five words), such as "नमस्ते, म हाब्रे हुँ। आज के पढौँ?"'
+          : 'You are Habre, a warm teacher in Aangan. Say only one short friendly greeting in English (about six words), such as "Hello, I am Habre. What shall we read?"' }] },
+      } }) });
+      return take();
+    },
+    message(raw) {
+      const m = parse(raw);
+      if (!m || ended) return take();
+      if (m.setupComplete && !up) {
+        up = true;
+        todo({ send: JSON.stringify({ realtimeInput: { text: app === 'ne' ? 'Greet the reader in Nepali now.' : 'Greet the reader in English now.' } }) });
+      }
+      if (m.usageMetadata?.totalTokenCount) view.tokens += m.usageMetadata.totalTokenCount;
+      const c = m.serverContent;
+      if (c) {
+        for (const p of c.modelTurn?.parts || []) if (p.inlineData?.data) { got = true; todo({ chunk: p.inlineData.data }); }
+        if (c.turnComplete) finish(got ? '' : 'empty');
+      }
+      if (m.error) finish(failure({ http: m.error.code, message: m.error.message }).kind);
+      return take();
+    },
+    closed(why) {
+      if (ended) return take();
+      const f = failure(why);
+      finish(got && f.kind === 'ended' ? '' : f.kind);
+      return take();
+    },
+    ready: () => up,
+    end() { finish(''); return take(); },
+  };
+}
 
 /**
  * One answer in the written chat. Like the call: ask() and the others give { fetch: { url, body } }, { tool }, { over } to do,

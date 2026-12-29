@@ -30,6 +30,13 @@ export function playSpeech({ wav, rate, marks }, onWord) {
   });
 }
 export const playFile = async bytes => start(await new Promise((ok, no) => context().decodeAudioData(bytes.slice(0), ok, no)));
+/** Plays 16-bit mono PCM samples (such as a 24 kHz voice preview) without requesting microphone access. */
+export function playPcm(samples, rate = 24000) {
+  if (!samples.length) return Promise.resolve(true);
+  const buffer = context().createBuffer(1, samples.length, rate), d = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) d[i] = samples[i] / 32768;
+  return start(buffer);
+}
 
 /** Hears when somebody has finished: true after a pause that follows speech. Given how loud each moment is and how long. */
 export function ending() {

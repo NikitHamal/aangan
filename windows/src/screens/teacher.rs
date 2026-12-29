@@ -1,6 +1,6 @@
 //! The teacher: setting up the key, and then the conversation.
 use super::{settings::setting, *};
-use crate::{app::*, bring, hand, net, store::*, task::{away, on}, teacher::{self as core, Answer, Message, VOICES}, tools, ui::{kit::*, parts::{say_it, Box1}, text::*}};
+use crate::{app::*, bring, hand, net, store::*, task::{away, on}, teacher::{self as core, Answer, Message}, tools, ui::{kit::*, parts::{say_it, Box1}, text::*}};
 use serde_json::{json, Value};
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::Arc};
 
@@ -67,18 +67,36 @@ fn setup(app: &mut App) {
 
 fn options(app: &mut App) {
     app.go_on(core::count(Value::Null));
-    app.show(t("teacher.options"), |_| {}, |a| {
+    app.show(t("teacher.options"), |a| { core::stop_preview(a); core::clear_preview_error(a); }, |a| {
         let p = a.p;
-        let (voice, model, models) = (a.state.voice.clone(), a.state.model.clone(), a.teacher.models());
-        let mut kids = vec![setting(a, "teacher.voice", VOICES.iter().map(|v| (v.to_string(), v.to_string())).collect(), &voice, |a, v| { a.state.voice = v; a.state.save() })];
-        kids.push(setting(a, "teacher.model", models.iter().map(|m| (m.0.clone(), m.1.rsplit(' ').next().unwrap_or("").to_string())).collect(), &model, |a, v| { a.state.model = v; a.state.save() }));
+        let (voice, model, voices, models) = (a.state.voice.clone(), a.state.model.clone(), a.teacher.voices(), a.teacher.models());
+        let active_voice = voices.iter().find(|v| v.id == voice).or_else(|| voices.first()).cloned();
+        let active_model = models.iter().find(|m| m.id == model).or_else(|| models.first()).cloned();
+        let mut voice_kids = vec![setting(a, "teacher.voice", voices.iter().map(|v| (v.id.clone(), t(&v.label))).collect(), &voice, |a, v| {
+            a.state.voice = v; a.state.save(); core::stop_preview(a); core::clear_preview_error(a);
+        })];
+        let status = a.teacher.preview.as_ref().map(|x| x.status.borrow().clone()).unwrap_or_else(|| "idle".into());
+        let busy = status != "idle";
+        let listen_label = t(match status.as_str() { "playing" => "teacher.voice.stop", "loading" => "teacher.voice.loading", _ => "teacher.voice.listen" });
+        let listen = a.button(id("voice preview"), listen_label, Btn::Voice, Some(if busy { "stop" } else { "speaker" }), move |a| {
+            if a.teacher.preview.is_some() { core::stop_preview(a) } else { let v = a.state.voice.clone(); core::preview_voice(a, v) }
+        });
+        let mut detail = vec![];
+        if let Some(v) = &active_voice { detail.push(a.fine(format!("{} {}", t(&v.about), t("teacher.voice.next"))).most(420.0)) }
+        detail.push(listen);
+        voice_kids.push(flow(16.0, 10.0, detail).justify(Side::Between).full());
+        if !a.teacher.preview_error.is_empty() { voice_kids.push(text(t(&format!("teacher.error.{}", a.teacher.preview_error)), SMALL, p.accent)) }
+        let mut kids = vec![col(10.0, voice_kids).full()];
+        let mut model_kids = vec![setting(a, "teacher.model", models.iter().map(|m| (m.id.clone(), t(&m.label))).collect(), &model, |a, v| { a.state.model = v; a.state.save() })];
+        if let Some(m) = &active_model { model_kids.push(a.fine(format!("{} {}", t(&m.about), t("teacher.model.next")))) }
+        kids.push(col(10.0, model_kids).full());
         let used = a.teacher.used.clone();
         let mut l = vec![a.name(t("teacher.used"))];
         match used["models"].as_object().filter(|m| !m.is_empty()) {
             None => l.push(a.lead(t("teacher.used.none"))),
             Some(all) => for (k, m) in all {
                 let s = m["seconds"].as_u64().unwrap_or(0);
-                l.push(a.small(models.iter().find(|x| x.0 == *k).map_or_else(|| t("teacher.call"), |x| x.1.clone())));
+                l.push(a.small(models.iter().find(|x| x.id == *k).map_or_else(|| t("teacher.call"), |x| t(&x.label))));
                 let what = if s > 0 { tf("teacher.used.call", &[("n", number(((s + 30) / 60).max(1)))]) } else { tf("teacher.used.chat", &[("n", number(m["requests"].as_u64().unwrap_or(0)))]) };
                 l.push(a.body(format!("{what} · {}", tf("teacher.used.tokens", &[("n", number(m["tokens"].as_u64().unwrap_or(0)))]))));
                 if m["full"] == true { l.push(text(t("teacher.used.full"), NAME, p.accent)) }

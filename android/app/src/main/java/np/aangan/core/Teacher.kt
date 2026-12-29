@@ -59,8 +59,9 @@ interface Hands {
  * while the reader looks around. core/js/teacher.js decides what is said and when; it runs in the native core.
  */
 object Teacher {
-    class Model(val id: String, val name: String)
-    val voices = listOf("Leda", "Kore", "Aoede", "Puck", "Charon")
+    class Voice(val id: String, val label: String, val about: String)
+    class Model(val id: String, val name: String, val label: String, val about: String)
+    var voices = listOf<Voice>(); private set
     var models = listOf<Model>(); private set
     var liveModel = ""; private set
     /** Other addresses, for the tests. */
@@ -75,6 +76,13 @@ object Teacher {
     private lateinit var about: JSONObject
     val thread = mutableStateListOf<Message>()
     var used by mutableStateOf(JSONObject()); private set
+    var previewStatus by mutableStateOf("idle"); private set
+    var previewVoiceId by mutableStateOf(""); private set
+    var previewError by mutableStateOf(""); private set
+    private val sampleCache = mutableMapOf<String, ShortArray>()
+    private var previewJob: Job? = null
+    private var previewSocket: WebSocket? = null
+    private var previewRun: Talk? = null
     /** Says something to the reader, whatever is on the screen. */
     var say: (String) -> Unit = {}
 
@@ -83,7 +91,8 @@ object Teacher {
         offered = JSONObject(context.assets.open("site.json").use { it.reader().readText() }).optBoolean("teacher")
         if (!offered) return
         about = own("about") as JSONObject
-        models = about.getJSONArray("models").objects().map { Model(it.getString("id"), it.getString("name")) }
+        voices = about.getJSONArray("voices").objects().map { Voice(it.getString("id"), it.getString("label"), it.getString("about")) }
+        models = about.getJSONArray("models").objects().map { Model(it.getString("id"), it.getString("name"), it.getString("label"), it.getString("about")) }
         liveModel = about.getString("live")
         withContext(Dispatchers.IO) { Triple(read("key"), read("thread"), read("used")) }.let { (k, all, u) ->
             key = k?.optString("key").orEmpty()
@@ -98,7 +107,7 @@ object Teacher {
     private fun keep() = write("thread", JSONObject().put("all", JSONArray(thread.takeLast(120).map { m -> JSONObject().put("who", m.who).put("text", m.text).put("photo", m.photo).put("error", m.error).put("board", m.board?.raw) })))
 
     val ready get() = key.isNotEmpty()
-    fun forget() { hangUp(); answer?.stop(); key = ""; File(folder, "key.json").delete() }
+    fun forget() { stopPreview(); hangUp(); answer?.stop(); key = ""; sampleCache.clear(); File(folder, "key.json").delete() }
     fun clear() { shown = ""; answer?.stop(); thread.clear(); keep() }
     suspend fun count(add: JSONObject = JSONObject()) {
         used = own("count", used, System.currentTimeMillis(), add) as JSONObject
@@ -248,9 +257,77 @@ object Teacher {
     }
     fun clock(s: Int) = "${number(s / 60)}:${if (s % 60 < 10) number(0) else ""}${number(s % 60)}"
 
+    /** Receive-only voice preview with session-level in-memory cache; never requests microphone permission. */
+    fun stopPreview() {
+        previewJob?.cancel(); previewJob = null
+        previewRun?.over = true; previewRun = null
+        previewSocket?.close(); previewSocket = null
+        previewStatus = "idle"; previewVoiceId = ""
+    }
+    fun clearPreviewError() { previewError = "" }
+    fun previewVoice(voice: String = State.voice) {
+        if (previewStatus != "idle" && previewVoiceId == voice) { stopPreview(); return }
+        stopPreview()
+        if (!ready) { previewError = "key"; return }
+        val cacheKey = "$voice:${State.app}"
+        fun playSamples(pcm: ShortArray) {
+            previewStatus = "playing"; previewVoiceId = voice; previewError = ""
+            previewJob = scope.launch {
+                try { Sound.play(pcm, 24000) } finally { if (previewVoiceId == voice && previewStatus == "playing") { previewStatus = "idle"; previewVoiceId = "" } }
+            }
+        }
+        sampleCache[cacheKey]?.let { playSamples(it); return }
+        previewStatus = "loading"; previewVoiceId = voice; previewError = ""
+        val parts = mutableListOf<ShortArray>()
+        var total = 0
+        var timeout: Job? = null
+        val run = object : Talk("sample") {
+            var tokens = 0L
+            override fun show(r: JSONObject) { tokens = r.getJSONObject("view").optLong("tokens", tokens) }
+            override fun act(todo: JSONObject) {
+                when {
+                    todo.has("open") -> {
+                        lateinit var w: WebSocket
+                        w = WebSocket("${live ?: about.getString("socket")}?key=${java.net.URLEncoder.encode(key, "UTF-8")}",
+                            { main.post { if (previewSocket === w && !over) step("opened") } },
+                            { m -> main.post { if (previewSocket === w && !over) step("message", m) } },
+                            { http, close, why -> main.post { if (previewSocket === w && !over) { previewSocket = null; step("closed", JSONObject().put("http", http).put("close", close).put("message", why)) } } })
+                        previewSocket = w
+                    }
+                    todo.has("close") -> { previewSocket?.close(); previewSocket = null }
+                    todo.has("send") -> previewSocket?.send(todo.getString("send"))
+                    todo.has("chunk") -> {
+                        val raw = Base64.decode(todo.getString("chunk"), Base64.DEFAULT)
+                        val count = raw.size / 2
+                        if (count > 0) {
+                            val pcm = ShortArray(count) { (raw[2 * it + 1].toInt() shl 8 or (raw[2 * it].toInt() and 255)).toShort() }
+                            parts += pcm; total += count
+                        }
+                    }
+                    todo.has("over") -> {
+                        timeout?.cancel(); over = true; previewRun = null; previewSocket?.close(); previewSocket = null
+                        val why = todo.getString("over")
+                        if (tokens > 0) spend("model" to liveModel, "requests" to 1, "tokens" to tokens, "full" to (why == "limit"))
+                        if (why.isNotEmpty()) { previewStatus = "idle"; previewVoiceId = ""; previewError = why; return }
+                        if (total == 0) { previewStatus = "idle"; previewVoiceId = ""; previewError = "empty"; return }
+                        val all = ShortArray(total); var at = 0; for (p in parts) { p.copyInto(all, at); at += p.size }
+                        sampleCache[cacheKey] = all
+                        playSamples(all)
+                    }
+                }
+            }
+        }
+        previewRun = run
+        previewJob = scope.launch {
+            timeout = launch { delay(15000); if (previewRun === run && !run.over) { run.over = true; previewRun = null; previewSocket?.close(); previewSocket = null; previewStatus = "idle"; previewVoiceId = ""; previewError = "net" } }
+            run.begin(JSONObject().put("voice", voice).put("app", State.app))
+        }
+    }
+
     /** Starts a call. The microphone must be allowed by now. */
     suspend fun startCall(): Boolean {
         if (call != null || !ready) return call != null
+        stopPreview()
         answer?.stop()
         val me = Call()
         me.sound = CallSound(app, { b -> val ear = me.ear; if (ear != null) ear(b) else if (me.sends) me.socket?.send(me.piece[0] + b + me.piece[1]) }, { on -> me.sounding = on; if (call === me) me.talk.run.step("sounding", on) })
