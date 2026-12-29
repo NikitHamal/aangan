@@ -10,10 +10,10 @@ import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
 import * as jobs from '../jobs.js';
-import * as hands from '../hands.js';
+import * as bridge from '../bridge.js';
 import { set, site, sizeText, state, t } from '../state.js';
 
-hands.app.canTranslate = canTranslate;
+bridge.app.canTranslate = canTranslate;
 
 /** Lets the reader choose how to translate, the first time. */
 export async function canTranslate(from, patient) {
@@ -139,7 +139,7 @@ export default async function page({ id, extra, go, back }) {
   let ready = null;
   const draw = () => (ready = drawNow());
   async function drawNow() {
-    const mine = n, p = now(); hands.opened(doc, n);
+    const mine = n, p = now(); bridge.opened(doc, n);
     stop(); blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     count.textContent = t('page.of', { n: n + 1, total: doc.pages.length });
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
@@ -187,7 +187,7 @@ export default async function page({ id, extra, go, back }) {
     const out = () => doc.pages.map(p => (p.paras || []).map(x => x.t + (state.both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
     const work = (label, i, make) => el('button', { type: 'button', onclick: async () => { box.close(); if (doc.from !== 'pdf' && doc.pages.some(p => p.state !== 'read') && !await need('eye', true)) return; if (!await make()) say(t('job.nothing')); } }, icon(i), t(label));
     const box = sheet(bring.nameOf(doc), el('div', { class: 'menu' },
-      site.teacher && el('button', { type: 'button', onclick: () => { box.close(); hands.app.ask(t('ask.page', { name: bring.nameOf(doc) })); } }, icon('teacher'), t('page.ask')),
+      site.teacher && el('button', { type: 'button', onclick: () => { box.close(); bridge.app.ask(t('ask.page', { name: bring.nameOf(doc) })); } }, icon('teacher'), t('page.ask')),
       doc.pages.some(p => p.state !== 'read') && doc.pages.length > 1 && work('page.readall', 'text', () => jobs.readAll(doc)),
       doc.pages.length > 1 && work('page.translateall', 'translate', async () => await canTranslate(langOf(docs.textOf(doc.pages.find(p => p.paras?.length) || {})), true) ? jobs.translateAll(doc) : true),
       el('button', { type: 'button', onclick: () => { box.close(); const input = el('input', { type: 'text', value: doc.title, maxLength: 80, 'aria-label': t('page.rename') }), b = sheet(t('page.rename'), el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); doc.title = input.value.trim(); await docs.save(doc); title.textContent = bring.nameOf(doc); b.close(); } }, input, el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('save'))))); input.focus(); } }, icon('write'), t('page.rename')),

@@ -4,6 +4,7 @@ import { count, failure, frame, LIVE, makeAnswer, makeCall, MODELS, SOCKET, soun
 import { makeBoard, photo } from './board.js';
 import { openCamera, openSound } from './call-sound.js';
 import { act, app, now } from './hands.js';
+import { setCall, wakeDock } from './bridge.js';
 import * as found from './found.js';
 import { ending, record, stop as silent } from './sound.js';
 import { kept } from './net.js';
@@ -22,8 +23,11 @@ export const watch = f => { watchers.add(f); return () => watchers.delete(f); };
 let soon = 0;
 export const tell = () => { soon ||= setTimeout(() => { soon = 0; watchers.forEach(f => f()); }, 40); };
 
-export async function load() {
-  key = (await read('teacher/key.json'))?.key || ''; used = await read('teacher/used.json'); thread = ((await read('teacher/thread.json')) || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
+let loaded = null;
+export function load() {
+  return loaded ||= (async () => {
+    key = (await read('teacher/key.json'))?.key || ''; used = await read('teacher/used.json'); thread = ((await read('teacher/thread.json')) || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
+  })();
 }
 const keep = () => { clearTimeout(saving); saving = setTimeout(() => kept.put('teacher/thread.json', JSON.stringify(thread.slice(-120))), 400); };
 export const ready = () => !!key;
@@ -52,9 +56,9 @@ export async function startCall() {
   if (call || !key) return !!call;
   answer?.stop();
   const me = { from: Date.now(), muted: false, held: 0, board: makeBoard(null, innerWidth >= 900 ? innerWidth * .6 - 110 : innerWidth - 72), camera: null, view: null, audio: null };
-  call = me;  // taken before the first wait, so that two taps make one call
+  call = me; setCall(true); wakeDock('teacher');  // taken before the first wait, so that two taps make one call
   try { me.audio = await openSound({ onPiece: b => { if (me.ear) me.ear(b); else if (me.ready()) me.ws.send(sound(b)); }, onSounding: on => { me.sounding = on; run(me.machine.sounding(on)); } }); }
-  catch (e) { console.warn(e); if (call === me) call = null; say(t('call.nomic')); tell(); return false; }
+  catch (e) { console.warn(e); if (call === me) { call = null; setCall(false); } say(t('call.nomic')); tell(); return false; }
   if (call !== me) { me.audio.close(); return false; }
   me.machine = makeCall({ voice: state.voice, app: state.app, now: now(), before: thread.slice(-12) });
   me.view = me.machine.view;
@@ -88,7 +92,7 @@ export async function startCall() {
   function finish(why) {
     if (call !== me) return;
     if (me.held) silent();
-    call = null; me.ear?.(null);
+    call = null; setCall(false); me.ear?.(null);
     clearInterval(me.tick); clearTimeout(me.timer); me.camera?.close(); me.audio.close(); me.awake?.release?.();
     const s = Math.round((Date.now() - me.from) / 1000);
     spend({ model: LIVE, seconds: s, requests: 1, full: why === 'limit' });
@@ -104,7 +108,7 @@ export async function startCall() {
 }
 /** The face Habre makes now. */
 export const mood = () => (call ? (call.glad > Date.now() ? 'happy' : call.muted && call.view?.state === 'listening' ? 'muted' : call.view?.state || 'connecting') : answer ? answer.view.state : 'idle');
-export const hangUp = () => { if (call?.machine) call.run(call.machine.end()); else call = null; };
+export const hangUp = () => { if (call?.machine) call.run(call.machine.end()); else { call = null; setCall(false); } };
 export const mute = on => { if (!call) return; call.muted = on; call.audio?.mute(on); tell(); };
 export const write2 = text => call?.run(call.machine.write(text));
 export async function camera(on, facing) {
@@ -168,6 +172,7 @@ export async function ask(text, photo = '') {
   thread.push(mine, reply); keep();
   const machine = makeAnswer({ model: state.model, app: state.app, now: now(), before, ask: mine.text, image: photo }), stopper = new AbortController();
   const me = answer = { view: machine.view, reply, stop: () => run(machine.stop()) };
+  wakeDock('teacher');
   const slate = makeBoard(null, Math.min(innerWidth - 96, 560));  // one for the whole answer, also when he writes and draws at once
   const mine2 = { board: async (what, x) => { const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: async f => { stopper.signal.addEventListener('abort', silent); try { return await f(); } finally { stopper.signal.removeEventListener('abort', silent); } }, end: () => {}, live: false,
     picture: async () => (shown ? (await fetch('data:image/jpeg;base64,' + shown)).blob() : null), found: list => { reply.found = list.slice(0, 8); tell(); }, camera: () => false,

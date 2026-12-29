@@ -9,6 +9,7 @@ import { writing } from '../writing.js';
 import { t } from '../state.js';
 
 export default async function screen({ go, back }) {
+  await teacher.load();
   const face = avatar(320, teacher.mood, () => teacher.call?.audio?.level() || { mic: 0, voice: 0, bright: .5 }), board = boardView(teacher.call?.board || makeBoard(), { drawn: () => teacher.showBoard(false), look: () => teacher.showBoard(true), big: on => view.classList.toggle('big-board', on) }), eye = el('div', { class: 'eye', hidden: true });
   const state = el('span', { class: 'state', 'aria-live': 'polite' }), clock = el('span', { class: 'count' }), me = el('p', { class: 'mine' }), you = el('p', { class: 'theirs' }), captions = el('div', { class: 'captions' }, me, you);
   const act = (i, key, f, kind = '') => el('button', { type: 'button', class: 'act ' + kind, onclick: f }, el('span', {}, icon(i)), el('b', {}, t(key)));

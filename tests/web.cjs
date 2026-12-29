@@ -27,6 +27,31 @@ async function spoken(p, wav) {
   }, SAID)));
 }
 const tests = {
+  async startup(b) {
+    const audit = async (name, state) => {
+      const c = await b.newContext({ viewport: { width: 390, height: 780 }, serviceWorkers: 'block' }), p = await c.newPage();
+      watch(p, name);
+      const cdp = await c.newCDPSession(p);
+      await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+      if (state) await p.addInitScript(s => { localStorage.aangan ??= s; }, JSON.stringify(state));
+      const seen = [];
+      p.on('request', r => { const u = new URL(r.url()).pathname; if (u.endsWith('.js')) seen.push(u); });
+      await p.goto(at + 'app/');
+      await p.waitForFunction(() => !document.body.classList.contains('loading'));
+      await c.close();
+      return seen;
+    };
+    await step('cold startup skips optional modules', async () => {
+      const cold = await audit('startup-start', null);
+      for (const bad of ['/js/teacher.js', '/js/hands.js', '/js/dock.js', '/js/jobs.js', '/js/avatar-view.js', '/engine/shared/teacher.js']) {
+        assert(!cold.includes(bad), `cold start should not fetch ${bad}: ${cold.join(', ')}`);
+      }
+      const returning = await audit('startup-pages', ready);
+      for (const bad of ['/js/teacher.js', '/js/hands.js', '/js/dock.js', '/js/avatar-view.js', '/engine/shared/teacher.js']) {
+        assert(!returning.includes(bad), `returning pages load should not fetch ${bad}: ${returning.join(', ')}`);
+      }
+    });
+  },
   async start(b) {
     const p = await open(b, 'start', null);
     await step('getting started, then the sample page', async () => {
@@ -270,7 +295,7 @@ const tests = {
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher', 'work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['startup', 'start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher', 'work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   await b.close(); server.kill(); fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(failed.length || problems.length ? 1 : 0);

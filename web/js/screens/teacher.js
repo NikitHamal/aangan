@@ -42,6 +42,7 @@ function options(redraw) {
 export const blocks = text => marks(text).map(b => el('p', { class: b.kind, lang: langOf(b.runs.map(r => r.t).join('')) }, b.kind === 'li' && el('i', {}, b.n ? b.n + '.' : '–'), el('span', {}, b.runs.map(r => (r.b ? el('b', {}, r.t) : r.t)))));
 
 export default async function screen({ go }) {
+  await teacher.load();
   const again = () => go('teacher', true);
   if (!teacher.ready()) {
     const big = avatar(220, () => 'happy');

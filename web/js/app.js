@@ -4,9 +4,7 @@ import { calm, ease, el, icon, loadIcons, move, say } from './ui.js';
 import * as docs from './docs.js';
 import * as words from './words.js';
 import { stop } from './sound.js';
-import * as teacher from './teacher.js';
-import * as hands from './hands.js';
-import { drawDock } from './dock.js';
+import * as bridge from './bridge.js';
 
 const SCREENS = {
   start: () => import('./screens/start.js'), pages: () => import('./screens/pages.js'), page: () => import('./screens/page.js'), scan: () => import('./screens/scan.js'),
@@ -15,7 +13,12 @@ const SCREENS = {
 };
 const TABS = ['pages', 'words', 'teacher', 'settings'];
 const main = document.getElementById('main'), nav = document.getElementById('nav');
-let current = null, turn = 0;
+let current = null, turn = 0, dock = null, dockLoad = null, dockTeacher = false;
+function mountDock(withTeacher = false) {
+  if (withTeacher) dockTeacher = true;
+  if (dock) { dock.drawDock(current?.name || 'pages', go, dockTeacher); return; }
+  dockLoad ||= import('./dock.js').then(m => { dock = m; dock.drawDock(current?.name || 'pages', go, dockTeacher); return m; });
+}
 
 export const go = (path, replace) => { if (replace) { history.replaceState(history.state, '', '#/' + path); show(); } else if (location.hash === '#/' + path) show(); else location.hash = '#/' + path; };
 // An entry that was reached from inside the app is marked, so that Back never leaves the app
@@ -33,7 +36,7 @@ function drawNav(name, full) {
 
 async function show() {
   const mine = ++turn, [name = 'pages', id, extra] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  if (name === 'call' && !teacher.call && state.ready) return go('teacher', true);
+  if (name === 'call' && !bridge.hasCall() && state.ready) return go('teacher', true);
   const wanted = state.ready ? (SCREENS[name] && name !== 'start' ? name : 'pages') : 'start';
   stop();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -42,7 +45,7 @@ async function show() {
   if (mine !== turn) { screen.close?.(); return; }
   const old = current;
   current = { name: wanted, ...screen, page: screen.page };
-  drawDock(wanted, go);
+  if (dock) dock.drawDock(wanted, go, dockTeacher);
   drawNav(wanted, !!screen.full);
   document.title = screen.title ? screen.title + ' · ' + t('app') : t('app');
   main.replaceChildren(screen.view);
@@ -55,15 +58,23 @@ async function show() {
   screen.shown?.();
 }
 
-hands.app.go = go;
-hands.app.screen = () => current || { name: 'pages' };
+bridge.app.go = go;
+bridge.app.screen = () => current || { name: 'pages' };
+bridge.app.canTranslate = async (from, patient) => (await SCREENS.page()).canTranslate(from, patient);
 /** A question that starts somewhere else in the app. */
-hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('teacher'); if (teacher.ready()) teacher.ask(text); };
+bridge.app.ask = async text => {
+  const teacher = await import('./teacher.js');
+  await teacher.load();
+  if (teacher.call) return teacher.write2(text);
+  go('teacher');
+  if (teacher.ready()) teacher.ask(text);
+};
+bridge.onWakeDock(mountDock);
 
 (async () => {
   apply();
   const root = new URL('../data/', import.meta.url);
-  await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
+  await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load()]);
   addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
   watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
   await show();

@@ -7,7 +7,7 @@ import { translate, way } from './translate.js';
 import { langOf } from '../engine/shared/page.js';
 import { button, el, icon, iconButton, sheet } from './ui.js';
 import { need } from './tool-card.js';
-import { app } from './hands.js';
+import { app } from './bridge.js';
 import { site, t } from './state.js';
 
 export const sayIt = async text => { if (await need('voice')) await sound.playSpeech(await tools.say(text, langOf(text))); };

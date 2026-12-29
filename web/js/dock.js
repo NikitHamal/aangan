@@ -1,13 +1,18 @@
 // What goes on while the reader is somewhere else: long work, and a call or an answer from Habre. It stands above the tabs.
 import * as jobs from './jobs.js';
-import * as teacher from './teacher.js';
-import { avatar } from './avatar-view.js';
 import { el, icon, iconButton, move } from './ui.js';
 import { t } from './state.js';
 
 const dock = el('div', { id: 'dock' });
-let screen = '', go = () => {}, face = null;
+let screen = '', go = () => {}, face = null, teacher = null, avatar = null, teacherLoad = null;
 const rows = new Map();
+
+function ensureTeacher() {
+  if (teacher || teacherLoad) return;
+  teacherLoad = Promise.all([import('./teacher.js'), import('./avatar-view.js')]).then(([tMod, aMod]) => {
+    teacher = tMod; avatar = aMod.avatar; teacher.watch(draw); draw();
+  });
+}
 
 function jobRow(j) {
   const name = el('strong'), note = el('small'), pause = iconButton('pause', t('job.pause'), () => (j.state === 'paused' ? j.resume() : j.pause()));
@@ -35,13 +40,14 @@ function faceRow() {
   };
   return row;
 }
-export function drawDock(name, open) {
+export function drawDock(name, open, withTeacher = false) {
   if (name) { screen = name; go = open; }
-  if (!dock.isConnected) { document.body.append(dock); jobs.watch(draw); teacher.watch(draw); if (self.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock', dock.offsetHeight ? dock.offsetHeight + 12 + 'px' : '0px')).observe(dock); }
+  if (!dock.isConnected) { document.body.append(dock); jobs.watch(draw); if (self.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock', dock.offsetHeight ? dock.offsetHeight + 12 + 'px' : '0px')).observe(dock); }
+  if (withTeacher) ensureTeacher();
   draw();
 }
 function draw() {
-  const list = jobs.list(), talk = (teacher.call && screen !== 'call') || (teacher.answer && screen !== 'teacher' && !teacher.call);
+  const list = jobs.list(), talk = !!teacher && ((teacher.call && screen !== 'call') || (teacher.answer && screen !== 'teacher' && !teacher.call));
   for (const [j, row] of rows) if (!list.includes(j)) { row.remove(); rows.delete(j); }
   for (const j of list) { if (!rows.has(j)) { const r = jobRow(j); rows.set(j, r); dock.prepend(r); enter(r); } rows.get(j).draw(); }
   if (talk && !face) { dock.append(face = faceRow()); enter(face); } else if (!talk && face) { face.remove(); face = null; }

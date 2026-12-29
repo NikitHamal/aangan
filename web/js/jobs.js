@@ -7,6 +7,7 @@ import { translate, way } from './translate.js';
 import { langOf } from '../engine/shared/page.js';
 import { say } from './ui.js';
 import { state, t } from './state.js';
+import { wakeDock } from './bridge.js';
 
 const all = [], watchers = new Set();
 export const list = () => all.filter(j => j.state !== 'done');
@@ -27,7 +28,7 @@ function add(job, work) {
   j.resume = () => { if (j.state === 'paused') { j.state = j.was; j.go?.(); tell(); } };
   j.cancel = () => { j.state = 'cancelled'; j.go?.(); all.splice(all.indexOf(j) >>> 0, 1); tell(); };
   j.step = (done, total = j.total) => { j.done = done; j.total = total; tell(); };
-  all.push(j); tell();
+  all.push(j); wakeDock(); tell();
   const run = async () => {
     try {
       await j.gate(); j.state = 'running'; tell();

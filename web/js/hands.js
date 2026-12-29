@@ -15,12 +15,11 @@ import * as sound from './sound.js';
 import { button, el, sheet } from './ui.js';
 import { need } from './tool-card.js';
 import { set, state, t } from './state.js';
+import { app, clearOpened, lastPage, opened } from './bridge.js';
 
-/** app.js fills these in: go(path) opens a screen, screen() is what is open: { name, page? }. */
-export const app = { go: () => {}, screen: () => ({ name: 'pages' }) };
-let last = null;  // the page that was open last, so that "this page" still means something on another screen
-export const opened = (doc, n) => { last = { id: doc.id, n }; };
-const pageNow = () => { const p = app.screen().page; if (p) return { doc: p.doc, n: p.n, api: p }; const doc = last && docs.find(last.id); return doc ? { doc, n: Math.min(last.n, doc.pages.length - 1) } : null; };
+/** app.js fills these in via bridge.js: go(path) opens a screen, screen() is what is open: { name, page? }. */
+export { app, opened };
+const pageNow = () => { const p = app.screen().page; if (p) return { doc: p.doc, n: p.n, api: p }; const last = lastPage(), doc = last && docs.find(last.id); return doc ? { doc, n: Math.min(last.n, doc.pages.length - 1) } : null; };
 const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 const numbered = (p, most = 9000) => { let left = most; return (p.paras || []).map((x, i) => { const s = left > 0 ? cut(x.t, left) : ''; left -= s.length; return s && { paragraph: i + 1, text: s, ...(x.tr && { translation: cut(x.tr, 600) }) }; }).filter(Boolean); };
 const about = (doc, n) => ({ id: doc.id, title: bring.nameOf(doc), kind: { scan: 'scan', pdf: 'PDF', link: 'web article', text: 'text' }[doc.from] || doc.from, page: n + 1, pages: doc.pages.length });
@@ -187,7 +186,7 @@ const DO = {
     set(change); return 'Changed.';
   },
   async rename_page({ title }) { const { doc } = which(); doc.title = cut(String(title), 80); await docs.save(doc); app.screen().page?.redraw(); return 'Renamed.'; },
-  async delete_page({ id }) { const { doc } = which(id); if (!await confirm(t('page.delete'), bring.nameOf(doc), t('delete'))) return 'The reader kept it.'; const open = app.screen().page?.doc === doc; await docs.remove(doc.id); if (last?.id === doc.id) last = null; if (open) app.go('pages'); return 'Deleted.'; },
+  async delete_page({ id }) { const { doc } = which(id); if (!await confirm(t('page.delete'), bring.nameOf(doc), t('delete'))) return 'The reader kept it.'; const open = app.screen().page?.doc === doc; await docs.remove(doc.id); clearOpened(doc.id); if (open) app.go('pages'); return 'Deleted.'; },
   async board(x, hands) { return hands.board('board', x); },
   async draw(x, hands) { return hands.board('draw', x); },
   async end_call(_, hands) { hands.end(); return 'Say goodbye.'; },
