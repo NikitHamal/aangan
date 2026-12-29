@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,7 @@ import np.aangan.Ask
 import np.aangan.Nav
 import np.aangan.Route
 import np.aangan.core.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import np.aangan.ui.*
 import org.json.JSONArray
@@ -63,9 +65,9 @@ import org.json.JSONArray
 /** A sentence, where it begins in its paragraph, and where each of its words begins. */
 class Sent(val text: String, val lang: String, val words: List<String>, val starts: List<Int>, val block: Int)
 class Block(val para: Para, val text: String, val lang: String, val sents: List<Sent>, val head: Boolean)
-private enum class Mark { now, ask, good, soft }
-private enum class Stage { opening, reading, need, failed, ready }
-private class Result(val sentence: Int, val good: Int, val total: Int)
+internal enum class Mark { now, ask, good, soft }
+internal enum class Stage { opening, reading, need, failed, ready }
+internal class Result(val sentence: Int, val good: Int, val total: Int)
 
 private suspend fun blocks(paras: List<Para>): List<Block> = paras.mapIndexed { i, para ->
     var text = ""
@@ -78,11 +80,24 @@ private suspend fun blocks(paras: List<Para>): List<Block> = paras.mapIndexed { 
 }
 
 /** A page: what is on it, what is being heard, and what is being said. */
-private class Reader(val context: Context, override val doc: Doc, start: Int, val scope: CoroutineScope) : OpenPage {
+internal class Reader(val context: Context, override val doc: Doc, start: Int, val scope: CoroutineScope) : OpenPage {
     override var n by mutableIntStateOf(start)
     var stage by mutableStateOf(Stage.opening)
     var line by mutableStateOf(0 to 0)
-    var blocks by mutableStateOf(emptyList<Block>())
+    private var _blocks by mutableStateOf(emptyList<Block>())
+    var blocks: List<Block>
+        get() = _blocks
+        set(value) {
+            val flat = value.flatMap { it.sents }
+            sents = flat
+            blockOf = IntArray(flat.size) { flat[it].block }
+            var at = 0
+            firstSent = IntArray(value.size) { i -> at.also { at += value[i].sents.size } }
+            paraMarks = List(value.size) { mutableStateMapOf() }
+            markedBlocks.clear()
+            activeBlock = null
+            _blocks = value
+        }
     var seen by mutableIntStateOf(0)          // goes up when the picture of this page is there
     var photo by mutableStateOf(false)        // phones show the picture or the text
     var hearing by mutableStateOf(false)
@@ -92,16 +107,64 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
     var coming by mutableIntStateOf(-1)       // the paragraph that is being translated
     var part by mutableStateOf("")
     var pointed by mutableIntStateOf(-1)      // the paragraph that the teacher points at
-    val marks = mutableStateMapOf<Pair<Int, Int>, Mark>()
+    var sents: List<Sent> = emptyList()
+        private set
+    private var blockOf = IntArray(0)
+    private var firstSent = IntArray(0)
+    private var paraMarks: List<SnapshotStateMap<Pair<Int, Int>, Mark>> = emptyList()
+    private val emptyMarks = mutableStateMapOf<Pair<Int, Int>, Mark>()
+    private val markedBlocks = mutableSetOf<Int>()
+    var activeBlock by mutableStateOf<Int?>(null)
+        private set
     val page get() = doc.pages[n]
-    val sents get() = blocks.flatMap { it.sents }
     private var work: Job? = null
     private var change: Job? = null
     private var sound: Job? = null
 
+    fun marksOf(block: Int): SnapshotStateMap<Pair<Int, Int>, Mark> = paraMarks.getOrElse(block) { emptyMarks }
+    fun markAt(k: Pair<Int, Int>): Mark? = blockOf.getOrNull(k.first)?.let { paraMarks.getOrNull(it)?.get(k) }
+    fun mark(k: Pair<Int, Int>, m: Mark) {
+        val b = blockOf.getOrNull(k.first) ?: return
+        val map = paraMarks.getOrNull(b) ?: return
+        map[k] = m
+        markedBlocks.add(b)
+        if (m == Mark.now || m == Mark.ask) activeBlock = b
+    }
+    fun unmark(k: Pair<Int, Int>) {
+        val b = blockOf.getOrNull(k.first) ?: return
+        val map = paraMarks.getOrNull(b) ?: return
+        if (map.remove(k) != null) {
+            if (map.isEmpty()) markedBlocks.remove(b)
+            syncActiveBlock()
+        }
+    }
+    private fun clearNowEntries() {
+        val it = markedBlocks.iterator()
+        while (it.hasNext()) {
+            val b = it.next()
+            val map = paraMarks.getOrNull(b) ?: continue
+            val keys = map.entries.filter { e -> e.value == Mark.now }.map { e -> e.key }
+            for (k in keys) map.remove(k)
+            if (map.isEmpty()) it.remove()
+        }
+    }
+    private fun clearMarks() {
+        for (b in markedBlocks) paraMarks.getOrNull(b)?.clear()
+        markedBlocks.clear()
+        activeBlock = null
+    }
+    private fun syncActiveBlock() {
+        var found: Int? = null
+        for (b in markedBlocks) {
+            val map = paraMarks.getOrNull(b) ?: continue
+            if (map.values.any { it == Mark.now || it == Mark.ask }) { found = b; break }
+        }
+        activeBlock = found
+    }
+
     fun open(): Unit {
         Hand.page = this
-        stop(); result = null; pointed = -1; blocks = emptyList(); marks.clear(); change?.cancel(); work?.cancel()
+        stop(); result = null; pointed = -1; blocks = emptyList(); clearMarks(); change?.cancel(); work?.cancel()
         stage = Stage.opening; line = 0 to 0
         doc.page = n; doc.open = System.currentTimeMillis()
         val mine = n
@@ -120,7 +183,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
     fun turn(way: Int) { if (n + way in doc.pages.indices) { n += way; open() } }
 
     // Hearing. The next sentence is made while this one is heard.
-    override fun stop() { sound?.cancel(); sound = null; hearing = false; marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) } }
+    override fun stop() { sound?.cancel(); sound = null; hearing = false; clearNowEntries(); syncActiveBlock() }
     fun hear(from: Int = 0, count: Int = Int.MAX_VALUE) {
         stop(); pointed = -1; whole = false
         sound = scope.launch {
@@ -141,7 +204,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         }
     }
     private var whole = false
-    private fun first(paragraph: Int) = blocks.take(paragraph).sumOf { it.sents.size }
+    private fun first(paragraph: Int) = firstSent.getOrElse(paragraph) { sents.size }
     override suspend fun ready() { snapshotFlow { stage }.first { it != Stage.opening && it != Stage.reading } }
     override suspend fun hear(paragraph: Int, only: Boolean): Boolean { hear(first(paragraph), if (only) blocks[paragraph].sents.size else Int.MAX_VALUE); sound?.join(); return whole }
     override suspend fun both(on: Boolean) { State.both = on; translate(); change?.join() }
@@ -156,12 +219,33 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         val have = b.sents.flatMap { s -> s.words.map(::bare) }
         val at = if (want.isEmpty()) -1 else have.indices.firstOrNull { k -> want.indices.all { have.getOrNull(k + it) == want[it] } } ?: -1
         if (at < 0) { pointed = paragraph; return want.isEmpty() }
-        for (k in want.indices) marks[all[at + k]] = Mark.now
+        for (k in want.indices) mark(all[at + k], Mark.now)
         return true
     }
-    private fun only(s: Int, w: Int) { marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) }; marks[s to w] = Mark.now }
+    internal fun only(s: Int, w: Int) {
+        val k = s to w
+        val b = blockOf.getOrNull(s)
+        if (b != null && markedBlocks.size == 1 && b in markedBlocks) {
+            val map = paraMarks.getOrNull(b)
+            if (map != null && map.size == 1 && map[k] == Mark.now) return
+        }
+        clearNowEntries()
+        if (b != null) {
+            val map = paraMarks.getOrNull(b)
+            if (map != null) {
+                map[k] = Mark.now
+                markedBlocks.add(b)
+            }
+        }
+        syncActiveBlock()
+    }
+    internal fun selectParagraph(paragraph: Int) {
+        stop(); clean()
+        val b = blocks.getOrNull(paragraph) ?: return
+        if (b.sents.isNotEmpty()) mark(first(paragraph) to 0, Mark.now)
+    }
     fun speak(text: String) { stop(); sound = scope.launch { sayIt(text) } }
-    fun clean() { marks.clear(); result = null; pointed = -1 }
+    fun clean() { clearMarks(); result = null; pointed = -1 }
 
     // Reading back
     fun aloud(at: Int) {
@@ -171,17 +255,17 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             if (!need("ear")) return@launch
             stop(); clean(); Tools.warm("ear")
             if (!Ask.allow(android.Manifest.permission.RECORD_AUDIO)) { Overlay.say(t("mic.denied")); return@launch }
-            s.words.indices.forEach { marks[at to it] = Mark.ask }
+            s.words.indices.forEach { mark(at to it, Mark.ask) }
             speaking = true
             val wave = try { Sound.record(pause = true, most = 22, going = { speaking }) { loud = it } } finally { speaking = false; loud = 0f }
             if (wave == null) { clean(); Overlay.say(t("mic.denied")); return@launch }
             val heard = try { Tools.follow(wave, s.words.joinToString(" ").replace('\u00a0', ' ')) } catch (_: IllegalStateException) { null }
-            marks.clear()
+            clearMarks()
             if (heard == null || heard.text.isEmpty()) { result = Result(at, -1, s.words.size); return@launch }
             var k = 0
             val good = s.words.map { w -> val c = w.split('\u00a0').size; ((k until k + c).maxOfOrNull { heard.words.getOrElse(it) { 0 } } ?: 0).also { k += c } >= 60 }
             result = Result(at, good.count { it }, good.size)
-            good.forEachIndexed { i, ok -> marks[at to i] = if (ok) Mark.good else Mark.soft; delay(60) }
+            good.forEachIndexed { i, ok -> mark(at to i, if (ok) Mark.good else Mark.soft); delay(60) }
         }
     }
 
@@ -278,29 +362,30 @@ private fun Act(icon: String, name: String, modifier: Modifier, tone: Tone? = nu
 
 /** The picture, with the paragraph that is being heard lit on it. */
 @Composable
-private fun Photo(r: Reader, modifier: Modifier) = BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.TopCenter) {
+internal fun Photo(r: Reader, modifier: Modifier, onCompose: (() -> Unit)? = null, onDraw: (() -> Unit)? = null) = BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.TopCenter) {
+    onCompose?.invoke()
     val p = r.page
     val file = Docs.picture(r.doc, r.n)
-    val lit = r.marks.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key?.first?.let { r.sents.getOrNull(it)?.block }
     val sweep = if (r.stage == Stage.reading) rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = Ease), RepeatMode.Reverse), label = "sweep") else null
     val ratio = if (p.w > 0 && p.h > 0) p.w / p.h.toFloat() else .72f
     val red = palette.accent
     key(r.n, r.seen) {
         Box(Modifier.width(minOf(maxWidth, maxHeight * ratio)).aspectRatio(ratio).clip(RoundedCornerShape(14.dp)).background(palette.surface).drawWithContent {
+            onDraw?.invoke()
             drawContent()
             val k = size.width / maxOf(1, p.w)
-            lit?.let { r.blocks.getOrNull(it)?.para?.box }?.let { b -> drawRoundRect(Lit, Offset(b[0] * k, b[1] * k), Size(b[2] * k, b[3] * k), CornerRadius(6.dp.toPx())) }
+            r.activeBlock?.let { r.blocks.getOrNull(it)?.para?.box }?.let { b -> drawRoundRect(Lit, Offset(b[0] * k, b[1] * k), Size(b[2] * k, b[3] * k), CornerRadius(6.dp.toPx())) }
             sweep?.let { drawRect(red, Offset(0f, it.value * (size.height - 4.dp.toPx())), Size(size.width, 4.dp.toPx())) }
         }.pointerInput(r.blocks) { detectTapGestures { at ->
             val k = size.width / maxOf(1, p.w).toFloat()
             val i = r.blocks.indexOfFirst { b -> b.para.box?.let { at.x / k in it[0]..it[0] + it[2] && at.y / k in it[1]..it[1] + it[3] } == true }
-            if (i >= 0) { r.stop(); r.clean(); r.marks[r.sents.indexOfFirst { it.block == i } to 0] = Mark.now; r.photo = false }
+            if (i >= 0) { r.selectParagraph(i); r.photo = false }
         } }.semantics { contentDescription = t("page.photo", "n" to r.n + 1) }) { Picture(file.path, Modifier.fillMaxSize(), 1700) { if (file.exists()) file.readBytes() else null } }
     }
 }
 
 @Composable
-private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
+internal fun Written(r: Reader, modifier: Modifier, onParagraphCompose: ((Int) -> Unit)? = null, onParagraphDraw: ((Int) -> Unit)? = null) = Column(modifier) {
     val side = (LocalSpace.current.width * .034f).coerceIn(16f, 56f).dp
     val scroll = remember(r.n) { ScrollState(0) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(side, 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -313,7 +398,7 @@ private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
                 Stage.ready -> {
                     if (r.blocks.isEmpty()) Lead(t("page.empty"))
                     var from = 0
-                    r.blocks.forEachIndexed { i, b -> val at = from; key(r.n, i) { Paragraph(r, b, i, at) }; from += b.sents.size }
+                    r.blocks.forEachIndexed { i, b -> val at = from; key(r.n, i) { Paragraph(r, b, i, at, onParagraphCompose?.let { fn -> { fn(i) } }, onParagraphDraw?.let { fn -> { fn(i) } }) }; from += b.sents.size }
                 }
             }
             if (r.page.note.isNotEmpty() && r.stage == Stage.ready) Row(Modifier.padding(top = 18.dp).press { r.note() }.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.recognition.fill).padding(16.dp), Arrangement.spacedBy(12.dp)) { Icon("write", palette.recognition.ink); Text(r.page.note, color = palette.recognition.ink) }
@@ -337,16 +422,23 @@ private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
 }
 
 @Composable
-private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).then(if (r.pointed == index) Modifier.clip(RoundedCornerShape(14.dp)).background(palette.recognition.fill).padding(12.dp, 4.dp) else Modifier)) {
+internal fun Paragraph(r: Reader, b: Block, index: Int, from: Int, onCompose: (() -> Unit)? = null, onDraw: (() -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).then(if (r.pointed == index) Modifier.clip(RoundedCornerShape(14.dp)).background(palette.recognition.fill).padding(12.dp, 4.dp) else Modifier)) {
+    onCompose?.invoke()
     val wide = wide()
     val style = if (b.head) Type.title.copy(fontSize = if (wide) 34.sp else 27.sp, lineHeight = if (wide) 48.sp else 38.sp) else Type.body.copy(fontSize = if (wide) 22.sp else 19.5.sp, lineHeight = if (wide) 38.sp else 34.sp)
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val view = remember { BringIntoViewRequester() }
     val pal = palette
-    val mine = r.marks.filter { it.key.first in from until from + b.sents.size }
-    fun range(k: Pair<Int, Int>): IntRange { val s = b.sents[k.first - from]; return s.starts[k.second] until s.starts[k.second] + s.words[k.second].length }
+    val marks = r.marksOf(index)
+    fun range(k: Pair<Int, Int>): IntRange {
+        val s = b.sents.getOrNull(k.first - from) ?: return IntRange.EMPTY
+        val start = s.starts.getOrNull(k.second) ?: return IntRange.EMPTY
+        val word = s.words.getOrNull(k.second) ?: return IntRange.EMPTY
+        return start until start + word.length
+    }
     fun boxes(l: TextLayoutResult, k: Pair<Int, Int>): List<Rect> {
         val at = range(k)
+        if (at.isEmpty()) return emptyList()
         val end = at.last + 1
         if (end > l.layoutInput.text.length) return emptyList()
         return (l.getLineForOffset(at.first)..l.getLineForOffset(at.last)).map { n ->
@@ -355,24 +447,33 @@ private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modif
             Rect(left, l.getLineTop(n), right, l.getLineBottom(n))
         }
     }
-    val now = mine.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key
     LaunchedEffect(r.pointed == index) { if (r.pointed == index) view.bringIntoView() }
-    LaunchedEffect(now) { val l = layout; if (now != null && l != null) boxes(l, now).firstOrNull()?.let { view.bringIntoView(it.inflate(it.height * 2)) } }
+    LaunchedEffect(marks, b) {
+        snapshotFlow {
+            val now = marks.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key
+            val l = layout.value
+            if (now != null && l != null) now to l else null
+        }.collectLatest { pair ->
+            val (now, l) = pair ?: return@collectLatest
+            boxes(l, now).firstOrNull()?.let { view.bringIntoView(it.inflate(it.height * 2)) }
+        }
+    }
     BasicText(b.text, Modifier.fillMaxWidth().bringIntoViewRequester(view).drawBehind {
-        val l = layout ?: return@drawBehind
+        onDraw?.invoke()
+        val l = layout.value ?: return@drawBehind
         val air = 4.dp.toPx()
-        for ((k, m) in mine) for (box in boxes(l, k)) {
+        for ((k, m) in marks) for (box in boxes(l, k)) {
             val h = minOf(box.height, style.fontSize.toPx() * 1.5f)
             drawRoundRect(when (m) { Mark.now -> pal.voice.tide; Mark.ask -> pal.surface2; Mark.good -> pal.translit.tide; Mark.soft -> pal.recognition.tide }, Offset(box.left - air, box.center.y - h / 2), Size(box.width + air * 2, h), CornerRadius(7.dp.toPx()))
         }
     }.pointerInput(b) { detectTapGestures { at ->
-        val offset = layout?.getOffsetForPosition(at) ?: return@detectTapGestures
+        val offset = layout.value?.getOffsetForPosition(at) ?: return@detectTapGestures
         for ((i, s) in b.sents.withIndex()) for (w in s.words.indices) if (offset >= s.starts[w] && offset <= s.starts[w] + s.words[w].length) { r.scope.launch {
             val k = from + i to w
-            r.stop(); r.clean(); r.marks[k] = Mark.now
-            wordCard(s.words[w], Tools.ask("clean", s.words[w]) as String, s.text, { if (r.marks[k] == Mark.now && !r.hearing) r.marks.remove(k) }, { r.hear(from + i) }, { r.aloud(from + i) }, { r.correct(b) })
+            r.stop(); r.clean(); r.mark(k, Mark.now)
+            wordCard(s.words[w], Tools.ask("clean", s.words[w]) as String, s.text, { if (r.markAt(k) == Mark.now && !r.hearing) r.unmark(k) }, { r.hear(from + i) }, { r.aloud(from + i) }, { r.correct(b) })
         }; return@detectTapGestures }
-    } }.semantics { role = Role.Button }, style = style.copy(color = palette.ink), onTextLayout = { layout = it })
+    } }.semantics { role = Role.Button }, style = style.copy(color = palette.ink), onTextLayout = { layout.value = it })
     if (State.both) {
         val tr = b.para.tr ?: if (r.coming == index) r.part else null
         if (tr != null) Row(Modifier.padding(top = 4.dp)) {
