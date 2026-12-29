@@ -20,6 +20,7 @@ const tests = {
   async start(b) {
     const p = await open(b, 'start', null);
     await step('getting started, then the sample page', async () => {
+      await p.waitForSelector('.start footer .gold');
       while (await p.isVisible('.start footer .gold')) { await p.click('.start footer .gold'); await wait(500); }
       await p.click('.step .gold');
       await p.waitForSelector('.para');
