@@ -1,0 +1,170 @@
+# key | English | Nepali. Written once for the web, Android and Windows. Run tools/strings.py after a change.
+app | Aangan | आँगन
+
+# Languages, in their own names
+thl | दङ्गौरा थारू | दङ्गौरा थारू
+thr | राना थारू | राना थारू
+ne | नेपाली | नेपाली
+en | English | English
+
+# Getting started
+hello.title | A story in the language of home | घरकै भाषामा कथा
+hello.text | Read with Tharu, and step by step into Nepali. | थारूबाट सुरु गरौँ, बिस्तारै नेपालीसम्म पुगौँ।
+hello.start | Start | सुरु गरौँ
+home.title | What do you speak at home? | घरमा कुन भाषा बोल्छौ?
+class.title | Which class? | कुन कक्षा?
+class.any | All | सबै
+class.1 | Class 1 | कक्षा १
+class.2 | Class 2 | कक्षा २
+class.3 | Class 3 | कक्षा ३
+class.4 | Class 4–5 | कक्षा ४–५
+class.teacher | I am a teacher | म शिक्षक हुँ
+bridge.title | Cross at your own pace | आफ्नै गतिमा पार गरौँ
+bridge.text | Tap a step. The page moves from home language to school language. | एउटा खुड्किलो छोऊ। पाना घरको भाषाबाट विद्यालयको भाषातिर सर्छ।
+first.title | Your first book | पहिलो किताब
+first.text | Books stay on this device once they are here. No internet is needed after that. | एकपटक आएपछि किताब यही यन्त्रमा रहन्छ। त्यसपछि इन्टरनेट चाहिँदैन।
+next | Next | अर्को
+back | Back | पछाडि
+skip | Skip | पछि गरौँ
+done | Done | भयो
+close | Close | बन्द गर
+cancel | Cancel | रद्द गर
+again | Try again | फेरि प्रयास गर
+
+# Places in the app
+nav.read | Read | पढौँ
+nav.practise | Practise | अभ्यास
+nav.studio | Studio | स्टुडियो
+nav.settings | Settings | सेटिङ
+
+# Library
+read.continue | Continue | पढ्दै गरेको
+read.device | On this device | यही यन्त्रमा
+read.all | All books | सबै किताब
+read.none | No books here yet. | यहाँ अझै किताब छैन।
+theme.any | All themes | सबै विषय
+book.pages | {n} pages | {n} पाना
+book.get | Download {size} | डाउनलोड {size}
+book.open | Read | पढौँ
+book.practise | Practise | अभ्यास
+book.remove | Remove from device | यन्त्रबाट हटाऊ
+book.theme | Curriculum theme | पाठ्यक्रमको विषय
+book.level | Suggested for | सुझाव
+book.langs | Languages | भाषा
+book.by | Written by | लेखन
+book.art | Drawn by | चित्र
+book.translated | Translated by | अनुवाद
+book.source | Let's Read, The Asia Foundation | Let's Read, The Asia Foundation
+downloading | Downloading {p}% | डाउनलोड हुँदै {p}%
+error.net | No connection. The book was not downloaded. | इन्टरनेट छैन। किताब डाउनलोड भएन।
+error.file | The file arrived damaged. Try again. | फाइल बिग्रिएर आयो। फेरि प्रयास गर।
+error.catalog | No connection yet. Books on this device still open. | इन्टरनेट छैन। यन्त्रमा भएका किताब भने खुल्छन्।
+
+# Reader
+step.1 | Home language | घरको भाषा
+step.2 | Home language first | घरको भाषा पहिले
+step.3 | School language first | विद्यालयको भाषा पहिले
+step.4 | School language | विद्यालयको भाषा
+reader.listen | Listen | सुनौँ
+reader.stop | Stop | रोक
+reader.aloud | Read aloud | आफैँ पढौँ
+reader.finish | Finish reading | पढिसकेँ
+reader.peek | Show {lang} | {lang}मा हेरौँ
+reader.page | Page {n} of {total} | पाना {n}/{total}
+reader.end | You read the whole book! | पूरै किताब पढ्यौ!
+reader.nospeech | No one has recorded this page yet. | यो पानाको आवाज अझै रेकर्ड भएको छैन।
+reader.record | Record it in Studio | स्टुडियोमा रेकर्ड गरौँ
+ear.listening | Listening | सुन्दै छु
+ear.result | I heard {n} of {total} words. Tap a word to hear it. | {total} मध्ये {n} शब्द सुनेँ। शब्द छोएर सुन।
+ear.all | I heard every word! | सबै शब्द सुनेँ!
+ear.none | I could not hear that. Come closer and try again. | सुनिनँ। अलि नजिक आएर फेरि पढ।
+ear.note | This is help, not a mark. Nothing is recorded or sent. | यो सहयोग हो, अङ्क होइन। केही पनि सेभ हुँदैन, कतै पठाइँदैन।
+mic.denied | The microphone is off for this app. | यो एपलाई माइक्रोफोनको अनुमति छैन।
+
+# Tools that download on request
+tool.voice | Nepali voice | नेपाली आवाज
+tool.voice.text | Reads Nepali and English aloud, on this device. | नेपाली र अङ्ग्रेजी पढेर सुनाउँछ, यही यन्त्रमा।
+tool.ear | Reading helper | पढाइ सहयोगी
+tool.ear.text | Listens while a child reads Nepali and shows the words it heard. | बच्चाले नेपाली पढ्दा सुन्छ र सुनेका शब्द देखाउँछ।
+tool.eye | Page reader | पाना पढ्ने
+tool.eye.text | Turns a photo of a textbook page into text. | पाठ्यपुस्तकको फोटोलाई अक्षरमा बदल्छ।
+tool.keys | Roman typing | रोमन टाइप
+tool.keys.text | Type "ghar", get घर. | "ghar" लेख्दा घर आउँछ।
+tool.get | Download {size} | डाउनलोड {size}
+tool.remove | Remove | हटाऊ
+tool.opening | Getting ready | तयार हुँदै
+
+# Practice
+practice.pick | Pick a book to practise | अभ्यासका लागि किताब छान
+practice.first | Read a book first. Practice is made from it. | पहिले एउटा किताब पढौँ। अभ्यास त्यसैबाट बन्छ।
+practice.picture | Which picture is this? | यो कुन चित्रको कुरा हो?
+practice.meaning | How do we say this in {lang}? | यसलाई {lang}मा के भन्छौँ?
+practice.order | Put the words in order | शब्द मिलाऊ
+practice.right | Yes! | मिल्यो!
+practice.wrong | Look again | फेरि हेर
+practice.score | {n} of {total} | {total} मध्ये {n}
+practice.up | Next time, a little more {lang}. | अर्को पटक अलि बढी {lang}।
+practice.stay | Read it once more, then try new questions. | फेरि एकपटक पढौँ, अनि नयाँ प्रश्न।
+practice.down | Next time, a little more {lang}. | अर्को पटक अलि बढी {lang}।
+practice.more | New questions | नयाँ प्रश्न
+practice.few | This book is too short for questions. | यो किताब प्रश्न बनाउन छोटो छ।
+
+# Studio
+studio.title | Add your language | आफ्नो भाषा थपौँ
+studio.text | Write or record a book in the language of your classroom. | कक्षाको भाषामा किताब लेखौँ वा रेकर्ड गरौँ।
+studio.mine | Your work | तपाईंको काम
+studio.new | Choose a book | किताब छान्नुहोस्
+studio.photo | From a textbook page | पाठ्यपुस्तकको पानाबाट
+studio.language | Language | भाषा
+studio.other | Another language | अर्को भाषा
+studio.langname | Name of the language | भाषाको नाम
+studio.speaker | Name of the writer or speaker | लेख्ने वा बोल्नेको नाम
+studio.consent | I speak this language, and I agree that schools may use my words and voice for free. | म यो भाषा बोल्छु। मेरा शब्द र आवाज विद्यालयले निःशुल्क प्रयोग गर्न सक्छन् भन्नेमा म सहमत छु।
+studio.begin | Begin | सुरु गर्नुहोस्
+studio.write | Write this page in {lang} | यो पाना {lang}मा लेख्नुहोस्
+studio.record | Record | रेकर्ड
+studio.stop | Stop | रोक्नुहोस्
+studio.play | Play | सुन्नुहोस्
+studio.rerecord | Record again | फेरि रेकर्ड
+studio.roman | Roman | रोमन
+studio.check | Mark as checked | जाँचियो भन्नुहोस्
+studio.checker | Name of a second speaker who checked it | जाँच्ने अर्को वक्ताको नाम
+studio.same | The checker must be someone else. | जाँच्ने व्यक्ति अर्कै हुनुपर्छ।
+studio.draft | Draft | मस्यौदा
+studio.checked | Checked by {name} | {name}ले जाँचेको
+studio.progress | {n} of {total} pages | {total} मध्ये {n} पाना
+studio.save | Save a file to share | बाँड्न फाइल बनाउनुहोस्
+studio.send | Send to the school server | विद्यालयको सर्भरमा पठाउनुहोस्
+studio.sent | Sent. A teacher can now check it. | पठाइयो। अब शिक्षकले जाँच्न सक्नुहुन्छ।
+studio.open | Open a shared file | बाँडिएको फाइल खोल्नुहोस्
+studio.opened | Added to this device | यन्त्रमा थपियो
+studio.badfile | This is not an Aangan file. | यो आँगनको फाइल होइन।
+studio.delete | Delete | मेटाउनुहोस्
+studio.photo.pick | Choose a photo | फोटो छान्नुहोस्
+studio.photo.reading | Reading the page | पाना पढ्दै
+studio.photo.title | Name of the lesson | पाठको नाम
+studio.photo.save | Make a lesson | पाठ बनाउनुहोस्
+studio.photo.none | No text was found in this photo. | यो फोटोमा अक्षर भेटिएन।
+
+# Settings
+set.home | Home language | घरको भाषा
+set.school | School language | विद्यालयको भाषा
+set.app | App language | एपको भाषा
+set.class | Class | कक्षा
+set.theme | Appearance | रूप
+set.light | Light | उज्यालो
+set.dark | Dark | अँध्यारो
+set.auto | Same as device | यन्त्रजस्तै
+set.tools | Tools | साधन
+set.storage | Books on this device | यन्त्रमा किताब
+set.storage.text | {n} books, {size} | {n} किताब, {size}
+set.server | School server | विद्यालयको सर्भर
+set.server.text | An address on the school network, such as http://192.168.1.10:8000 | विद्यालयको नेटवर्कको ठेगाना, जस्तै http://192.168.1.10:8000
+set.server.ok | Connected | जोडियो
+set.server.bad | No answer from this address. | यो ठेगानाबाट जवाफ आएन।
+set.about | About | बारेमा
+set.about.text | Books: Let's Read, The Asia Foundation, and the writers, artists and translators named in each book. Voice by Sakhiya. Powered by Shrota ASR by Nikit Hamal and Glyph OCR. Pictures of dots: details from Kailari, drawn by Mitthu Tharu. | किताब: Let's Read, The Asia Foundation र प्रत्येक किताबमा नाम भएका लेखक, चित्रकार र अनुवादक। आवाज: Sakhiya। Shrota ASR (निकित हमाल) र Glyph OCR ले चलेको। थोप्लाका चित्र: कैलारी किताबबाट, चित्रकार मिठ्ठु थारू।
+set.voice.note | The Nepali voice is made by a computer. Tharu is only ever a real person's recording. | नेपाली आवाज कम्प्युटरले बनाएको हो। थारू आवाज भने सधैँ साँचो मान्छेको मात्र हुन्छ।
+save | Save | सेभ
+kb | {n} KB | {n} केबी
+mb | {n} MB | {n} एमबी

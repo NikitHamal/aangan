@@ -1,0 +1,130 @@
+{
+ "format": 1,
+ "tools": [
+  {
+   "id": "voice",
+   "credit": "Voice by Sakhiya",
+   "link": "https://github.com/NikitHamal/Sakhiya",
+   "licence": "Sakhiya model licence, noncommercial",
+   "files": [
+    {
+     "name": "model.q8_0.gguf",
+     "parts": [
+      "voice/model.q8_0.gguf"
+     ],
+     "size": 1138112,
+     "sha256": "d1be2231678c64b593f24aac9c84debd34bc04df98cf57b74305d59d1607c887"
+    },
+    {
+     "name": "frontend.json",
+     "parts": [
+      "voice/frontend.json"
+     ],
+     "size": 4347363,
+     "sha256": "9b6709e877ce6c8528f2a83d192023092d1c262314bcd1be8d057ce4cb4860f7"
+    },
+    {
+     "name": "en_lexicon.bin",
+     "parts": [
+      "voice/en_lexicon.bin"
+     ],
+     "size": 2013007,
+     "sha256": "fec16a3e320de43c7a72386ca0e8eb95bde72574a7ccafae6784579dbac63199"
+    }
+   ],
+   "size": 7498482
+  },
+  {
+   "id": "ear",
+   "credit": "Powered by Shrota ASR by Nikit Hamal",
+   "link": "https://huggingface.co/NikitHamal/shrota-swara",
+   "licence": "CC BY 4.0",
+   "files": [
+    {
+     "name": "model.q8_0.gguf",
+     "parts": [
+      "ear/model.q8_0.gguf.0",
+      "ear/model.q8_0.gguf.1"
+     ],
+     "size": 30561632,
+     "sha256": "4bfd6f7a4be2a6ee5ccbcbeee1328c384365d9004fc3c804302054ce955c4626"
+    }
+   ],
+   "size": 30561632
+  },
+  {
+   "id": "eye",
+   "credit": "Powered by Glyph OCR",
+   "link": "https://github.com/prashantchataut/ocr",
+   "licence": "Glyph OCR model licence; text finder Apache 2.0",
+   "files": [
+    {
+     "name": "det.f16.gguf",
+     "parts": [
+      "eye/det.f16.gguf"
+     ],
+     "size": 1177732,
+     "sha256": "2cd944ffcb75fd6e7533af84d2ce62d6fe39212d0201dee0e43427df61ab1548"
+    },
+    {
+     "name": "glyph-core.q8_0.gguf",
+     "parts": [
+      "eye/glyph-core.q8_0.gguf"
+     ],
+     "size": 7052164,
+     "sha256": "3bb171cecf04e6083cad399bdbb9f31593fa88904b67a276b1cfa8fcfab7a86e"
+    }
+   ],
+   "size": 8229896
+  },
+  {
+   "id": "keys",
+   "credit": "TransliterationLM by Nikit Hamal",
+   "link": "https://github.com/NikitHamal/transliteration",
+   "licence": "MIT",
+   "files": [
+    {
+     "name": "model.q8_0.gguf",
+     "parts": [
+      "keys/model.q8_0.gguf"
+     ],
+     "size": 3161504,
+     "sha256": "0bd19f4a714ac0e007f2b23ff1dfb123768566fa05e0e00a927123c8a0fb703c"
+    },
+    {
+     "name": "vocab.json",
+     "parts": [
+      "keys/vocab.json"
+     ],
+     "size": 732,
+     "sha256": "3807453c8ae5968fdb6af2825db1759692d81767e352419ae7679d2c6636af24"
+    },
+    {
+     "name": "config.json",
+     "parts": [
+      "keys/config.json"
+     ],
+     "size": 5763,
+     "sha256": "6dcce43da8e6ce6d0fcc2b516825d0730f1893d04828b8395d164fd3401b9984"
+    },
+    {
+     "name": "lex_ne.tsv",
+     "parts": [
+      "keys/lex_ne.tsv"
+     ],
+     "size": 4058143,
+     "sha256": "5eed1b4269157e17bee58b732ee420ca6d970dafc05048b108268feba57af2d8"
+    },
+    {
+     "name": "direct_ne.tsv",
+     "parts": [
+      "keys/direct_ne.tsv"
+     ],
+     "size": 19325,
+     "sha256": "42a8177915b0cbe4652befb8bd0611e35ccba4bd2a359c9dac6ecd643d043866"
+    }
+   ],
+   "size": 7245467
+  }
+ ]
+}

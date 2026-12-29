@@ -9,7 +9,7 @@ Speech, listening, reading print and Roman typing for Nepali, as one C interface
 | `eye` | reads a photographed page into lines of text | Glyph OCR |
 | `keys` | turns Roman letters into Devanagari | TransliterationLM |
 
-Model files are never in the library. The apps download them when someone asks for them, check their SHA-256, and pass the folder in. [`spec/models.json`](../spec/models.json) lists every file.
+Model files are never in the library. The apps download them when someone asks for them, check their SHA-256, and pass the folder in. [`web/models/models.json`](../web/models/models.json) lists every file.
 
 `js/` and the text rules in `third_party/` run in a small JavaScript engine (QuickJS) inside the library. They are the same files the browser runs, so a word is pronounced the same way on a phone, on a PC and on the web. They are compiled in and are never downloaded.
 
