@@ -89,6 +89,31 @@ export function failure({ http = 0, close = 0, message = '' }) {
   return { kind: 'net', wait: 1500, again: true };
 }
 
+/** Written-turn errors that the learner can retry directly. */
+export const RETRYABLE = new Set(['net', 'busy', 'limit', 'empty', 'ended', 'refused']);
+export const canRetry = kind => RETRYABLE.has(kind);
+
+/** Single-slot pending question queue for Ask Habre handoffs. */
+export function makeQueue() {
+  let pending = '';
+  return {
+    peek: () => pending,
+    has: () => !!pending,
+    put(words) { const w = String(words || '').trim(); if (!w) return ''; pending = w; return pending; },
+    take() { const w = pending; pending = ''; return w; },
+    clear() { pending = ''; },
+  };
+}
+
+/** Decides what an Ask Habre handoff from a page or word card should do. */
+export function handoff({ calling = false, ready = false, busy = false, text = '' } = {}) {
+  if (!String(text || '').trim()) return 'ignore';
+  if (calling) return 'call';
+  if (!ready) return 'setup';
+  if (busy) return 'queue';
+  return 'ask';
+}
+
 /**
  * One call. Feed it what happens; it answers with what to do, as a list of
  *   { open: true }  { close: true }  { send: text }  { play: base64 }  { hush: true }  { tool: { id, name, args } }  { wake: ms }  { over: kind }
@@ -96,12 +121,13 @@ export function failure({ http = 0, close = 0, message = '' }) {
  * handle that the server gives, and the reader hears nothing of it.
  */
 export function makeCall({ voice = 'Leda', app = 'ne', now = '', before = [] } = {}) {
-  let handle = '', tries = 0, out = [], up = false, greeted = false, moving = false, ended = false, speaking = false, turn = null, heard = null, idle = 0;
+  let handle = '', tries = 0, out = [], up = false, greeted = false, moving = false, ended = false, speaking = false, turn = null, heard = null, idle = 0, queued = '';
   const view = { state: 'connecting', lines: [], tokens: 0, error: '', busy: [] };
   const todo = x => { out.push(x); }, take = () => { const o = out; out = []; return o; };
   const state = () => { if (ended) return; view.state = !up ? (tries ? 'again' : 'connecting') : view.busy.length ? (view.busy[0].name === 'listen' ? 'listening' : 'working') : speaking ? 'speaking' : heard && !heard.final ? 'hearing' : view.thinking ? 'thinking' : 'listening'; };
   const line = (who, words) => { const l = { who, text: words }; view.lines.push(l); if (view.lines.length > 200) view.lines.shift(); return l; };
-  const finish = kind => { ended = true; up = false; view.state = 'over'; view.error = kind; todo({ close: true }); todo({ over: kind }); };
+  const sendWords = words => { line('me', words); view.thinking = true; heard = null; turn = null; todo({ send: JSON.stringify({ realtimeInput: { text: words } }) }); };
+  const finish = kind => { ended = true; up = false; queued = ''; view.state = 'over'; view.error = kind; todo({ close: true }); todo({ over: kind }); };
   const drop = why => {
     if (ended) return;
     const was = up; up = false; view.busy = []; view.thinking = false;
@@ -134,7 +160,8 @@ export function makeCall({ voice = 'Leda', app = 'ne', now = '', before = [] } =
       if (!m || ended) return take();
       if (m.setupComplete) {
         up = true; tries = 0; moving = false; view.error = '';
-        if (!greeted) { greeted = true; view.thinking = true; todo({ send: JSON.stringify({ realtimeInput: { text: before.length ? 'The reader called you to go on talking. Greet them in one short sentence.' : 'The reader has just called. Greet them in one short sentence and ask what they are working on.' } }) }); }
+        if (queued) { greeted = true; const w = queued; queued = ''; sendWords(w); }
+        else if (!greeted) { greeted = true; view.thinking = true; todo({ send: JSON.stringify({ realtimeInput: { text: before.length ? 'The reader called you to go on talking. Greet them in one short sentence.' : 'The reader has just called. Greet them in one short sentence and ask what they are working on.' } }) }); }
       }
       const c = m.serverContent;
       if (c) {
@@ -175,8 +202,13 @@ export function makeCall({ voice = 'Leda', app = 'ne', now = '', before = [] } =
       view.thinking = true; state();
       return take();
     },
-    /** Written instead of spoken. */
-    write(words) { if (up) { line('me', words); view.thinking = true; heard = null; turn = null; todo({ send: JSON.stringify({ realtimeInput: { text: words } }) }); state(); } return take(); },
+    /** Written instead of spoken. Held in a single slot if the call is connecting or reconnecting. */
+    write(words) {
+      const w = String(words || '').trim();
+      if (!w || ended) return take();
+      if (up) { sendWords(w); state(); } else queued = w;
+      return take();
+    },
     /** The board as it looks now, after the reader drew on it. With ask they want to hear about it. */
     seen(image, ask) {
       if (!up) return take();

@@ -14,11 +14,11 @@ const know = {
   ...page, digits, phrases, plain, article, clean, places, found, front,
   /** A paragraph as the reader shows it: its sentences, each with its words. */
   read: text => page.sentences(text).map(s => ({ text: s, lang: page.langOf(s), words: page.words(s) })),
-  about: () => ({ live: teacher.LIVE, models: teacher.MODELS, socket: teacher.SOCKET, sound: teacher.sound('\n').split('\n'), frame: teacher.frame('\n').split('\n') }),
+  about: () => ({ live: teacher.LIVE, models: teacher.MODELS, socket: teacher.SOCKET, sound: teacher.sound('\n').split('\n'), frame: teacher.frame('\n').split('\n'), retryable: [...teacher.RETRYABLE] }),
   /** Begins a call or an answer and gives its number; talk(number, what, ...) then feeds it. */
   begin: (kind, given) => { talks.set(++last, kind === 'call' ? teacher.makeCall(given) : teacher.makeAnswer(given)); return last; },
   talk: (n, what, ...given) => { const talk = talks.get(n); if (!talk) return null; const r = told(talk, talk[what](...given)); if (r.do.some(x => 'over' in x)) talks.delete(n); return r; },
-  failure: teacher.failure, marks: teacher.marks,
+  failure: teacher.failure, canRetry: teacher.canRetry, handoff: teacher.handoff, marks: teacher.marks,
   count: (log, now, add) => teacher.count(log, now, add || {}),
   /** The avatar as short text: fill|line|width|ten times each number, and ; between shapes. */
   face: (n, dt, given) => { if (!faces.has(n)) faces.set(n, makeAvatar()); return faces.get(n)(dt, given).map(([fill, line, width, ...d]) => `${fill}|${line}|${Math.round(width * 10)}|${d.map(v => Math.round(v * 10)).join(' ')}`).join(';'); },

@@ -10,15 +10,31 @@ const LIMITS: &str = "https://aistudio.google.com/usage";
 /// What is written and not sent yet.
 #[derive(Default)] pub struct Chat { text: String, photo: String, turn: u64, tail: Id, until: f64, pub heard: Id }
 
-/// Sends a question to Habre, in the call when there is one.
-pub fn ask_habre(app: &mut App, s: String) { if app.teacher.call.is_some() { return core::write_to(app, &s) } app.go(View::Teacher); core::ask(app, &s, String::new()) }
+/// Sends a question to Habre, in the call when there is one, or queues it when unconfigured or busy.
+pub fn ask_habre(app: &mut App, s: String) {
+    if s.trim().is_empty() { return }
+    if app.teacher.call.is_some() { core::write_to(app, &s); app.say(t("teacher.sent")); return }
+    if !app.teacher.ready() || app.teacher.answer.is_some() { app.teacher.queue(&s); app.ui.live = true; app.go(View::Teacher); return }
+    app.go(View::Teacher);
+    core::ask(app, &s, String::new());
+}
+
+fn queued_bar(app: &mut App, label_key: &'static str) -> El {
+    let p = app.p;
+    let body = col(2.0, vec![text(t(label_key), COMPACT, p.second).lines(1), text(app.teacher.pending.clone(), SMALL, p.ink).lines(1)]).grow();
+    let cancel = app.round(id(("queued cancel", label_key)), "close", t("cancel"), 44.0, None, |a| { a.teacher.clear_queue(); a.ui.live = true });
+    row(8.0, vec![body, cancel]).full().pads([14.0, 6.0, 4.0, 6.0]).fill(p.surface, 12.0).border(1.0, p.line)
+}
 
 pub fn view(app: &mut App) -> El { if app.teacher.ready() { chat(app) } else { meet(app) } }
 
 fn meet(app: &mut App) -> El {
     let p = app.p;
     let face = app.face(id("meet"), if app.ui.h < 680.0 { 150.0 } else { 220.0 }, "happy");
-    let kids = vec![face, app.title(t("teacher.setup")).middle(), app.lead(t("teacher.setup.text")).middle(), app.button(id("setup"), t("teacher.setup.start"), Btn::Gold, None, setup), text(t("teacher.adults"), COMPACT, p.third).middle()];
+    let mut kids = vec![face, app.title(t("teacher.setup")).middle(), app.lead(t("teacher.setup.text")).middle()];
+    if !app.teacher.pending.is_empty() { kids.push(queued_bar(app, "teacher.saved")) }
+    kids.push(app.button(id("setup"), t("teacher.setup.start"), Btn::Gold, None, setup));
+    kids.push(text(t("teacher.adults"), COMPACT, p.third).middle());
     let g = app.ui.gutter();
     let mut e = scroll(id("meet"), stack(vec![col(18.0, kids).align(Side::Mid).most(640.0)]).mid().full().tall().pad(g, 28.0));
     e.tall = true;
@@ -135,6 +151,7 @@ fn chat(app: &mut App) -> El {
     if calling { kids.push(app.button(id("back to call"), t("call.back"), Btn::Voice, Some("phone"), |a| a.go(View::Call))) }
     else {
         let mut foot = vec![];
+        if !app.teacher.pending.is_empty() { foot.push(queued_bar(app, "teacher.queued")) }
         if !app.chat.photo.is_empty() {
             let s: Arc<str> = app.chat.photo.as_str().into();
             let pic = picture(Pic { key: format!("photo/{}", id(&s)), read: Arc::new(move || Some(net::from_base64(&s))), crop: true }).tall().round(14.0);
@@ -181,7 +198,25 @@ fn said(app: &mut App, m: &Rc<Message>, now: Option<Rc<Answer>>, i: usize) -> El
         let n = b["n"].as_str().map(str::to_string).or_else(|| b["n"].as_u64().map(|n| n.to_string())).unwrap_or_default();
         kids.push(if b["kind"] == "li" { row(10.0, vec![text(if n.is_empty() { "–".into() } else { format!("{}.", number(n)) }, style, p.third), e.grow()]).align(Side::Start).full() } else { e });
     }
-    if !m.error.borrow().is_empty() { kids.push(text(t(&format!("teacher.error.{}", m.error.borrow())), BODY, p.accent)) }
+    let err = m.error.borrow().clone();
+    if !err.is_empty() {
+        kids.push(text(t(&format!("teacher.error.{err}")), BODY, p.accent));
+        if now.is_none() && app.teacher.can_retry(&err) {
+            let locked = app.teacher.answer.is_some() || app.teacher.call.is_some();
+            let (m1, m2) = (m.clone(), m.clone());
+            let again = row(8.0, vec![icon("again", p.ink, 18.0), text(t("again"), LABEL, p.ink)]).least(0.0, 44.0).pad(14.0, 8.0).fill(p.surface, 12.0).border(1.0, p.line).named(t("again")).on(&mut app.ui, id(("retry", i)), move |a| core::retry(a, m1.clone())).when(!locked);
+            let edit = row(8.0, vec![icon("write", p.second, 18.0), text(t("teacher.edit"), LABEL, p.second)]).least(0.0, 44.0).pad(12.0, 8.0).round(12.0).named(t("teacher.edit")).on(&mut app.ui, id(("edit", i)), move |a| {
+                if let Some((raw, pic)) = core::payload_of(a, &m2) {
+                    a.chat.text = raw;
+                    a.chat.photo = pic;
+                    a.chat.turn += 1;
+                    a.ui.focus = Some(id(("ask", a.chat.turn)));
+                    a.ui.live = true;
+                }
+            });
+            kids.push(flow(8.0, 8.0, vec![again, edit]));
+        }
+    }
     let board = m.board.borrow().clone();
     if let Some(b) = board { kids.push(app.board(id(("said", Rc::as_ptr(&b) as usize)), &b, None)) }
     let found = m.found.borrow().clone();

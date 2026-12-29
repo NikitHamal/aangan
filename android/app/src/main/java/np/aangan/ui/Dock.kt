@@ -27,8 +27,14 @@ import np.aangan.core.*
 
 object Dock { var high by mutableStateOf(0.dp); internal set }
 
-/** Sends a question to Habre, in the call when there is one. */
-fun askHabre(text: String) { if (Teacher.call != null) { Teacher.write(text); return }; Nav.go(Route.Teacher); Teacher.ask(text) }
+/** Sends a question to Habre, in the call when there is one, or queues it when unconfigured or busy. */
+fun askHabre(text: String) {
+    if (text.isBlank()) return
+    if (Teacher.call != null) { Teacher.write(text); Overlay.say(t("teacher.sent")); return }
+    if (!Teacher.ready || Teacher.answer != null) { Teacher.queue(text); Nav.go(Route.Teacher); return }
+    Nav.go(Route.Teacher)
+    Teacher.ask(text)
+}
 
 /** What goes on while the reader is somewhere else: long work, and a call or an answer from Habre. */
 @Composable

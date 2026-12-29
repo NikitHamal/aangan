@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,6 +55,21 @@ private const val LIMITS = "https://aistudio.google.com/usage"
 fun TeacherScreen() { if (Teacher.ready) Chat() else Meet() }
 
 @Composable
+private fun QueuedBar(labelKey: String, text: String, modifier: Modifier = Modifier, onCancel: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(palette.surface).border(1.dp, palette.line, shape).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(t(labelKey), Type.compact, palette.second, lines = 1)
+            Text(text, Type.small, palette.ink, lines = 1)
+        }
+        IconButton("close", t("cancel"), onClick = onCancel)
+    }
+}
+
+@Composable
 private fun Meet() = Column(Modifier.fillMaxSize().then(Modifier).padding(pagePadding()), Arrangement.Center, Alignment.CenterHorizontally) {
     // Small screens scroll, large ones hold it in the middle
     LazyColumn(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) { item {
@@ -61,6 +77,7 @@ private fun Meet() = Column(Modifier.fillMaxSize().then(Modifier).padding(pagePa
             Avatar(if (LocalSpace.current.height < 680) 150.dp else 220.dp, { "happy" })
             Text(t("teacher.setup"), (if (wide()) Type.wideTitle else Type.title).copy(textAlign = TextAlign.Center))
             Text(t("teacher.setup.text"), Type.body.copy(textAlign = TextAlign.Center), palette.second)
+            if (Teacher.pending.isNotEmpty()) QueuedBar("teacher.saved", Teacher.pending) { Teacher.clearQueue() }
             Button(t("teacher.setup.start"), look = Look.gold) { setup() }
             Text(t("teacher.adults"), Type.compact.copy(textAlign = TextAlign.Center), palette.third)
         }
@@ -153,14 +170,15 @@ private fun Chat() {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (n in 1..3) Box(Modifier.press { Teacher.ask(t("teacher.ask$n")) }.clip(RoundedCornerShape(12.dp)).background(palette.surface).heightIn(min = 44.dp).padding(16.dp, 10.dp), Alignment.Center) { Text(t("teacher.ask$n"), Type.small) } }
             }
         } } else LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(), list, PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            items(all.toList(), { System.identityHashCode(it) }) { Said(it, answer?.takeIf { a -> a.reply === it }) }
+            items(all.toList(), { System.identityHashCode(it) }) { Said(it, answer?.takeIf { a -> a.reply === it }) { m -> Teacher.payloadOf(m)?.let { (raw, p) -> text = raw; photo = p; turn++ } } }
             item("end") { if (answer != null) Avatar(72.dp) else Spacer(Modifier.height(1.dp)) }
         }
         if (Teacher.call != null) Box(Modifier.padding(vertical = 12.dp)) { Button(t("call.back"), look = Look.voice, icon = "phone") { Nav.go(Route.Call) } }
         else Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+            if (Teacher.pending.isNotEmpty()) QueuedBar("teacher.queued", Teacher.pending) { Teacher.clearQueue() }
             if (photo.isNotEmpty()) Shown(photo) { photo = "" }
             val send = { if (answer != null) answer.stop() else if (text.isNotBlank() || photo.isNotEmpty()) { val words = text; val p = photo; text = ""; photo = ""; turn++; Teacher.ask(words, p) } }
-            key(turn) { Writing("", t("teacher.write"), low = true, before = {
+            key(turn) { Writing(text, t("teacher.write"), low = true, before = {
                 IconButton("camera", t("teacher.photo")) { scope.launch { Ask.picture()?.let { uri -> try { photo = withContext(Dispatchers.IO) { Hand.jpeg(Bring.look(context, uri), 1600) } } catch (_: Exception) { Overlay.say(t("bring.bad")) } } } }
             }, after = {
                 IconButton(if (answer != null) "stop" else "send", t(if (answer != null) "teacher.stop" else "teacher.send"), Modifier.graphicsLayer { alpha = if (answer != null || text.isNotBlank() || photo.isNotEmpty()) 1f else .45f }, look = Look.gold) { send() }
@@ -176,7 +194,7 @@ private fun Shown(photo: String, drop: () -> Unit) {
 
 private class Run(val kind: String, val n: String, val runs: List<Pair<String, Boolean>>)
 @Composable
-private fun Said(m: Message, now: Teacher.Answer?) {
+private fun Said(m: Message, now: Teacher.Answer?, onEdit: (Message) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     if (m.who == "me") Row(Modifier.fillMaxWidth(), Arrangement.End) { Row(Modifier.padding(start = 48.dp).clip(RoundedCornerShape(22.dp)).background(palette.surface).padding(18.dp, 12.dp), Arrangement.spacedBy(10.dp)) { if (m.photo) Icon("image", palette.second); Text(m.text) } }
@@ -190,7 +208,24 @@ private fun Said(m: Message, now: Teacher.Answer?) {
                 androidx.compose.foundation.text.BasicText(text, Modifier.weight(1f, false), Type.body.copy(lineHeight = 29.sp, color = palette.ink))
             }
         }
-        if (m.error.isNotEmpty()) Text(t("teacher.error.${m.error}"), color = palette.accent)
+        if (m.error.isNotEmpty()) {
+            Text(t("teacher.error.${m.error}"), color = palette.accent)
+            if (now == null && Teacher.canRetry(m.error)) {
+                val locked = Teacher.answer != null || Teacher.call != null
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val shape = RoundedCornerShape(12.dp)
+                    Row(
+                        Modifier.press(!locked) { Teacher.retry(m) }.graphicsLayer { alpha = if (locked) .45f else 1f }.clip(shape).background(palette.surface).border(1.dp, palette.line, shape).heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                    ) { Icon("again", palette.ink, 18.dp); Text(t("again"), Type.label, palette.ink) }
+                    Row(
+                        Modifier.press { onEdit(m) }.clip(shape).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                    ) { Icon("write", palette.second, 18.dp); Text(t("teacher.edit"), Type.label, palette.second) }
+                }
+            }
+        }
         m.board?.let { BoardView(it, Modifier.fillMaxWidth()) }
         if (m.found.isNotEmpty()) FoundRows(m.found) { }
         if (now?.state == "working") Text(t("did.${now.doing}"), Type.compact, palette.third)

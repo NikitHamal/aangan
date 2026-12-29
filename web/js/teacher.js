@@ -1,6 +1,6 @@
 // Habre in the web app: the key, the conversation, the call and the written answers. All of it lives here and not in a
 // screen, so a call goes on while the reader looks around. core/js/teacher.js decides what is said and when.
-import { count, failure, frame, LIVE, makeAnswer, makeCall, MODELS, SOCKET, sound } from '../engine/shared/teacher.js';
+import { canRetry, count, failure, frame, handoff, LIVE, makeAnswer, makeCall, makeQueue, MODELS, SOCKET, sound } from '../engine/shared/teacher.js';
 import { makeBoard, photo } from './board.js';
 import { openCamera, openSound } from './call-sound.js';
 import { act, app, now } from './hands.js';
@@ -15,7 +15,31 @@ let key = '', used = null, saving = 0;
 /** The conversation: { who: 'me' | 'teacher', text, photo?, used?, board?, spoken? }. */
 export let thread = [];
 export const voices = ['Leda', 'Kore', 'Aoede', 'Puck', 'Charon'];
-export { LIVE, MODELS };
+export { canRetry, LIVE, MODELS };
+
+const pending = makeQueue(), payloads = new WeakMap();
+let startingCall = false;
+export const queued = () => pending.peek();
+export const queue = text => { const q = pending.put(text); if (q) tell(); return q; };
+export const clearQueue = () => { if (!pending.has()) return; pending.clear(); tell(); };
+export function payloadOf(reply) {
+  if (payloads.has(reply)) return payloads.get(reply);
+  const i = thread.indexOf(reply);
+  if (i > 0 && thread[i - 1].who === 'me') return { text: thread[i - 1].text, photo: '' };
+  return null;
+}
+function flush() {
+  if (!key || answer || call || startingCall) return;
+  const q = pending.take();
+  if (q) { tell(); ask(q); }
+}
+export function handoffAsk(text, go) {
+  const action = handoff({ calling: !!call, ready: !!key, busy: !!answer, text });
+  if (action === 'ignore') return;
+  if (action === 'call') { write2(text); say(t('teacher.sent')); return; }
+  if (action === 'setup' || action === 'queue') { queue(text); go('teacher'); return; }
+  go('teacher'); ask(text);
+}
 
 const watchers = new Set();
 export const watch = f => { watchers.add(f); return () => watchers.delete(f); };
@@ -29,8 +53,8 @@ const keep = () => { clearTimeout(saving); saving = setTimeout(() => kept.put('t
 export const ready = () => !!key;
 export const usage = () => (used = count(used, Date.now()));
 const spend = add => { used = count(used, Date.now(), add); kept.put('teacher/used.json', JSON.stringify(used)); tell(); };
-export async function forget() { hangUp(); answer?.stop(); key = ''; await kept.remove('teacher/key.json'); }
-export async function clear() { answer?.stop(); thread = []; await kept.put('teacher/thread.json', '[]'); tell(); }
+export async function forget() { pending.clear(); hangUp(); answer?.stop(); key = ''; await kept.remove('teacher/key.json'); tell(); }
+export async function clear() { pending.clear(); answer?.stop(); shown = ''; thread = []; await kept.put('teacher/thread.json', '[]'); tell(); }
 
 /** Asks Google whether the key works and keeps it if it does. Returns '' or what went wrong. */
 export async function saveKey(typed) {
@@ -41,6 +65,7 @@ export async function saveKey(typed) {
     if (!r.ok) return failure({ http: r.status, message: await r.text() }).kind.replace('refused', 'key');
   } catch { return 'net'; }
   key = k; await kept.put('teacher/key.json', JSON.stringify({ key })); tell();
+  flush();
   return '';
 }
 
@@ -50,9 +75,11 @@ const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export const time = () => clock(call ? Math.floor((Date.now() - call.from) / 1000) : 0);
 export async function startCall() {
   if (call || !key) return !!call;
+  startingCall = true;
   answer?.stop();
   const me = { from: Date.now(), muted: false, held: 0, board: makeBoard(null, innerWidth >= 900 ? innerWidth * .6 - 110 : innerWidth - 72), camera: null, view: null, audio: null };
   call = me;  // taken before the first wait, so that two taps make one call
+  startingCall = false;
   try { me.audio = await openSound({ onPiece: b => { if (me.ear) me.ear(b); else if (me.ready()) me.ws.send(sound(b)); }, onSounding: on => { me.sounding = on; run(me.machine.sounding(on)); } }); }
   catch (e) { console.warn(e); if (call === me) call = null; say(t('call.nomic')); tell(); return false; }
   if (call !== me) { me.audio.close(); return false; }
@@ -161,12 +188,11 @@ addEventListener('pagehide', hangUp);
 // Written answers
 export let answer = null;
 let shown = '';  // the photo that was sent last, so that it can still be read a question later
-export async function ask(text, photo = '') {
-  if (!key || answer || !(text.trim() || photo)) return;
+function startTurn(reply, before, rawText, photo = '') {
   if (photo) shown = photo;
-  const before = thread.map(m => ({ who: m.who, text: m.text })), mine = { who: 'me', text: text.trim() || t('teacher.photo.added'), ...(photo && { photo: true }) }, reply = { who: 'teacher', text: '', used: [] };
-  thread.push(mine, reply); keep();
-  const machine = makeAnswer({ model: state.model, app: state.app, now: now(), before, ask: mine.text, image: photo }), stopper = new AbortController();
+  const askText = rawText.trim() || t('teacher.photo.added');
+  payloads.set(reply, { text: rawText, photo });
+  const machine = makeAnswer({ model: state.model, app: state.app, now: now(), before, ask: askText, image: photo }), stopper = new AbortController();
   const me = answer = { view: machine.view, reply, stop: () => run(machine.stop()) };
   const slate = makeBoard(null, Math.min(innerWidth - 96, 560));  // one for the whole answer, also when he writes and draws at once
   const mine2 = { board: async (what, x) => { const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: async f => { stopper.signal.addEventListener('abort', silent); try { return await f(); } finally { stopper.signal.removeEventListener('abort', silent); } }, end: () => {}, live: false,
@@ -184,9 +210,10 @@ export async function ask(text, photo = '') {
       else if ('over' in x && answer === me) {
         answer = null; stopper.abort();
         spend({ model: state.model, requests: machine.view.requests, tokens: machine.view.tokens, full: x.over === 'limit' });
-        if (x.over) reply.error = x.over;
+        if (x.over) reply.error = x.over; else { delete reply.error; payloads.delete(reply); }
         if (!reply.text && !reply.error && !reply.board && !reply.found) thread.splice(thread.indexOf(reply), 1);
         keep();
+        if (!call && !startingCall && pending.has()) setTimeout(flush, 0);
       }
     }
     Object.assign(reply, { text: machine.view.text.trim(), used: machine.view.used });
@@ -208,4 +235,20 @@ export async function ask(text, photo = '') {
     } catch (e) { if (answer === me) { console.warn(e); run(machine.failed({ message: '' })); } }
   }
   run(machine.start());
+}
+export async function ask(text, photo = '') {
+  if (!key || answer || call || !(text.trim() || photo)) return;
+  const before = thread.map(m => ({ who: m.who, text: m.text })), mine = { who: 'me', text: text.trim() || t('teacher.photo.added'), ...(photo && { photo: true }) }, reply = { who: 'teacher', text: '', used: [] };
+  thread.push(mine, reply); keep();
+  startTurn(reply, before, text, photo);
+}
+export async function retry(reply) {
+  if (!key || answer || call || !reply) return;
+  const p = payloadOf(reply), idx = thread.indexOf(reply);
+  if (!p || idx < 0) return;
+  const end = idx > 0 && thread[idx - 1].who === 'me' ? idx - 1 : idx;
+  const before = thread.slice(0, end).map(m => ({ who: m.who, text: m.text }));
+  delete reply.error; reply.text = ''; reply.used = []; delete reply.board; delete reply.found;
+  keep();
+  startTurn(reply, before, p.text, p.photo);
 }

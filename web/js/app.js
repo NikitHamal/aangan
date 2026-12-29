@@ -58,7 +58,7 @@ async function show() {
 hands.app.go = go;
 hands.app.screen = () => current || { name: 'pages' };
 /** A question that starts somewhere else in the app. */
-hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('teacher'); if (teacher.ready()) teacher.ask(text); };
+hands.app.ask = text => teacher.handoffAsk(text, go);
 
 (async () => {
   apply();

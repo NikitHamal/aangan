@@ -37,6 +37,9 @@ class Message(val who: String, text: String, val photo: Boolean = false, board: 
     var board by mutableStateOf(board)
     /** What was found on the internet, to choose from. */
     var found by mutableStateOf(emptyList<JSONObject>())
+    /** In-memory payload for retrying or editing a failed turn; never written to thread.json. */
+    internal var retryText: String? = null
+    internal var retryPhoto: String = ""
 }
 class Line(val who: String, val text: String)
 /** What a tool may do to the conversation it is used in. */
@@ -75,6 +78,10 @@ object Teacher {
     private lateinit var about: JSONObject
     val thread = mutableStateListOf<Message>()
     var used by mutableStateOf(JSONObject()); private set
+    /** Single-slot pending question for Ask Habre handoffs. */
+    var pending by mutableStateOf(""); private set
+    private var retryable = setOf("net", "busy", "limit", "empty", "ended", "refused")
+    private var startingCall = false
     /** Says something to the reader, whatever is on the screen. */
     var say: (String) -> Unit = {}
 
@@ -85,6 +92,7 @@ object Teacher {
         about = own("about") as JSONObject
         models = about.getJSONArray("models").objects().map { Model(it.getString("id"), it.getString("name")) }
         liveModel = about.getString("live")
+        about.optJSONArray("retryable")?.strings()?.takeIf { it.isNotEmpty() }?.let { retryable = it.toSet() }
         withContext(Dispatchers.IO) { Triple(read("key"), read("thread"), read("used")) }.let { (k, all, u) ->
             key = k?.optString("key").orEmpty()
             thread += all?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let { b -> Board(b) }, it.optString("error")) }
@@ -98,8 +106,22 @@ object Teacher {
     private fun keep() = write("thread", JSONObject().put("all", JSONArray(thread.takeLast(120).map { m -> JSONObject().put("who", m.who).put("text", m.text).put("photo", m.photo).put("error", m.error).put("board", m.board?.raw) })))
 
     val ready get() = key.isNotEmpty()
-    fun forget() { hangUp(); answer?.stop(); key = ""; File(folder, "key.json").delete() }
-    fun clear() { shown = ""; answer?.stop(); thread.clear(); keep() }
+    fun canRetry(kind: String) = kind in retryable
+    fun queue(text: String) { val q = text.trim(); if (q.isNotEmpty()) pending = q }
+    fun clearQueue() { pending = "" }
+    fun flush() {
+        if (!ready || answer != null || call != null || startingCall) return
+        val q = pending
+        if (q.isNotEmpty()) { pending = ""; ask(q) }
+    }
+    fun payloadOf(reply: Message): Pair<String, String>? {
+        reply.retryText?.let { return it to reply.retryPhoto }
+        val i = thread.indexOf(reply)
+        if (i > 0 && thread[i - 1].who == "me") return thread[i - 1].text to ""
+        return null
+    }
+    fun forget() { pending = ""; hangUp(); answer?.stop(); key = ""; File(folder, "key.json").delete() }
+    fun clear() { pending = ""; shown = ""; answer?.stop(); thread.clear(); keep() }
     suspend fun count(add: JSONObject = JSONObject()) {
         used = own("count", used, System.currentTimeMillis(), add) as JSONObject
         if (add.length() > 0) write("used", used)
@@ -118,7 +140,7 @@ object Teacher {
         keepKey(k)
         return ""
     }
-    fun keepKey(k: String) { key = k; write("key", JSONObject().put("key", k)) }
+    fun keepKey(k: String) { key = k; write("key", JSONObject().put("key", k)); flush() }
 
     /** The machine of a call or an answer: one step at a time, in the order in which things happened. */
     internal abstract class Talk(private val kind: String) {
@@ -251,13 +273,16 @@ object Teacher {
     /** Starts a call. The microphone must be allowed by now. */
     suspend fun startCall(): Boolean {
         if (call != null || !ready) return call != null
-        answer?.stop()
-        val me = Call()
-        me.sound = CallSound(app, { b -> val ear = me.ear; if (ear != null) ear(b) else if (me.sends) me.socket?.send(me.piece[0] + b + me.piece[1]) }, { on -> me.sounding = on; if (call === me) me.talk.run.step("sounding", on) })
-        if (!withContext(Dispatchers.IO) { me.sound.open() }) { say(t("call.nomic")); return false }
-        call = me
-        me.talk.begin()
-        return true
+        startingCall = true
+        try {
+            answer?.stop()
+            val me = Call()
+            me.sound = CallSound(app, { b -> val ear = me.ear; if (ear != null) ear(b) else if (me.sends) me.socket?.send(me.piece[0] + b + me.piece[1]) }, { on -> me.sounding = on; if (call === me) me.talk.run.step("sounding", on) })
+            if (!withContext(Dispatchers.IO) { me.sound.open() }) { say(t("call.nomic")); return false }
+            call = me
+            me.talk.begin()
+            return true
+        } finally { startingCall = false }
     }
     fun hangUp() { call?.talk?.run?.step("end") }
     fun mute(on: Boolean) { call?.let { it.muted = on; it.sound.mute(on) } }
@@ -291,10 +316,10 @@ object Teacher {
     /** The photo that was sent last, so that it can still be read a question later. */
     private var shown = ""
 
-    fun ask(text: String, photo: String = "") {
-        if (!ready || answer != null || call != null || text.isBlank() && photo.isEmpty()) return
-        val mine = Message("me", text.trim().ifEmpty { t("teacher.photo.added") }, photo.isNotEmpty())
-        val reply = Message("teacher", "")
+    private fun runTurn(reply: Message, before: JSONArray, rawText: String, photo: String) {
+        val askText = rawText.trim().ifEmpty { t("teacher.photo.added") }
+        reply.retryText = rawText
+        reply.retryPhoto = photo
         val me = Answer(reply)
         answer = me
         if (photo.isNotEmpty()) shown = photo
@@ -328,8 +353,10 @@ object Teacher {
                         over = true; answer = null; net?.cancel(); work.cancel()
                         spend("model" to State.model, "requests" to requests, "tokens" to tokens, "full" to (why == "limit"))
                         reply.error = why
+                        if (why.isEmpty()) { reply.retryText = null; reply.retryPhoto = "" }
                         if (reply.text.isEmpty() && why.isEmpty() && reply.board == null && reply.found.isEmpty()) thread -= reply
                         keep()
+                        if (call == null && !startingCall && pending.isNotEmpty()) scope.launch { flush() }
                     }
                 }
             }
@@ -353,10 +380,30 @@ object Teacher {
         }
         me.stopper = { if (run.n > 0) run.step("stop") }
         scope.launch {
-            val given = settings().put("model", State.model).put("ask", mine.text).put("image", photo)
-            thread += mine; thread += reply; keep()
+            val given = JSONObject().put("app", State.app).put("now", Hand.now()).put("before", before).put("model", State.model).put("ask", askText).put("image", photo)
             run.begin(given)
         }
+    }
+
+    fun ask(text: String, photo: String = "") {
+        if (!ready || answer != null || call != null || text.isBlank() && photo.isEmpty()) return
+        val before = JSONArray(thread.takeLast(24).map { JSONObject().put("who", it.who).put("text", it.text) })
+        val mine = Message("me", text.trim().ifEmpty { t("teacher.photo.added") }, photo.isNotEmpty())
+        val reply = Message("teacher", "")
+        thread += mine; thread += reply; keep()
+        runTurn(reply, before, text, photo)
+    }
+
+    fun retry(reply: Message) {
+        if (!ready || answer != null || call != null) return
+        val p = payloadOf(reply) ?: return
+        val idx = thread.indexOf(reply)
+        if (idx < 0) return
+        val end = if (idx > 0 && thread[idx - 1].who == "me") idx - 1 else idx
+        val before = JSONArray(thread.subList(0, end).takeLast(24).map { JSONObject().put("who", it.who).put("text", it.text) })
+        reply.error = ""; reply.text = ""; reply.board = null; reply.found = emptyList()
+        keep()
+        runTurn(reply, before, p.first, p.second)
     }
     /** The face Habre makes now. */
     val mood: String get() {

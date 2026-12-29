@@ -269,6 +269,73 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
 #[test] fn teacher_phone() { teacher("call", 390.0, 844.0, 2.0, false) }
 #[test] fn teacher_wide() { teacher("callwide", 1280.0, 800.0, 1.0, true) }
 
+#[test]
+fn teacher_retry_and_queue() {
+    let (mut g, at) = Fake::new();
+    sound::VOICE.lock().unwrap().get_or_insert_with(|| vec![0; 1024]); sound::PACE.store(64, std::sync::atomic::Ordering::Relaxed);
+    let mut k = Walk::new("retry", 390.0, 844.0, 2.0);
+    k.app.teacher.live = at["live"].as_str().map(Into::into);
+    k.app.teacher.chat = at["chat"].as_str().map(Into::into);
+    k.sample();
+
+    // 1. Ask Habre before setup -> queues question, shows saved notice on setup view, auto-dispatches on valid key
+    aangan::screens::teacher::ask_habre(&mut k.app, "Explain this page to me: Water Cycle".into());
+    k.frame();
+    assert!(matches!(&*k.app.view(), View::Teacher) && !k.app.teacher.ready());
+    assert_eq!(k.app.teacher.pending, "Explain this page to me: Water Cycle");
+    k.tap(&t("teacher.setup.start")); k.rest(200);
+    k.app.ui.focus = Some(id("key")); k.write("AIza-not-a-real-key-0000000"); k.tap(&t("teacher.adult")); k.key(Key::Enter);
+    k.wait("setup auto-dispatch", |a| a.teacher.ready() && a.teacher.answer.is_none() && a.teacher.thread.len() == 2);
+    assert!(k.app.teacher.pending.is_empty());
+    assert_eq!(k.app.teacher.thread[0].text.borrow().as_str(), "Explain this page to me: Water Cycle");
+
+    // 2. Failed photo+text turn -> Try again & Edit -> Edit restores text+photo -> Try again resends in place without duplicate learner bubble
+    k.app.teacher.chat = Some("http://127.0.0.1:1/fail".into());
+    aangan::teacher::ask(&mut k.app, "Can you explain how clouds form?", "ZmFrZS1qcGVn".into());
+    k.wait("failed turn", |a| a.teacher.answer.is_none() && a.teacher.thread.len() == 4 && !a.teacher.thread[3].error.borrow().is_empty());
+    k.rest(300);
+    assert!(k.app.ui.act_of(&t("again")).is_some(), "Try again button should be rendered (err={})", k.app.teacher.thread[3].error.borrow());
+    assert!(k.app.ui.act_of(&t("teacher.edit")).is_some(), "Edit button should be rendered");
+    // Verify thread.json does not persist raw base64 photos
+    let saved_thread = fs::read_to_string(k.dir.join("teacher/thread.json")).unwrap();
+    assert!(!saved_thread.contains("ZmFrZS1qcGVn"), "base64 photo leaked into thread.json");
+
+    // Tap Edit -> restores text and photo into composer
+    k.tap(&t("teacher.edit")); k.frame();
+    assert!(k.app.ui.edits.values().any(|e| e.text == "Can you explain how clouds form?"), "Edit did not restore text into composer");
+    assert!(k.app.ui.act_of(&t("delete")).is_some(), "Edit did not restore photo preview into composer");
+
+    // Tap Try again with working endpoint -> resends in place without duplicating learner message
+    k.app.teacher.chat = at["chat"].as_str().map(Into::into);
+    let len_before = k.app.teacher.thread.len();
+    k.tap(&t("again"));
+    k.wait("retried answer", |a| a.teacher.answer.is_none() && a.teacher.thread[3].error.borrow().is_empty() && !a.teacher.thread[3].text.borrow().is_empty());
+    assert_eq!(k.app.teacher.thread.len(), len_before, "Try again should not append duplicate learner bubble");
+    let chats = g.seen()["chats"].as_array().unwrap().clone();
+    assert!(chats.last().unwrap().to_string().contains("ZmFrZS1qcGVn"), "Retried request should include photo inlineData");
+
+    // 3. Ask Habre while busy -> queued bar -> cancel clears it; re-queue auto-dispatches when answer finishes
+    aangan::teacher::ask(&mut k.app, "Busy turn question", String::new());
+    assert!(k.app.teacher.answer.is_some());
+    aangan::screens::teacher::ask_habre(&mut k.app, "Cancel me question".into());
+    k.frame();
+    assert_eq!(k.app.teacher.pending, "Cancel me question");
+    k.tap(&t("cancel")); k.frame();
+    assert!(k.app.teacher.pending.is_empty());
+    aangan::screens::teacher::ask_habre(&mut k.app, "Auto send after busy".into());
+    assert_eq!(k.app.teacher.pending, "Auto send after busy");
+    k.wait("queued auto-dispatch", |a| a.teacher.answer.is_none() && a.teacher.pending.is_empty() && a.teacher.thread.iter().any(|m| m.text.borrow().as_str() == "Auto send after busy"));
+
+    // 4. Ask Habre during active call -> sends to call and shows "Sent to Habre" toast
+    k.tap(&t("teacher.call"));
+    k.wait("the call", |a| a.teacher.call.as_ref().is_some_and(|c| *c.state.borrow() == "thinking"));
+    aangan::screens::teacher::ask_habre(&mut k.app, "What does evaporation mean?".into());
+    k.rest(300);
+    assert_eq!(k.app.note(), Some(t("teacher.sent").as_str()), "Expected 'Sent to Habre' toast, got {:?}", k.app.note());
+    assert!(g.seen()["texts"].as_array().unwrap().iter().any(|x| x.as_str() == Some("What does evaporation mean?")));
+    k.tap(&t("call.end")); k.wait("call ended", |a| a.teacher.call.is_none());
+}
+
 /// A frame has to be quick, also with a long page.
 #[test]
 fn speed() {

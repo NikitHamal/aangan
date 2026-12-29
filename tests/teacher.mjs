@@ -1,6 +1,6 @@
 // The rules of a call and of a written answer, without a network. Run: node tests/teacher.mjs
 import assert from 'node:assert/strict';
-import { count, failure, makeAnswer, makeCall, marks, pacific, TOOLS } from '../core/js/teacher.js';
+import { canRetry, count, failure, handoff, makeAnswer, makeCall, makeQueue, marks, pacific, TOOLS } from '../core/js/teacher.js';
 import { makeAvatar } from '../core/js/avatar.js';
 const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find(x => k in x);
 
@@ -63,5 +63,34 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
 { // Marks and the face
   assert.deepEqual(marks('One **two**\n\n- a\n2. b'), [{ kind: 'p', runs: [{ t: 'One ' }, { t: 'two', b: true }] }, { kind: 'li', n: '', runs: [{ t: 'a' }] }, { kind: 'li', n: '2', runs: [{ t: 'b' }] }]);
   for (const mood of ['connecting', 'listening', 'thinking', 'speaking', 'working', 'happy', 'nothing']) { const f = makeAvatar(); for (let i = 0; i < 90; i++) for (const s of f(.033, { mood, loud: Math.random() })) { assert.equal((s.length - 5) % 6, 0); assert(s.slice(3).every(v => v > -40 && v < 260), mood); } }
+}
+{ // Retryable errors, single-slot queue, handoff routing, and call reconnection write queueing
+  for (const kind of ['net', 'busy', 'limit', 'empty', 'ended', 'refused']) assert.equal(canRetry(kind), true, kind);
+  for (const kind of ['key', 'place', 'model', 'blocked', '']) assert.equal(canRetry(kind), false, kind);
+  const q = makeQueue();
+  assert.equal(q.has(), false); assert.equal(q.peek(), '');
+  assert.equal(q.put('   '), ''); assert.equal(q.has(), false);
+  assert.equal(q.put('First question'), 'First question'); assert.equal(q.has(), true);
+  assert.equal(q.put('  Second question  '), 'Second question'); assert.equal(q.peek(), 'Second question');
+  assert.equal(q.take(), 'Second question'); assert.equal(q.has(), false); assert.equal(q.take(), '');
+  q.put('Drop me'); q.clear(); assert.equal(q.has(), false);
+  assert.equal(handoff({ text: '   ' }), 'ignore');
+  assert.equal(handoff({ calling: true, ready: true, text: 'Explain' }), 'call');
+  assert.equal(handoff({ calling: false, ready: false, text: 'Explain' }), 'setup');
+  assert.equal(handoff({ calling: false, ready: true, busy: true, text: 'Explain' }), 'queue');
+  assert.equal(handoff({ calling: false, ready: true, busy: false, text: 'Explain' }), 'ask');
+  // Write during call reconnection is queued and sent once setupComplete arrives
+  const c = makeCall({ app: 'en' });
+  c.start(); c.opened(); msg(c, { setupComplete: {} });
+  msg(c, { sessionResumptionUpdate: { newHandle: 'H2', resumable: true } });
+  assert(has(c.closed({ close: 1006 }), 'wake'));
+  assert.deepEqual(c.write('First while reconnecting'), []);
+  assert.deepEqual(c.write('Latest while reconnecting'), []);
+  c.woke(); c.opened();
+  const flushed = has(msg(c, { setupComplete: {} }), 'send');
+  assert(flushed, 'queued prompt sent on reconnect');
+  assert.equal(JSON.parse(flushed.send).realtimeInput.text, 'Latest while reconnecting');
+  assert.equal(c.view.lines[c.view.lines.length - 1].text, 'Latest while reconnecting');
+  assert.equal(c.view.state, 'thinking');
 }
 console.log('ok the teacher');

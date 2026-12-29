@@ -41,26 +41,59 @@ function options(redraw) {
 }
 export const blocks = text => marks(text).map(b => el('p', { class: b.kind, lang: langOf(b.runs.map(r => r.t).join('')) }, b.kind === 'li' && el('i', {}, b.n ? b.n + '.' : '–'), el('span', {}, b.runs.map(r => (r.b ? el('b', {}, r.t) : r.t)))));
 
+function queuedBar(labelKey) {
+  const words = el('span');
+  const bar = el('div', { class: 'queued', role: 'status' }, el('div', {}, el('small', {}, t(labelKey)), words), iconButton('close', t('cancel'), () => { teacher.clearQueue(); bar.draw(); }));
+  bar.draw = () => { const q = teacher.queued(); words.textContent = q; bar.hidden = !q; };
+  bar.draw();
+  return bar;
+}
+
 export default async function screen({ go }) {
   const again = () => go('teacher', true);
   if (!teacher.ready()) {
-    const big = avatar(220, () => 'happy');
-    return { title: t('nav.teacher'), view: el('div', { class: 'page narrow meet' }, big, el('h1', {}, t('teacher.setup')), el('p', { class: 'lead' }, t('teacher.setup.text')), button(t('teacher.setup.start'), () => setup(again), { kind: 'gold' }), el('p', { class: 'fine' }, t('teacher.adults'))) };
+    const big = avatar(220, () => 'happy'), saved = queuedBar('teacher.saved');
+    const unwatch = teacher.watch(() => saved.draw());
+    return { title: t('nav.teacher'), view: el('div', { class: 'page narrow meet' }, big, el('h1', {}, t('teacher.setup')), el('p', { class: 'lead' }, t('teacher.setup.text')), saved, button(t('teacher.setup.start'), () => setup(again), { kind: 'gold' }), el('p', { class: 'fine' }, t('teacher.adults'))), close() { unwatch(); } };
   }
   const nodes = new Map(), list = el('div', { class: 'talked', 'aria-live': 'polite' });
   let photo = '', text = '';
+  const showPhoto = p => {
+    photo = p || '';
+    if (photo) shot.replaceChildren(el('img', { src: 'data:image/jpeg;base64,' + photo, alt: t('teacher.photo.added') }), iconButton('close', t('delete'), drop));
+    else shot.replaceChildren();
+    can();
+  };
+  const editTurn = m => {
+    const p = teacher.payloadOf(m);
+    if (!p) return;
+    text = p.text;
+    field.box.value = p.text;
+    showPhoto(p.photo);
+    field.box.focus();
+  };
   const message = m => {
     const node = el('div', { class: 'msg ' + m.who }), words = el('div', { class: 'said' }), used = el('p', { class: 'fine did' }), extra = el('div', { class: 'drawn' });
     let had = null, board = null;
     node.append(words, extra, used);
     node.draw = () => {
-      const busy = teacher.answer?.reply === m, key = [m.text, m.error, m.used?.length, busy, !!m.board, !!m.found].join('\n');
+      const busy = teacher.answer?.reply === m, locked = !!teacher.answer || !!teacher.call;
+      const key = [m.text, m.error, m.used?.length, busy, locked, !!m.board, !!m.found].join('\n');
       if (key === had) return; had = key;
       words.replaceChildren(...(m.who === 'me' ? [m.photo ? icon('image') : '', el('span', { lang: langOf(m.text) }, m.text)] : blocks(m.text)));
       if (m.board && !board) { extra.append(board = boardView(m.board)); node.close = board.close; }
+      else if (!m.board && board) { board.close?.(); board.remove(); board = null; node.close = null; }
       if (m.found && node.found !== m.found) { node.querySelector('.found')?.remove(); extra.before(rows(node.found = m.found, go)); }
+      else if (!m.found && node.found) { node.querySelector('.found')?.remove(); node.found = null; }
       used.textContent = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : ''; used.hidden = !used.textContent;
-      node.querySelector('.wrong')?.remove(); if (m.error) words.after(el('p', { class: 'wrong' }, t('teacher.error.' + m.error)));
+      node.querySelector('.wrong')?.remove(); node.querySelector('.retry-row')?.remove();
+      if (m.error) {
+        const wrong = el('p', { class: 'wrong' }, t('teacher.error.' + m.error));
+        words.after(wrong);
+        if (!busy && teacher.canRetry(m.error)) wrong.after(el('div', { class: 'retry-row' },
+          button(t('again'), () => teacher.retry(m), { kind: 'plain', icon: 'again', disabled: locked }),
+          button(t('teacher.edit'), () => editTurn(m), { kind: 'quiet', icon: 'write' })));
+      }
       if (m.who === 'teacher' && !busy && m.text && !node.querySelector('.tools')) node.append(el('div', { class: 'tools' },
         iconButton('speaker', t('reader.listen'), () => sayIt(m.text.replace(/\*\*/g, ''))), iconButton('copy', t('page.copy'), () => navigator.clipboard?.writeText(m.text).then(() => say(t('page.copied')), () => {})),
         iconButton('plus', t('page.keep'), async () => { const d = await bring.text('', m.text.replace(/\*\*/g, '')); go('page/' + d.id); })));
@@ -69,6 +102,7 @@ export default async function screen({ go }) {
   };
   const thinking = el('div', { class: 'msg teacher' }, avatar(72, teacher.mood));
   const hello = el('div', { class: 'hello' }, avatar(190, () => 'idle'), el('h2', {}, t('teacher.hello')), el('p', { class: 'lead' }, t('teacher.hello.text')), el('div', { class: 'chips wrap' }, [1, 2, 3].map(n => el('button', { type: 'button', onclick: () => teacher.ask(t('teacher.ask' + n)) }, t('teacher.ask' + n)))));
+  const nextBar = queuedBar('teacher.queued');
   let count = -1, wasBusy = null;
   const draw = () => {
     for (const [m, n] of nodes) if (!teacher.thread.includes(m)) { n.close?.(); n.remove(); nodes.delete(m); }
@@ -77,13 +111,14 @@ export default async function screen({ go }) {
     const busy = !!teacher.answer;
     if (busy) { if (!thinking.isConnected) list.append(thinking); } else thinking.remove();
     if (busy !== wasBusy) { wasBusy = busy; send.replaceChildren(icon(busy ? 'stop' : 'send')); send.setAttribute('aria-label', t(busy ? 'teacher.stop' : 'teacher.send')); can(); }
+    nextBar.draw();
     const on = !!teacher.call; composer.hidden = on; back.hidden = !on; call.hidden = on;
     const near = innerHeight + scrollY > document.documentElement.scrollHeight - 260;
     if (count < 0 || near || teacher.thread.length !== count) requestAnimationFrame(() => scrollTo(0, 1e7));
     count = teacher.thread.length;
   };
   const can = () => { send.disabled = !teacher.answer && !(text.trim() || photo); };
-  const drop = () => { photo = ''; shot.replaceChildren(); can(); };
+  const drop = () => showPhoto('');
   const go2 = () => { if (teacher.answer) return teacher.answer.stop(); const words = text, p = photo; text = ''; field.box.value = ''; drop(); teacher.ask(words, p); };
   const send = iconButton('send', t('teacher.send'), go2, { class: 'icon-button gold send' });
   const field = writing('', x => { text = x; can(); }, { rows: 1, label: t('teacher.write'), lang: state.app });
@@ -91,10 +126,10 @@ export default async function screen({ go }) {
   const shot = el('div', { class: 'shot' });
   const add = iconButton('camera', t('teacher.photo'), async () => {
     const f = await pickFile('image/*'); if (!f) return;
-    try { const map = await createImageBitmap(f); photo = await shrink(map, map.width, map.height, 1600); shot.replaceChildren(el('img', { src: 'data:image/jpeg;base64,' + photo, alt: t('teacher.photo.added') }), iconButton('close', t('delete'), drop)); can(); } catch { say(t('bring.bad')); }
+    try { const map = await createImageBitmap(f); showPhoto(await shrink(map, map.width, map.height, 1600)); } catch { say(t('bring.bad')); }
   });
   const under = field.querySelector('.under'); under.prepend(add); under.append(send);
-  const composer = el('div', { class: 'composer' }, shot, field), back = el('div', { class: 'composer' }, button(t('call.back'), () => go('call'), { icon: 'phone' }));
+  const composer = el('div', { class: 'composer' }, nextBar, shot, field), back = el('div', { class: 'composer' }, button(t('call.back'), () => go('call'), { icon: 'phone' }));
   const call = button(t('teacher.call'), async () => { call.disabled = true; const ok = await teacher.startCall(); call.disabled = false; if (ok) go('call'); }, { icon: 'phone', kind: 'ring' });
   const view = el('div', { class: 'page narrow teach' }, el('header', { class: 'top' }, el('h1', {}, t('teacher.name')), el('div', { class: 'actions' }, call, iconButton('settings', t('teacher.options'), () => options(again)))), hello, list, composer, back);
   const unwatch = teacher.watch(draw);
