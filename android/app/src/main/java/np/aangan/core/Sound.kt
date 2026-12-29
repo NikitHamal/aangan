@@ -31,8 +31,10 @@ class Ending {
 object Sound {
     /** Plays 16-bit mono samples. Calls onWord on the main thread with the index of the word being said. */
     @Suppress("DEPRECATION")
-    suspend fun play(pcm: ShortArray, rate: Int, marks: IntArray = IntArray(0), onWord: (Int) -> Unit = {}) {
+    suspend fun play(pcm: ShortArray, rate: Int, marks: IntArray = IntArray(0), startWord: Int = 0, onWord: (Int) -> Unit = {}) {
         if (pcm.isEmpty()) return
+        val startSample = if (startWord > 0 && startWord < marks.size) marks[startWord].coerceIn(0, pcm.size) else 0
+        if (startSample >= pcm.size) return
         // Streamed, because old devices refuse a whole page of speech in one buffer
         val room = max(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), 8192) * 2
         val track = AudioTrack(AudioManager.STREAM_MUSIC, rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, room, AudioTrack.MODE_STREAM)
@@ -40,20 +42,20 @@ object Sound {
         try { coroutineScope {
             track.play()
             val writer = launch(Dispatchers.IO) {
-                var from = 0
+                var from = startSample
                 while (from < pcm.size && isActive) { val n = track.write(pcm, from, min(2048, pcm.size - from)); if (n <= 0) break; from += n }
                 if (isActive) track.stop()  // plays what is still in the buffer
             }
-            var last = -1
+            var last = if (startSample > 0) startWord - 1 else -1
             var still = 0
             var before = -1
             while (true) {
-                val at = track.playbackHeadPosition
+                val at = startSample + track.playbackHeadPosition
                 if (at >= pcm.size || writer.isCompleted && before > at) break
                 still = if (at == before) still + 1 else 0
                 if (still > 60) break  // some old devices stop a little before the end, or never start
                 before = at
-                var w = last
+                var w = max(last, -1)
                 while (w + 1 < marks.size && marks[w + 1] <= at) w++
                 if (w != last) { last = w; onWord(w) }
                 delay(16)

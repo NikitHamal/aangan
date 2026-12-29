@@ -5,6 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
+import { buttonOf, idle, playback } from '../../engine/shared/playback.js';
 import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
@@ -39,28 +40,89 @@ export default async function page({ id, extra, go, back }) {
   const act = (i, key, f) => el('button', { type: 'button', class: 'act', onclick: f }, el('span', {}, icon(i)), el('b', {}, t(key)));
 
   // Hearing
-  const stop = () => { playing++; sound.stop(); listen.classList.remove('on'); listen.querySelector('span').replaceChildren(icon('speaker')); listen.lastChild.textContent = t('page.listen'); mark(); };
-  const mark = (b = null, span = null) => { view.querySelectorAll('.now').forEach(x => x.classList.remove('now')); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
+  let pb = idle(), cached = null, remain = Infinity;
+  const syncListen = () => { const b = buttonOf(pb); listen.classList.toggle('on', b.active); listen.querySelector('span').replaceChildren(icon(b.icon)); listen.lastChild.textContent = t(b.label); };
+  const clearMarks = () => { view.querySelectorAll('.now,.paused,.paused-sent').forEach(x => x.classList.remove('now', 'paused', 'paused-sent')); };
+  const stop = () => { playing++; sound.stop(); cached = null; remain = Infinity; pb = playback(pb, { type: 'reset' }); syncListen(); clearMarks(); };
+  const mark = (b = null, span = null) => { clearMarks(); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
+  const markPaused = (sentenceIndex, wordIndex) => {
+    clearMarks();
+    const s = blocks.flatMap(b => b.sents.map(x => ({ b, ...x })))[sentenceIndex];
+    if (!s) return;
+    s.spans.forEach(x => x.classList.add('paused-sent'));
+    s.spans[Math.max(0, Math.min(wordIndex, s.spans.length - 1))]?.classList.add('paused');
+    s.b.box?.classList.add('paused');
+  };
+  const pause = () => {
+    if (pb.status !== 'playing') return;
+    playing++; sound.stop();
+    pb = playback(pb, { type: 'pause' });
+    syncListen();
+    if (pb.cursor && pb.cursor.pageIndex === n) markPaused(pb.cursor.sentenceIndex, pb.cursor.wordIndex);
+    else clearMarks();
+  };
   /** Reads aloud from a sentence on. The next sentence is made while this one is heard. */
-  async function hear(from = 0, only = false) {
+  async function hear(from = 0, only = false, startWord = 0) {
     if (!await need('voice')) return false;
-    stop();
-    const me = playing, line = blocks.flatMap(b => b.sents.map(s => ({ b, ...s }))).slice(from, only ? from + (+only || 1) : undefined);
-    if (!line.length) return false;
-    listen.classList.add('on'); listen.querySelector('span').replaceChildren(icon('stop')); listen.lastChild.textContent = t('reader.stop');
-    const make = s => s && tools.say(s.text, langOf(s.text), state.slow ? .8 : 1).catch(e => { console.error(e); return null; });
-    let ready = make(line[0]);
-    for (let i = 0; i < line.length && me === playing; i++) {
-      const s = line[i], speech = await ready;
+    playing++; sound.stop();
+    const me = playing, bounded = !!only;
+    let sentenceAt = from, wordAt = startWord;
+    remain = only ? (+only || 1) : Infinity;
+    pb = playback(pb, { type: 'start', pageIndex: n, sentenceIndex: sentenceAt, wordIndex: wordAt, bounded });
+    syncListen();
+    while (me === playing) {
+      const all = blocks.flatMap(b => b.sents.map(s => ({ b, ...s })));
+      const line = all.slice(sentenceAt, Number.isFinite(remain) ? sentenceAt + remain : undefined);
+      if (line.length) {
+        const slow = !!state.slow;
+        const make = (s, idx) => s && (cached && cached.pageIndex === n && cached.sentenceIndex === idx && cached.slow === slow
+          ? Promise.resolve(cached.speech)
+          : tools.say(s.text, langOf(s.text), slow ? .8 : 1).catch(e => { console.error(e); return null; }));
+        let ready = make(line[0], sentenceAt);
+        for (let i = 0; i < line.length && me === playing; i++) {
+          const s = line[i], idx = sentenceAt + i, w0 = i === 0 ? wordAt : 0;
+          if (Number.isFinite(remain)) remain = line.length - i;
+          pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: w0 });
+          const speech = await ready;
+          if (me !== playing) return false;
+          cached = speech ? { pageIndex: n, sentenceIndex: idx, slow, speech } : null;
+          ready = make(line[i + 1], idx + 1);
+          mark(s.b, s.spans[Math.max(0, Math.min(w0, s.spans.length - 1))]);
+          if (speech) await sound.playSpeech(speech, w => {
+            if (me === playing) {
+              const k = Math.max(0, Math.min(w, s.spans.length - 1));
+              pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: k });
+              s.spans.forEach((x, j) => x.classList.toggle('now', j === k));
+            }
+          }, w0);
+        }
+      }
       if (me !== playing) return false;
-      ready = make(line[i + 1]);
-      mark(s.b, s.spans[0]);
-      if (speech) await sound.playSpeech(speech, w => { if (me === playing) { s.spans.forEach((x, k) => x.classList.toggle('now', k === w)); } });
+      cached = null;
+      pb = playback(pb, { type: 'pageEnded', pageIndex: n, pageCount: doc.pages.length });
+      if (pb.status !== 'playing' || !pb.cursor) { stop(); return true; }
+      n = pb.cursor.pageIndex;
+      history.replaceState(history.state, '', `#/page/${doc.id}/${n + 1}`);
+      if (!calm()) move(text, [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }], 350);
+      const ok = await (ready = drawNow({ auto: true }));
+      if (me !== playing || over) return false;
+      if (!ok) {
+        pb = playback(pb, { type: 'ocrBlocked', pageIndex: n });
+        syncListen(); clearMarks();
+        return false;
+      }
+      sentenceAt = 0; wordAt = 0; remain = Infinity;
     }
-    if (me !== playing) return false;
-    stop();
-    return true;
+    return false;
   }
+  const toggle = () => {
+    if (pb.status === 'playing') return pause();
+    const next = playback(pb, { type: 'toggle', pageIndex: n, hasText: blocks.length > 0 });
+    if (next.status === 'playing' && next.cursor) {
+      if (!blocks.length) { if (now().state !== 'read') draw(); return; }
+      hear(next.cursor.sentenceIndex, next.bounded ? remain : false, next.cursor.wordIndex);
+    }
+  };
   const speak = async x => { if (await need('voice')) { stop(); const s = await tools.say(x, langOf(x)); await sound.playSpeech(s); } };
 
   // Reading back
@@ -138,9 +200,10 @@ export default async function page({ id, extra, go, back }) {
   }
   let ready = null;
   const draw = () => (ready = drawNow());
-  async function drawNow() {
+  async function drawNow({ auto = false } = {}) {
     const mine = n, p = now(); hands.opened(doc, n);
-    stop(); blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
+    if (!auto) stop(); else clearMarks();
+    blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     count.textContent = t('page.of', { n: n + 1, total: doc.pages.length });
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
     doc.page = n; doc.open = Date.now();
@@ -155,22 +218,24 @@ export default async function page({ id, extra, go, back }) {
       view.classList.add('reading');
       const status = el('p', { class: 'lead' }, t('page.opening')), sofar = el('div');
       text.replaceChildren(status, sofar);
-      if (doc.from !== 'pdf' && !await need('eye')) return waiting();
+      if (doc.from !== 'pdf' && !(auto ? await tools.has('eye') : await need('eye'))) { waiting(); return false; }
       let done = null;
       const begin = () => bring.read(doc, mine, photo, (lines, total, at) => { if (mine === n) { status.textContent = t('page.reading', { n: at, total }); sofar.replaceChildren(...lines.map(l => el('p', { class: 'raw' }, l.t))); } });
-      try { done = await begin(); if (!done && await need('eye')) done = await begin(); } catch (e) { console.error(e); if (mine === n) { view.classList.remove('reading'); text.replaceChildren(el('p', { class: 'lead' }, t('page.failed')), button(t('again'), draw, { icon: 'again' })); } return; }
-      if (mine !== n || over) return;
-      if (!done) return waiting();
+      try { done = await begin(); if (!done && !auto && await need('eye')) done = await begin(); } catch (e) { console.error(e); if (mine === n) { view.classList.remove('reading'); text.replaceChildren(el('p', { class: 'lead' }, t('page.failed')), button(t('again'), draw, { icon: 'again' })); } return false; }
+      if (mine !== n || over) return false;
+      if (!done) { waiting(); return false; }
       title.textContent = bring.nameOf(doc);
     }
     view.classList.remove('reading');
     await photo();
     drawText(); docs.save(doc); drawTranslation();
+    return true;
   }
   const waiting = () => { view.classList.remove('reading'); text.replaceChildren(el('p', { class: 'lead' }, t('page.need')), button(t('page.read'), draw, { kind: 'gold' })); };
   const correct = para => {
     let value = para.t;
     const field = writing(value, x => { value = x; }, { label: t('page.correct'), lang: langOf(value) }), box = sheet(t('page.correct'), el('div', { class: 'form' }, field, button(t('save'), async () => {
+      stop();
       const p = now(), at = p.paras.indexOf(para), fresh = typed(value).map((x, i) => (i ? x : { ...x, b: para.b }));
       p.paras.splice(at, 1, ...fresh); await docs.save(doc); box.close(); picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation();
     }, { kind: 'gold' })));
@@ -199,7 +264,7 @@ export default async function page({ id, extra, go, back }) {
   };
 
   const before = iconButton('back', t('page.before'), () => turn(-1)), after = iconButton('next', t('page.after'), () => turn(1));
-  const listen = act('speaker', 'page.listen', () => (listen.classList.contains('on') ? stop() : hear())); listen.classList.add('main');
+  const listen = act('speaker', 'page.listen', toggle); listen.classList.add('main');
   const trans = act('translate', 'page.translate', () => { set({ both: !state.both }); drawTranslation(); });
   const read = act('mic', 'reader.aloud', () => { if (!blocks.length) return; aloud(0); });
   const notes = act('write', 'page.note', note);

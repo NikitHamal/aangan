@@ -96,12 +96,22 @@ pub async fn can_translate(from: &str, patient: bool) -> bool {
     match choice.get() { 1 => need(key, patient).await, 2 => { on(|a| { a.state.online = true; a.state.save() }); true } _ => false }
 }
 
-/// Plays a sound and tells which word is being said.
-pub async fn play(s: Speech, word: &dyn Fn(usize)) {
-    let p = sound::play(s.pcm, 24000);
+/// Plays a sound from a word index and tells which word is being said.
+pub async fn play_from(s: Speech, start_word: usize, word: &dyn Fn(usize)) {
+    let start_sample = if start_word > 0 && start_word < s.marks.len() { (s.marks[start_word].max(0) as usize).min(s.pcm.len()) } else { 0 };
+    if start_sample >= s.pcm.len() { return }
+    let pcm = if start_sample > 0 { s.pcm[start_sample..].to_vec() } else { s.pcm };
+    let p = sound::play(pcm, 24000);
     let mut last = usize::MAX;
-    while let Some(at) = p.at() { let n = s.marks.iter().filter(|m| i64::from(**m) <= at).count().saturating_sub(1); if n != last { last = n; word(n) } sleep(16.0).await }
+    while let Some(at) = p.at() {
+        let pos = at + start_sample as i64;
+        let n = s.marks.iter().filter(|m| i64::from(**m) <= pos).count().saturating_sub(1);
+        if n != last { last = n; word(n) }
+        sleep(16.0).await
+    }
 }
+/// Plays a sound and tells which word is being said.
+pub async fn play(s: Speech, word: &dyn Fn(usize)) { play_from(s, 0, word).await }
 /// Says a word or a line, after asking for the voice when it is not here yet.
 pub async fn say_it(s: &str) { if !need("voice", false).await { return } let l = lang_of(s).await; if let Ok(s) = tools::say(s, &l, 1.0).await { play(s, &|_| {}).await } }
 

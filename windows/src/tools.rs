@@ -30,6 +30,7 @@ extern "C" {
     fn an_paper_flatten(rgba: *const u8, w: c_int, h: c_int, corners: *const f32, out: *mut u8, out_w: c_int, out_h: c_int);
 }
 
+#[derive(Clone)]
 pub struct Speech { pub pcm: Vec<i16>, pub marks: Vec<i32> }
 pub struct Heard { pub words: Vec<u8>, pub text: String }
 

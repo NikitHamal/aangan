@@ -1,6 +1,7 @@
 // Checks the scripts that all three apps share: node core/tests/shared.mjs
 import assert from 'node:assert/strict';
 import * as page from '../js/page.js';
+import { idle, playback, buttonOf } from '../js/playback.js';
 import { article } from '../js/article.js';
 import { found, front, join, places, when } from '../js/online.js';
 import { digits, phrases, plain } from '../js/phrase.js';
@@ -36,5 +37,34 @@ assert.deepEqual(page.matched(['पानी', 'पर्छ\u00a0।', 'अब'
   assert.deepEqual(['b', '/c', '../d', '//x.np/e', '?q=1', 'mailto:a@b', '#top', 'https://y.np'].map(h => join('https://a.np/one/two?z', h)), ['https://a.np/one/b', 'https://a.np/c', 'https://a.np/d', 'https://x.np/e', 'https://a.np/one/two?q=1', '', '', 'https://y.np']);
   const page = Array.from({ length: 14 }, (_, i) => `<a class="x" href="/2026/${i}"><h2>A headline that is long enough ${i}</h2></a>`).join('') + '<a href="/login">Log in</a><a href="https://ads.example/1">Buy the newest phone today, very cheap</a>' + `<p>${text}</p>`.repeat(4);
   assert.equal(front(page, 'https://www.a.np/').results.length, 14); assert.equal(front(page, 'https://www.a.np/2026/12/29/a-long-story-about-rivers'), null); assert.equal(front('<p>Short', 'https://a.np'), null);
+}
+{ // Playback state machine: pause/resume, auto-advance, bounded narration, OCR pause
+  let s = idle();
+  assert.deepEqual(s, { status: 'idle', cursor: null, bounded: false });
+  assert.deepEqual(buttonOf(s), { icon: 'speaker', label: 'page.listen', active: false });
+  s = playback(s, { type: 'start', pageIndex: 0, sentenceIndex: 1, wordIndex: 2 });
+  assert.deepEqual(s, { status: 'playing', cursor: { pageIndex: 0, sentenceIndex: 1, wordIndex: 2 }, bounded: false });
+  assert.deepEqual(buttonOf(s), { icon: 'pause', label: 'reader.pause', active: true });
+  s = playback(s, { type: 'progress', pageIndex: 0, sentenceIndex: 1, wordIndex: 4 });
+  assert.deepEqual(s.cursor, { pageIndex: 0, sentenceIndex: 1, wordIndex: 4 });
+  s = playback(s, { type: 'toggle', pageIndex: 0 });
+  assert.deepEqual(s, { status: 'paused', cursor: { pageIndex: 0, sentenceIndex: 1, wordIndex: 4 }, bounded: false });
+  assert.deepEqual(buttonOf(s), { icon: 'play', label: 'reader.resume', active: false });
+  s = playback(s, { type: 'toggle', pageIndex: 0 });
+  assert.deepEqual(s, { status: 'playing', cursor: { pageIndex: 0, sentenceIndex: 1, wordIndex: 4 }, bounded: false });
+  // Auto-advance across pages
+  s = playback(s, { type: 'pageEnded', pageIndex: 0, pageCount: 3 });
+  assert.deepEqual(s, { status: 'playing', cursor: { pageIndex: 1, sentenceIndex: 0, wordIndex: 0 }, bounded: false });
+  // Unread page without OCR pauses cleanly
+  const blocked = playback(s, { type: 'ocrBlocked', pageIndex: 1 });
+  assert.deepEqual(blocked, { status: 'paused', cursor: { pageIndex: 1, sentenceIndex: 0, wordIndex: 0 }, bounded: false });
+  // Last page ends cleanly to idle
+  s = playback(s, { type: 'pageEnded', pageIndex: 2, pageCount: 3 });
+  assert.deepEqual(s, idle());
+  // Bounded Habre paragraph never auto-advances
+  let b = playback(idle(), { type: 'start', pageIndex: 0, sentenceIndex: 2, wordIndex: 0, bounded: true });
+  assert.deepEqual(playback(b, { type: 'pageEnded', pageIndex: 0, pageCount: 3 }), idle());
+  // Reset clears saved cursor
+  assert.deepEqual(playback(blocked, { type: 'reset' }), idle());
 }
 console.log('ok');

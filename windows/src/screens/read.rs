@@ -1,13 +1,14 @@
 //! Read a page, hear it, see it in the other language, look up its words, and read it back.
 use super::*;
-use crate::{app::*, bring, docs::{Doc, Page, Para}, hand, sound::{self, Mic}, store::*, task::*, tools::{self, ask, lang_of, list}, translate, ui::{canvas::*, kit::*, parts::{can_translate, need, play, say_it, word_card, Box1, There}, text::*}};
-use serde_json::json;
+use crate::{app::*, bring, docs::{Doc, Page, Para}, hand, sound::{self, Mic}, store::*, task::*, tools::{self, ask, lang_of, list, Speech}, translate, ui::{canvas::*, kit::*, parts::{can_translate, need, play_from, say_it, word_card, Box1, There}, text::*}};
+use serde_json::{json, Value};
 use std::{cell::{Cell, RefCell}, collections::HashMap, rc::Rc, sync::Arc};
 
 /// A sentence, and where each of its words begins and ends in the paragraph.
 pub struct Sent { pub text: String, pub lang: String, pub words: Vec<String>, at: Vec<(usize, usize)>, block: usize }
 struct Block { para: Rc<Para>, text: String, lang: String, sents: std::ops::Range<usize>, head: bool }
-#[derive(Clone, Copy, PartialEq)] enum Mark { Now, Ask, Good, Soft }
+#[derive(Clone, Copy, PartialEq)] enum Mark { Now, Paused, PausedSent, Ask, Good, Soft }
+#[derive(Clone, Copy, PartialEq)] enum PlayState { Idle, Playing, Paused }
 #[derive(Clone, Copy, PartialEq)] enum Stage { Opening, Reading, Need, Failed, Ready }
 #[derive(Default)] struct Inside { blocks: Vec<Block>, sents: Vec<Sent> }
 
@@ -30,74 +31,208 @@ fn bare(s: &str) -> String { s.chars().filter(|c| c.is_alphanumeric() || matches
 /// A page: what is on it, what is being heard, and what is being said.
 pub struct Reading {
     pub doc: Rc<Doc>, n: Cell<usize>, stage: Cell<Stage>, line: Cell<(usize, usize)>, inside: RefCell<Rc<Inside>>, /** goes up when the picture of this page is there */ seen: Cell<u64>, /** narrow windows show the picture or the text */ photo: Cell<bool>,
-    hearing: Cell<bool>, mic: RefCell<Option<Mic>>, /** sentence, how many words were heard well, of how many */ result: Cell<Option<(usize, i32, usize)>>, /** the paragraph that is being translated */ coming: Cell<Option<usize>>, part: RefCell<String>, /** the paragraph that the teacher points at */ pointed: Cell<Option<usize>>,
+    play_state: Cell<PlayState>, cursor: Cell<Option<(usize, usize, usize)>>, bounded: Cell<bool>, remain: Cell<usize>, cached: RefCell<Option<(usize, usize, bool, Speech)>>,
+    mic: RefCell<Option<Mic>>, /** sentence, how many words were heard well, of how many */ result: Cell<Option<(usize, i32, usize)>>, /** the paragraph that is being translated */ coming: Cell<Option<usize>>, part: RefCell<String>, /** the paragraph that the teacher points at */ pointed: Cell<Option<usize>>,
     marks: RefCell<HashMap<(usize, usize), Mark>>, work: RefCell<Task>, change: RefCell<Task>, changing: Cell<bool>, sound: RefCell<Task>, aloud: RefCell<Task>,
 }
 
 impl Reading {
-    pub fn new(doc: Rc<Doc>, n: usize) -> Rc<Reading> { Rc::new(Reading { doc, n: Cell::new(n), stage: Cell::new(Stage::Opening), line: Cell::new((0, 0)), inside: RefCell::default(), seen: Cell::new(0), photo: Cell::new(false), hearing: Cell::new(false), mic: RefCell::default(), result: Cell::new(None), coming: Cell::new(None), part: RefCell::default(), pointed: Cell::new(None), marks: RefCell::default(), work: RefCell::default(), change: RefCell::default(), changing: Cell::new(false), sound: RefCell::default(), aloud: RefCell::default() }) }
+    pub fn new(doc: Rc<Doc>, n: usize) -> Rc<Reading> { Rc::new(Reading { doc, n: Cell::new(n), stage: Cell::new(Stage::Opening), line: Cell::new((0, 0)), inside: RefCell::default(), seen: Cell::new(0), photo: Cell::new(false), play_state: Cell::new(PlayState::Idle), cursor: Cell::new(None), bounded: Cell::new(false), remain: Cell::new(usize::MAX), cached: RefCell::default(), mic: RefCell::default(), result: Cell::new(None), coming: Cell::new(None), part: RefCell::default(), pointed: Cell::new(None), marks: RefCell::default(), work: RefCell::default(), change: RefCell::default(), changing: Cell::new(false), sound: RefCell::default(), aloud: RefCell::default() }) }
     pub fn n(&self) -> usize { self.n.get() }
     fn page(&self) -> Rc<Page> { self.doc.at(self.n()) }
     fn inside(&self) -> Rc<Inside> { self.inside.borrow().clone() }
+    fn hearing(&self) -> bool { self.play_state.get() == PlayState::Playing }
     /// Whether the page is done opening, well or not.
     pub fn settled(&self) -> bool { !matches!(self.stage.get(), Stage::Opening | Stage::Reading) }
 
-    pub fn open(self: &Rc<Self>, app: &mut App) {
-        self.quiet(app); self.clean();
+    fn pb_json(&self) -> Value {
+        let status = match self.play_state.get() { PlayState::Idle => "idle", PlayState::Playing => "playing", PlayState::Paused => "paused" };
+        let cursor = match self.cursor.get() {
+            Some((p, s, w)) => json!({ "pageIndex": p, "sentenceIndex": s, "wordIndex": w }),
+            None => Value::Null,
+        };
+        json!({ "status": status, "cursor": cursor, "bounded": self.bounded.get() })
+    }
+    fn apply_pb(&self, v: &Value) {
+        let status = match v["status"].as_str() { Some("playing") => PlayState::Playing, Some("paused") => PlayState::Paused, _ => PlayState::Idle };
+        self.play_state.set(status);
+        self.bounded.set(v["bounded"].as_bool().unwrap_or(false));
+        let cursor = v["cursor"].as_object().map(|c| (
+            c.get("pageIndex").and_then(Value::as_u64).unwrap_or(0) as usize,
+            c.get("sentenceIndex").and_then(Value::as_u64).unwrap_or(0) as usize,
+            c.get("wordIndex").and_then(Value::as_u64).unwrap_or(0) as usize,
+        ));
+        self.cursor.set(cursor);
+    }
+    async fn step_pb(&self, event: Value) {
+        let next = ask("playback", json!([self.pb_json(), event])).await;
+        self.apply_pb(&next);
+    }
+
+    async fn load_page(self: &Rc<Self>, auto: bool) -> bool {
+        self.clean();
         *self.inside.borrow_mut() = Rc::default();
-        self.change.borrow().cancel(app); self.work.borrow().cancel(app);
         self.stage.set(Stage::Opening); self.line.set((0, 0));
         self.doc.page.set(self.n()); self.doc.open.set(now());
-        app.last = Some((self.doc.id.clone(), self.n()));
         let (me, n) = (self.clone(), self.n());
-        let task = app.tasks.start(async move {
-            if !me.page().read.get() {
-                loop {
-                    me.stage.set(Stage::Opening);
-                    let (a, b) = (me.clone(), me.clone());
-                    match bring::read(&me.doc, n, &|| { a.stage.set(Stage::Reading); a.seen.set(a.seen.get() + 1); on(|a| a.ui.live = true) }, &|x, y| { b.line.set((x, y)); on(|a| a.ui.live = true) }).await {
-                        Ok(true) => break,
-                        Ok(false) => { let k = on(|a| bring::lacks(a, &me.doc)).unwrap_or("eye"); if !need(k, false).await { me.stage.set(Stage::Need); return on(|a| a.ui.live = true) } }
-                        Err(_) => { me.stage.set(Stage::Failed); return on(|a| a.ui.live = true) }
+        on(|a| { a.last = Some((me.doc.id.clone(), n)); a.ui.live = true });
+        if !me.page().read.get() {
+            loop {
+                me.stage.set(Stage::Opening);
+                let (a, b) = (me.clone(), me.clone());
+                match bring::read(&me.doc, n, &|| { a.stage.set(Stage::Reading); a.seen.set(a.seen.get() + 1); on(|a| a.ui.live = true) }, &|x, y| { b.line.set((x, y)); on(|a| a.ui.live = true) }).await {
+                    Ok(true) => break,
+                    Ok(false) => {
+                        if auto { me.stage.set(Stage::Need); on(|a| a.ui.live = true); return false }
+                        let k = on(|a| bring::lacks(a, &me.doc)).unwrap_or("eye");
+                        if !need(k, false).await { me.stage.set(Stage::Need); on(|a| a.ui.live = true); return false }
                     }
+                    Err(_) => { me.stage.set(Stage::Failed); on(|a| a.ui.live = true); return false }
                 }
-            } else { on(|a| a.docs.save(&me.doc)) }
-            me.draw().await;
-        });
+            }
+        } else { on(|a| a.docs.save(&me.doc)) }
+        me.draw().await;
+        true
+    }
+
+    pub fn open(self: &Rc<Self>, app: &mut App) {
+        self.quiet(app);
+        self.change.borrow().cancel(app); self.work.borrow().cancel(app);
+        let me = self.clone();
+        let task = app.tasks.start(async move { me.load_page(false).await; });
         *self.work.borrow_mut() = task;
     }
     async fn draw(self: &Rc<Self>) { let b = blocks(self.page().paras()).await; *self.inside.borrow_mut() = Rc::new(b); self.stage.set(Stage::Ready); self.seen.set(self.seen.get() + 1); on(|a| { self.translate(a); a.ui.live = true }) }
     pub fn turn(self: &Rc<Self>, app: &mut App, way: i64) { let to = self.n() as i64 + way; if to >= 0 && (to as usize) < self.doc.count() { self.n.set(to as usize); self.open(app) } }
 
-    fn unmark(&self) { self.marks.borrow_mut().retain(|_, m| *m != Mark::Now) }
+    fn unmark(&self) { self.marks.borrow_mut().retain(|_, m| !matches!(*m, Mark::Now | Mark::Paused | Mark::PausedSent)) }
     fn only(&self, s: usize, w: usize) { self.unmark(); self.marks.borrow_mut().insert((s, w), Mark::Now); on(|a| a.ui.live = true) }
+    fn mark_paused(&self, s: usize, w: usize) {
+        self.unmark();
+        let all = self.inside();
+        let Some(sent) = all.sents.get(s) else { return };
+        let last = sent.words.len().saturating_sub(1);
+        let at = w.min(last);
+        let mut marks = self.marks.borrow_mut();
+        for k in 0..sent.words.len() { marks.insert((s, k), if k == at { Mark::Paused } else { Mark::PausedSent }); }
+    }
     fn clean(&self) { self.marks.borrow_mut().clear(); self.result.set(None); self.pointed.set(None) }
-    pub fn stop(&self, app: &mut App) { self.sound.borrow().cancel(app); self.unmark(); app.ui.live = true }
+    pub fn stop(&self, app: &mut App) {
+        self.play_state.set(PlayState::Idle); self.cursor.set(None); self.bounded.set(false); self.remain.set(usize::MAX);
+        *self.cached.borrow_mut() = None;
+        self.sound.borrow().cancel(app);
+        self.unmark();
+        app.ui.live = true;
+    }
+    pub fn pause(&self, app: &mut App) {
+        if self.play_state.get() != PlayState::Playing { return }
+        self.play_state.set(PlayState::Paused);
+        self.sound.borrow().cancel(app);
+        if let Some((p, s, w)) = self.cursor.get() {
+            if p == self.n() { self.mark_paused(s, w) } else { self.unmark() }
+        } else { self.unmark() }
+        app.ui.live = true;
+    }
+    pub fn toggle(self: &Rc<Self>, app: &mut App) {
+        match self.play_state.get() {
+            PlayState::Playing => self.pause(app),
+            PlayState::Paused => {
+                if let Some((p, s, w)) = self.cursor.get() {
+                    if p == self.n() {
+                        if !self.inside().blocks.is_empty() { self.start(app, s, if self.bounded.get() { self.remain.get() } else { usize::MAX }, w, None) }
+                        else if !self.page().read.get() { self.open(app) }
+                        return;
+                    }
+                }
+                if !self.inside().blocks.is_empty() { self.hear(app, 0, usize::MAX) }
+            }
+            PlayState::Idle => if !self.inside().blocks.is_empty() { self.hear(app, 0, usize::MAX) },
+        }
+    }
     /// Nothing is heard and nobody listens.
     pub fn quiet(&self, app: &mut App) { self.stop(app); self.aloud.borrow().cancel(app) }
 
     // Hearing. The next sentence is made while this one is heard.
-    pub fn hear(self: &Rc<Self>, app: &mut App, from: usize, count: usize) { self.start(app, from, count, None) }
-    fn start(self: &Rc<Self>, app: &mut App, from: usize, count: usize, whole: Option<Tell<bool>>) {
-        self.stop(app); self.pointed.set(None);
+    pub fn hear(self: &Rc<Self>, app: &mut App, from: usize, count: usize) { self.start(app, from, count, 0, None) }
+    fn start(self: &Rc<Self>, app: &mut App, from: usize, count: usize, start_word: usize, whole: Option<Tell<bool>>) {
+        self.sound.borrow().cancel(app);
+        self.pointed.set(None);
         let me = self.clone();
+        let is_bounded = count != usize::MAX;
         let task = app.tasks.start(async move {
             if !need("voice", false).await { return }
-            me.clean(); me.hearing.set(true);
+            me.clean();
+            let mut sentence_at = from;
+            let mut word_at = start_word;
+            me.remain.set(count);
+            me.step_pb(json!({ "type": "start", "pageIndex": me.n(), "sentenceIndex": sentence_at, "wordIndex": word_at, "bounded": is_bounded })).await;
+            on(|a| a.ui.live = true);
             let x = me.clone();
-            let _end = Finally(move || { x.hearing.set(false); x.unmark(); ending(|a| a.ui.live = true) });
-            let all = me.inside();
-            let to = all.sents.len().min(from.saturating_add(count));
-            // Asked for now, waited for later
-            let make = |i: usize| (i < to).then(|| { let (s, l) = (all.sents[i].text.clone(), all.sents[i].lang.clone()); on(|a| { let rate = if a.state.slow { 0.8 } else { 1.0 }; a.tools.call("voice", move |m| m.say(&s, &l, rate)) }) });
-            let mut ready = make(from);
-            for i in from..to {
-                let speech = match ready.take() { Some(r) => r.await, None => None };
-                ready = make(i + 1);
-                me.only(i, 0);
-                if let Some(Ok(s)) = speech { let last = all.sents[i].words.len().saturating_sub(1); play(s, &|w| me.only(i, w.min(last))).await }
+            let _end = Finally(move || {
+                if x.play_state.get() == PlayState::Playing {
+                    x.play_state.set(PlayState::Idle); x.cursor.set(None); x.bounded.set(false); x.remain.set(usize::MAX);
+                    *x.cached.borrow_mut() = None;
+                    x.unmark();
+                }
+                ending(|a| a.ui.live = true)
+            });
+            loop {
+                let all = me.inside();
+                let to = all.sents.len().min(sentence_at.saturating_add(me.remain.get()));
+                let slow = on(|a| a.state.slow);
+                let cached = me.cached.borrow().clone();
+                // Asked for now, waited for later
+                let make = |i: usize, reuse: Option<&(usize, usize, bool, Speech)>| -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<Result<Speech, ()>>>>>> {
+                    if i >= to { return None }
+                    if let Some((cp, cs, cslow, sp)) = reuse {
+                        if *cp == me.n() && *cs == i && *cslow == slow {
+                            let sp = sp.clone();
+                            return Some(Box::pin(async move { Some(Ok(sp)) }));
+                        }
+                    }
+                    let (s, l) = (all.sents[i].text.clone(), all.sents[i].lang.clone());
+                    let r = on(|a| { let rate = if a.state.slow { 0.8 } else { 1.0 }; a.tools.call("voice", move |m| m.say(&s, &l, rate)) });
+                    Some(Box::pin(async move { r.await.map(|res| res.map_err(|_| ())) }))
+                };
+                if sentence_at < to {
+                    let mut ready = make(sentence_at, cached.as_ref());
+                    for i in sentence_at..to {
+                        let w0 = if i == sentence_at { word_at } else { 0 };
+                        if me.remain.get() != usize::MAX { me.remain.set(to - i) }
+                        me.cursor.set(Some((me.n(), i, w0)));
+                        let speech = match ready.take() { Some(r) => r.await, None => None };
+                        if let Some(Ok(ref s)) = speech { *me.cached.borrow_mut() = Some((me.n(), i, slow, s.clone())) } else { *me.cached.borrow_mut() = None }
+                        ready = make(i + 1, None);
+                        let last = all.sents[i].words.len().saturating_sub(1);
+                        let clamped = w0.min(last);
+                        me.only(i, clamped);
+                        if let Some(Ok(s)) = speech {
+                            play_from(s, clamped, &|w| {
+                                let k = w.min(last);
+                                me.cursor.set(Some((me.n(), i, k)));
+                                me.only(i, k);
+                            }).await;
+                        }
+                    }
+                }
+                *me.cached.borrow_mut() = None;
+                me.step_pb(json!({ "type": "pageEnded", "pageIndex": me.n(), "pageCount": me.doc.count() })).await;
+                if me.play_state.get() != PlayState::Playing {
+                    if let Some(w) = whole { w.tell(true) }
+                    break;
+                }
+                let next_page = me.cursor.get().map_or(me.n() + 1, |c| c.0);
+                me.n.set(next_page);
+                on(|a| { me.change.borrow().cancel(a); me.work.borrow().cancel(a); a.ui.live = true });
+                let ok = me.load_page(true).await;
+                if !ok {
+                    me.step_pb(json!({ "type": "ocrBlocked", "pageIndex": me.n() })).await;
+                    me.unmark();
+                    on(|a| a.ui.live = true);
+                    break;
+                }
+                sentence_at = 0; word_at = 0; me.remain.set(usize::MAX);
             }
-            if let Some(w) = whole { w.tell(true) }
         });
         *self.sound.borrow_mut() = task;
     }
@@ -105,7 +240,7 @@ impl Reading {
     pub async fn hear_paragraph(self: &Rc<Self>, i: usize, only: bool) -> bool {
         let at = self.inside().blocks[i].sents.clone();
         let (tell, told) = once();
-        on(|a| self.start(a, at.start, if only { at.len() } else { usize::MAX }, Some(tell)));
+        on(|a| self.start(a, at.start, if only { at.len() } else { usize::MAX }, 0, Some(tell)));
         told.await == Some(true)
     }
     /// Marks words of a paragraph, or the whole paragraph. False when the words are not in it.
@@ -273,13 +408,18 @@ pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
         if !pictured || !r.photo.get() { k.push(written(app, r, serial).grow()) }
         col(0.0, k).full()
     };
-    let (hearing, some) = (r.hearing.get(), !r.inside().blocks.is_empty());
+    let some = !r.inside().blocks.is_empty();
+    let (mark_icon, label_key, active) = match r.play_state.get() {
+        PlayState::Playing => ("pause", "reader.pause", true),
+        PlayState::Paused => ("play", "reader.resume", false),
+        PlayState::Idle => ("speaker", "page.listen", false),
+    };
     let (a, b, c, d) = (r.clone(), r.clone(), r.clone(), r.clone());
     let both = app.state.both.then_some(p.indigo);
     let acts = vec![
         deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }),
         deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }),
-        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, true, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }),
+        deed(app, mark_icon, t(label_key), None, true, active, move |x| c.toggle(x)),
         deed(app, "write", t("page.note"), None, false, false, move |x| d.note(x)),
     ];
     let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pad(8.0, 6.0)]).align(Side::Mid).full();
@@ -304,7 +444,7 @@ fn photo(app: &mut App, r: &Rc<Reading>) -> El {
     let page = r.page();
     let file = app.docs.picture(&r.doc, r.n());
     let all = r.inside();
-    let lit = r.marks.borrow().iter().filter(|m| matches!(m.1, Mark::Now | Mark::Ask)).map(|m| m.0 .0).min().and_then(|s| all.sents.get(s)).and_then(|s| all.blocks[s.block].para.at);
+    let lit = r.marks.borrow().iter().filter(|m| matches!(m.1, Mark::Now | Mark::Ask | Mark::Paused)).map(|m| m.0 .0).min().and_then(|s| all.sents.get(s)).and_then(|s| all.blocks[s.block].para.at);
     let (w, h) = (page.w.get() as f32, page.h.get() as f32);
     let ratio = if w > 0.0 && h > 0.0 { w / h } else { 0.72 };
     let sweep = (r.stage.get() == Stage::Reading && !app.ui.still).then(|| { let t = (app.ui.now % 3600.0 / 1800.0) as f32; ease(if t > 1.0 { 2.0 - t } else { t }) });
@@ -381,7 +521,7 @@ fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
     e.id = id(("paragraph", r.n(), i));
     let mine: Vec<((usize, usize), Mark)> = r.marks.borrow().iter().filter(|m| b.sents.contains(&m.0 .0)).map(|m| (*m.0, *m.1)).collect();
     let place = |k: &(usize, usize)| all.sents[k.0].at.get(k.1).copied().unwrap_or((0, 0));
-    let now = mine.iter().filter(|m| matches!(m.1, Mark::Now | Mark::Ask)).map(|m| m.0).min();
+    let now = mine.iter().filter(|m| matches!(m.1, Mark::Now | Mark::Ask | Mark::Paused)).map(|m| m.0).min();
     let pointed = r.pointed.get() == Some(i);
     if let Some(k) = now { let (a, z) = place(&k); e.seek = Some((id(("seek", k, r.n())), a, z)) } else if pointed { e.seek = Some((id(("point", i, r.n())), 0, b.text.len())) }
     // One number for every word of the paragraph
@@ -389,7 +529,7 @@ fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
     let mut starts: Vec<usize> = words.iter().map(|k| place(k).0).collect();
     starts.push(b.text.len());
     if let Kind::Text { marks, tap, .. } = &mut e.kind {
-        *marks = mine.iter().map(|(k, m)| { let (a, z) = place(k); (a, z, match m { Mark::Now => p.voice.tide, Mark::Ask => p.surface2, Mark::Good => p.translit.tide, Mark::Soft => p.recognition.tide }) }).collect();
+        *marks = mine.iter().map(|(k, m)| { let (a, z) = place(k); (a, z, match m { Mark::Now => p.voice.tide, Mark::Paused => p.voice.fill, Mark::PausedSent => p.surface2, Mark::Ask => p.surface2, Mark::Good => p.translit.tide, Mark::Soft => p.recognition.tide }) }).collect();
         let (me, all) = (r.clone(), all.clone());
         *tap = Some((starts, Rc::new(move |a, n| {
             let k = words[n];
@@ -399,7 +539,7 @@ fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
             a.go_on(async move {
                 let clean = ask("clean", json!([word])).await.as_str().unwrap_or("").to_string();
                 let x = me.clone();
-                on(|a| word_card(a, word, clean, sentence, move |a| { if !x.hearing.get() && x.marks.borrow().get(&k) == Some(&Mark::Now) { x.marks.borrow_mut().remove(&k); } a.ui.live = true }, Some(There { page: me, sentence: k.0, block: i })));
+                on(|a| word_card(a, word, clean, sentence, move |a| { if !x.hearing() && x.marks.borrow().get(&k) == Some(&Mark::Now) { x.marks.borrow_mut().remove(&k); } a.ui.live = true }, Some(There { page: me, sentence: k.0, block: i })));
             });
         })));
     }

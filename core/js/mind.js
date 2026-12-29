@@ -1,5 +1,6 @@
 // What the native apps ask of the shared scripts. Everything goes in and comes out as JSON.
 import * as page from './page.js';
+import * as playback from './playback.js';
 import { digits, phrases, plain } from './phrase.js';
 import { article } from './article.js';
 import { found, front, places } from './online.js';
@@ -12,6 +13,7 @@ const talks = new Map(), faces = new Map();
 const told = (talk, todo) => ({ do: todo, ready: talk.ready?.() ?? false, view: { ...talk.view, ...(talk.view.lines && { lines: todo.some(x => 'over' in x) ? talk.view.lines : talk.view.lines.slice(-4) }) } });
 const know = {
   ...page, digits, phrases, plain, article, clean, places, found, front,
+  playback: playback.playback, playbackIdle: playback.idle, playbackButton: playback.buttonOf,
   /** A paragraph as the reader shows it: its sentences, each with its words. */
   read: text => page.sentences(text).map(s => ({ text: s, lang: page.langOf(s), words: page.words(s) })),
   about: () => ({ live: teacher.LIVE, models: teacher.MODELS, socket: teacher.SOCKET, sound: teacher.sound('\n').split('\n'), frame: teacher.frame('\n').split('\n') }),

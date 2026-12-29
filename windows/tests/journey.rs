@@ -124,8 +124,10 @@ fn engines() {
     let r = k.page();
     let s = r.doc.at(0).text(); println!("{s}");
     assert!(s.contains("पानीको चक्र") && s.contains("बादल"), "{s}");
-    k.tap(&t("page.listen")); k.wait("the voice", |a| a.ui.act_of(&t("reader.stop")).is_some()); k.rest(900); k.shot("hearing"); k.tap(&t("reader.stop"));
-    k.wait("quiet", |a| a.ui.act_of(&t("page.listen")).is_some());
+    k.tap(&t("page.listen")); k.wait("the voice", |a| a.ui.act_of(&t("reader.pause")).is_some()); k.rest(900); k.shot("hearing"); k.tap(&t("reader.pause"));
+    k.wait("paused", |a| a.ui.act_of(&t("reader.resume")).is_some()); k.shot("paused-read"); k.key(Key::Letter(' '));
+    k.wait("resumed", |a| a.ui.act_of(&t("reader.pause")).is_some()); k.key(Key::Letter(' '));
+    k.wait("paused again", |a| a.ui.act_of(&t("reader.resume")).is_some());
     k.tap(&t("page.translate")); let d = r.doc.clone(); k.wait("the translation", move |_| d.at(0).paras().iter().all(|p| p.tr().is_some())); k.shot("translated");
     println!("{:?}", r.doc.at(0).paras().iter().map(|p| p.tr()).collect::<Vec<_>>());
     // The reading helper listens to the voice as if it were a reader
@@ -279,4 +281,49 @@ fn speed() {
     let t0 = Instant::now();
     for i in 0..60 { event(&mut k.app, Event::Move(600.0, 500.0)); event(&mut k.app, Event::Wheel(if i % 2 == 0 { 90.0 } else { -60.0 }, false)); k.frame() }
     println!("one frame of a long page: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0 / 60.0);
+}
+
+/// Pause/resume, Space key toggle, multi-page auto-advance, unread page OCR pause, and bounded narration.
+#[test]
+fn playback_pause_resume_and_auto_advance() {
+    let mut k = Walk::new("playback", 1280.0, 800.0, 1.0);
+    k.has(&["voice"]);
+    // 1. Multi-page text document: Space toggles play/pause/resume, and playback auto-advances across pages
+    let p1 = Page::written(vec![Rc::new(Para { text: "Clouds rise high. Rain falls down.".into(), ..Para::default() })]);
+    let p2 = Page::written(vec![Rc::new(Para { text: "Rivers reach the sea.".into(), ..Para::default() })]);
+    let doc = k.app.docs.add(Fresh { title: "Cycle".into(), from: "text", pages: vec![p1, p2], ..Fresh::default() }).unwrap();
+    pages::show(&mut k.app, &doc, None);
+    k.wait("page 1 ready", |a| a.page().is_some_and(|p| p.settled() && p.n() == 0));
+    // Space starts playback
+    k.key(Key::Letter(' '));
+    k.wait("playing", |a| a.ui.act_of(&t("reader.pause")).is_some());
+    k.rest(300);
+    // Space pauses playback and shows Resume
+    k.key(Key::Letter(' '));
+    k.wait("paused", |a| a.ui.act_of(&t("reader.resume")).is_some());
+    // Manual page turn resets saved pause cursor back to Listen
+    k.key(Key::Right);
+    k.wait("page 2 idle", |a| a.page().is_some_and(|p| p.settled() && p.n() == 1) && a.ui.act_of(&t("page.listen")).is_some());
+    k.key(Key::Left);
+    k.wait("back to page 1", |a| a.page().is_some_and(|p| p.settled() && p.n() == 0));
+    // Bounded Habre paragraph playback never auto-advances to page 2
+    let r = k.page();
+    k.app.go_on(async move { r.hear_paragraph(0, true).await; });
+    k.wait("bounded started", |a| a.ui.act_of(&t("reader.pause")).is_some());
+    k.wait("bounded finished on page 1", |a| a.ui.act_of(&t("page.listen")).is_some());
+    assert_eq!(k.page().n(), 0, "bounded paragraph narration must not auto-advance");
+    // Full-document playback auto-advances from page 1 to page 2 and ends cleanly in idle
+    k.key(Key::Letter(' '));
+    k.wait("auto-advanced to page 2", |a| a.page().is_some_and(|p| p.n() == 1));
+    k.wait("finished final page cleanly", |a| a.page().is_some_and(|p| p.n() == 1) && a.ui.act_of(&t("page.listen")).is_some());
+
+    // 2. Unread scanned page without Glyph OCR pauses gracefully and displays the page-reader prompt
+    let jpg = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/art/sample.jpg")).unwrap();
+    let s1 = Page::written(vec![Rc::new(Para { text: "Sun warms the sea.".into(), ..Para::default() })]);
+    let s2 = Page::new(900, 1070); // unread scanned page
+    let scan = k.app.docs.add(Fresh { title: "Scanned".into(), from: "scan", pages: vec![s1, s2], pictures: vec![jpg.clone(), jpg], ..Fresh::default() }).unwrap();
+    pages::show(&mut k.app, &scan, None);
+    k.wait("scan page 1 ready", |a| a.page().is_some_and(|p| p.settled() && p.n() == 0));
+    k.tap(&t("page.listen"));
+    k.wait("paused on unread page 2 with OCR prompt", |a| a.page().is_some_and(|p| p.n() == 1 && p.settled()) && a.ui.act_of(&t("page.read")).is_some() && a.ui.act_of(&t("reader.resume")).is_some());
 }

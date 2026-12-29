@@ -184,7 +184,7 @@ impl App {
             return true;
         }
         if self.sheet.is_some() { return false }
-        if let View::Read(r) = &*self.view() { match k { Key::Right => r.turn(self, 1), Key::Left => r.turn(self, -1), _ => return false } return true }
+        if let View::Read(r) = &*self.view() { match k { Key::Right => r.turn(self, 1), Key::Left => r.turn(self, -1), Key::Letter(' ') => r.toggle(self), _ => return false } return true }
         false
     }
 

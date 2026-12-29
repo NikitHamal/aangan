@@ -3,31 +3,33 @@ let audio, playing;
 const context = () => (audio ??= new (self.AudioContext || self.webkitAudioContext)());
 export function stop() { if (playing) { const p = playing; playing = null; try { p.source.stop(); } catch { /* already over */ } p.done(false); } }
 
-async function start(buffer, onTime) {
+async function start(buffer, onTime, offset = 0) {
   stop();
   const c = context();
   await c.resume();
   return new Promise(resolve => {
     const source = c.createBufferSource(), from = c.currentTime + .03;
+    const at = Math.max(0, Math.min(offset || 0, Math.max(0, buffer.duration - .01)));
     source.buffer = buffer; source.connect(c.destination);
     const me = (playing = { source, done: resolve });
     source.onended = () => { if (playing === me) { playing = null; resolve(true); } };
-    source.start(from);
-    const tick = () => { if (playing === me) { onTime?.(Math.max(0, c.currentTime - from)); requestAnimationFrame(tick); } };
+    source.start(from, at);
+    const tick = () => { if (playing === me) { onTime?.(at + Math.max(0, c.currentTime - from)); requestAnimationFrame(tick); } };
     tick();
   });
 }
 /** Plays Sakhiya's samples. Calls onWord with the index of the word being said. */
-export function playSpeech({ wav, rate, marks }, onWord) {
+export function playSpeech({ wav, rate, marks }, onWord, startWord = 0) {
   if (!wav.length) return Promise.resolve(true);
   const buffer = context().createBuffer(1, wav.length, rate);
   buffer.copyToChannel(wav, 0);
-  let last = -1;
+  const startSample = startWord > 0 && marks && startWord < marks.length ? Math.max(0, Math.min(wav.length, marks[startWord])) : 0;
+  let last = startSample > 0 ? startWord - 1 : -1;
   return start(buffer, time => {
-    let w = -1;
+    let w = Math.max(-1, last);
     while (w + 1 < marks.length && marks[w + 1] <= time * rate) w++;
     if (w !== last) onWord?.(last = w);
-  });
+  }, startSample / rate);
 }
 export const playFile = async bytes => start(await new Promise((ok, no) => context().decodeAudioData(bytes.slice(0), ok, no)));
 

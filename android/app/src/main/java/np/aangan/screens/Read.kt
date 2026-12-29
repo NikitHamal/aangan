@@ -59,11 +59,12 @@ import np.aangan.core.*
 import kotlinx.coroutines.flow.first
 import np.aangan.ui.*
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** A sentence, where it begins in its paragraph, and where each of its words begins. */
 class Sent(val text: String, val lang: String, val words: List<String>, val starts: List<Int>, val block: Int)
 class Block(val para: Para, val text: String, val lang: String, val sents: List<Sent>, val head: Boolean)
-private enum class Mark { now, ask, good, soft }
+private enum class Mark { now, paused, pausedSent, ask, good, soft }
 private enum class Stage { opening, reading, need, failed, ready }
 private class Result(val sentence: Int, val good: Int, val total: Int)
 
@@ -85,7 +86,8 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
     var blocks by mutableStateOf(emptyList<Block>())
     var seen by mutableIntStateOf(0)          // goes up when the picture of this page is there
     var photo by mutableStateOf(false)        // phones show the picture or the text
-    var hearing by mutableStateOf(false)
+    var playState by mutableStateOf("idle")
+    val hearing get() = playState == "playing"
     var speaking by mutableStateOf(false)
     var loud by mutableFloatStateOf(0f)
     var result by mutableStateOf<Result?>(null)
@@ -98,46 +100,143 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
     private var work: Job? = null
     private var change: Job? = null
     private var sound: Job? = null
+    private var pbJson = JSONObject().put("status", "idle").put("cursor", JSONObject.NULL).put("bounded", false)
+    private var cursorPage = 0
+    private var cursorSentence = 0
+    private var cursorWord = 0
+    private var bounded = false
+    private var remain = Int.MAX_VALUE
+    private var cachedPage = -1
+    private var cachedSentence = -1
+    private var cachedSlow = false
+    private var cachedSpeech: Speech? = null
 
-    fun open(): Unit {
+    private fun applyPlayback(next: JSONObject) {
+        pbJson = next
+        playState = next.optString("status", "idle")
+        bounded = next.optBoolean("bounded", false)
+        val c = next.optJSONObject("cursor")
+        if (c != null) {
+            cursorPage = c.optInt("pageIndex", 0)
+            cursorSentence = c.optInt("sentenceIndex", 0)
+            cursorWord = c.optInt("wordIndex", 0)
+        } else {
+            cursorPage = 0; cursorSentence = 0; cursorWord = 0
+        }
+    }
+    private suspend fun stepPlayback(event: JSONObject) {
+        applyPlayback(Tools.ask("playback", pbJson, event) as JSONObject)
+    }
+    private fun clearPlaybackMarks() {
+        marks.entries.filter { it.value == Mark.now || it.value == Mark.paused || it.value == Mark.pausedSent }.forEach { marks.remove(it.key) }
+    }
+    private fun markPaused(sentenceIndex: Int, wordIndex: Int) {
+        clearPlaybackMarks()
+        val s = sents.getOrNull(sentenceIndex) ?: return
+        val w = wordIndex.coerceIn(0, maxOf(0, s.words.lastIndex))
+        for (k in s.words.indices) marks[sentenceIndex to k] = if (k == w) Mark.paused else Mark.pausedSent
+    }
+
+    private suspend fun loadPage(auto: Boolean): Boolean {
         Hand.page = this
-        stop(); result = null; pointed = -1; blocks = emptyList(); marks.clear(); change?.cancel(); work?.cancel()
+        result = null; pointed = -1; blocks = emptyList(); marks.clear(); change?.cancel()
         stage = Stage.opening; line = 0 to 0
         doc.page = n; doc.open = System.currentTimeMillis()
         val mine = n
-        work = scope.launch {
-            try {
-                if (!page.read) {
-                    if (doc.from != "pdf" && !need("eye")) { stage = Stage.need; return@launch }
-                    val begin = suspend { stage = Stage.opening; Bring.read(doc, mine, { stage = Stage.reading; seen++ }) { a, b -> line = a to b } }
-                    if (!begin() && !(need("eye") && begin())) { stage = Stage.need; return@launch }
-                } else Docs.save(doc)
-                draw()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("aangan", e); stage = Stage.failed } catch (e: OutOfMemoryError) { stage = Stage.failed }
-        }
+        return try {
+            if (!page.read) {
+                if (doc.from != "pdf" && !(if (auto) Tools.has("eye") else need("eye"))) { stage = Stage.need; return false }
+                val begin = suspend { stage = Stage.opening; Bring.read(doc, mine, { stage = Stage.reading; seen++ }) { a, b -> line = a to b } }
+                if (!begin() && (auto || !(need("eye") && begin()))) { stage = Stage.need; return false }
+            } else Docs.save(doc)
+            draw()
+            true
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("aangan", e); stage = Stage.failed; false } catch (e: OutOfMemoryError) { stage = Stage.failed; false }
+    }
+
+    fun open(): Unit {
+        Hand.page = this
+        stop(); work?.cancel()
+        work = scope.launch { loadPage(auto = false) }
     }
     suspend fun draw() { blocks = blocks(page.paras); stage = Stage.ready; seen++; translate() }
     fun turn(way: Int) { if (n + way in doc.pages.indices) { n += way; open() } }
 
     // Hearing. The next sentence is made while this one is heard.
-    override fun stop() { sound?.cancel(); sound = null; hearing = false; marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) } }
-    fun hear(from: Int = 0, count: Int = Int.MAX_VALUE) {
-        stop(); pointed = -1; whole = false
+    override fun stop() {
+        sound?.cancel(); sound = null
+        cachedSpeech = null; remain = Int.MAX_VALUE
+        applyPlayback(JSONObject().put("status", "idle").put("cursor", JSONObject.NULL).put("bounded", false))
+        clearPlaybackMarks()
+    }
+    fun pause() {
+        if (playState != "playing") return
+        sound?.cancel(); sound = null
+        val c = JSONObject().put("pageIndex", cursorPage).put("sentenceIndex", cursorSentence).put("wordIndex", cursorWord)
+        applyPlayback(JSONObject().put("status", "paused").put("cursor", c).put("bounded", bounded))
+        if (cursorPage == n) markPaused(cursorSentence, cursorWord) else clearPlaybackMarks()
+    }
+    fun toggle() {
+        if (playState == "playing") { pause(); return }
+        if (playState == "paused" && cursorPage == n) {
+            if (blocks.isNotEmpty()) hear(cursorSentence, if (bounded) remain else Int.MAX_VALUE, cursorWord)
+            else if (!page.read) open()
+            return
+        }
+        if (blocks.isNotEmpty()) hear(0)
+    }
+    fun hear(from: Int = 0, count: Int = Int.MAX_VALUE, startWord: Int = 0) {
+        sound?.cancel(); sound = null; pointed = -1; whole = false
+        val isBounded = count != Int.MAX_VALUE
         sound = scope.launch {
             if (!need("voice")) return@launch
-            clean(); hearing = true
+            clean()
+            var sentenceAt = from
+            var wordAt = startWord
+            remain = count
+            stepPlayback(JSONObject().put("type", "start").put("pageIndex", n).put("sentenceIndex", sentenceAt).put("wordIndex", wordAt).put("bounded", isBounded))
+            var keepPaused = false
             try { coroutineScope {
-                val line = sents.let { it.subList(0, minOf(it.size.toLong(), from.toLong() + count).toInt()) }
-                suspend fun make(i: Int) = line.getOrNull(i)?.let { try { Tools.say(it.text, it.lang, if (State.slow) .8f else 1f) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { null } }
-                var ready = async { make(from) }
-                for (i in from until line.size) {
-                    val speech = ready.await()
-                    ready = async { make(i + 1) }
-                    only(i, 0)
-                    if (speech != null) Sound.play(speech.pcm, 24000, speech.marks) { only(i, minOf(it, line[i].words.lastIndex)) }
+                while (true) {
+                    val line = sents.let { it.subList(0, minOf(it.size.toLong(), sentenceAt.toLong() + remain).toInt()) }
+                    val slow = State.slow
+                    suspend fun make(i: Int): Speech? = line.getOrNull(i)?.let {
+                        if (cachedSpeech != null && cachedPage == n && cachedSentence == i && cachedSlow == slow) cachedSpeech
+                        else try { Tools.say(it.text, it.lang, if (slow) .8f else 1f) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { null }
+                    }
+                    if (sentenceAt < line.size) {
+                        var ready = async { make(sentenceAt) }
+                        for (i in sentenceAt until line.size) {
+                            val w0 = if (i == sentenceAt) wordAt else 0
+                            if (remain != Int.MAX_VALUE) remain = line.size - i
+                            cursorPage = n; cursorSentence = i; cursorWord = w0
+                            val speech = ready.await()
+                            cachedPage = n; cachedSentence = i; cachedSlow = slow; cachedSpeech = speech
+                            ready = async { make(i + 1) }
+                            val clamped = w0.coerceIn(0, maxOf(0, line[i].words.lastIndex))
+                            only(i, clamped)
+                            if (speech != null) Sound.play(speech.pcm, 24000, speech.marks, clamped) { w ->
+                                val k = w.coerceIn(0, maxOf(0, line[i].words.lastIndex))
+                                cursorPage = n; cursorSentence = i; cursorWord = k
+                                only(i, k)
+                            }
+                        }
+                    }
+                    cachedSpeech = null
+                    stepPlayback(JSONObject().put("type", "pageEnded").put("pageIndex", n).put("pageCount", doc.pages.size))
+                    if (playState != "playing") { whole = true; break }
+                    n = cursorPage
+                    work?.cancel()
+                    val ok = loadPage(auto = true)
+                    if (!ok) {
+                        stepPlayback(JSONObject().put("type", "ocrBlocked").put("pageIndex", n))
+                        clearPlaybackMarks()
+                        keepPaused = true
+                        break
+                    }
+                    sentenceAt = 0; wordAt = 0; remain = Int.MAX_VALUE
                 }
-                whole = true
-            } } finally { if (sound === coroutineContext[Job]) stop() }
+            } } finally { if (sound === coroutineContext[Job]) { if (keepPaused) sound = null else stop() } }
         }
     }
     private var whole = false
@@ -159,7 +258,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         for (k in want.indices) marks[all[at + k]] = Mark.now
         return true
     }
-    private fun only(s: Int, w: Int) { marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) }; marks[s to w] = Mark.now }
+    private fun only(s: Int, w: Int) { clearPlaybackMarks(); marks[s to w] = Mark.now }
     fun speak(text: String) { stop(); sound = scope.launch { sayIt(text) } }
     fun clean() { marks.clear(); result = null; pointed = -1 }
 
@@ -202,6 +301,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         var value by remember { mutableStateOf(b.para.text) }
         Writing(value, t("page.correct")) { value = it }
         Button(t("save"), look = Look.gold) { scope.launch {
+            stop()
             val fresh = (Tools.ask("typed", value) as JSONArray).objects().mapIndexed { i, o -> Para(o.getString("t"), if (i == 0) b.para.box else null) }
             page.paras = page.paras.flatMap { if (it === b.para) fresh else listOf(it) }
             Docs.save(doc); close(); draw()
@@ -235,7 +335,7 @@ fun ReadScreen(id: String, at: Int?) {
     val context = LocalContext.current
     val r = remember(doc) { Reader(context, doc, (at ?: doc.page).coerceIn(doc.pages.indices), scope) }
     LaunchedEffect(r) { r.open() }
-    DisposableEffect(r) { onDispose { r.speaking = false; if (Hand.page === r) Hand.page = null } }
+    DisposableEffect(r) { onDispose { r.stop(); r.speaking = false; if (Hand.page === r) Hand.page = null } }
     val wide = wide() && LocalSpace.current.width > LocalSpace.current.height
     val pictured = doc.from == "scan" || doc.from == "pdf"
     val busy = r.stage == Stage.opening || r.stage == Stage.reading
@@ -262,7 +362,12 @@ fun ReadScreen(id: String, at: Int?) {
             val m = Modifier.weight(1f)
             Act("translate", t("page.translate"), m, if (State.both) palette.indigo else null) { State.both = !State.both; r.translate() }
             Act("mic", t("reader.aloud"), m) { if (r.blocks.isNotEmpty()) r.aloud(0) }
-            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = true, round = r.hearing) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
+            val (iconName, labelKey, active) = when (r.playState) {
+                "playing" -> Triple("pause", "reader.pause", true)
+                "paused" -> Triple("play", "reader.resume", false)
+                else -> Triple("speaker", "page.listen", false)
+            }
+            Act(iconName, t(labelKey), m, gold = true, round = active) { r.toggle() }
             Act("write", t("page.note"), m) { r.note() }
         }
     }
@@ -281,7 +386,7 @@ private fun Act(icon: String, name: String, modifier: Modifier, tone: Tone? = nu
 private fun Photo(r: Reader, modifier: Modifier) = BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.TopCenter) {
     val p = r.page
     val file = Docs.picture(r.doc, r.n)
-    val lit = r.marks.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key?.first?.let { r.sents.getOrNull(it)?.block }
+    val lit = r.marks.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask || it.value == Mark.paused }?.key?.first?.let { r.sents.getOrNull(it)?.block }
     val sweep = if (r.stage == Stage.reading) rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = Ease), RepeatMode.Reverse), label = "sweep") else null
     val ratio = if (p.w > 0 && p.h > 0) p.w / p.h.toFloat() else .72f
     val red = palette.accent
@@ -355,7 +460,7 @@ private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modif
             Rect(left, l.getLineTop(n), right, l.getLineBottom(n))
         }
     }
-    val now = mine.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key
+    val now = mine.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask || it.value == Mark.paused }?.key
     LaunchedEffect(r.pointed == index) { if (r.pointed == index) view.bringIntoView() }
     LaunchedEffect(now) { val l = layout; if (now != null && l != null) boxes(l, now).firstOrNull()?.let { view.bringIntoView(it.inflate(it.height * 2)) } }
     BasicText(b.text, Modifier.fillMaxWidth().bringIntoViewRequester(view).drawBehind {
@@ -363,7 +468,7 @@ private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modif
         val air = 4.dp.toPx()
         for ((k, m) in mine) for (box in boxes(l, k)) {
             val h = minOf(box.height, style.fontSize.toPx() * 1.5f)
-            drawRoundRect(when (m) { Mark.now -> pal.voice.tide; Mark.ask -> pal.surface2; Mark.good -> pal.translit.tide; Mark.soft -> pal.recognition.tide }, Offset(box.left - air, box.center.y - h / 2), Size(box.width + air * 2, h), CornerRadius(7.dp.toPx()))
+            drawRoundRect(when (m) { Mark.now -> pal.voice.tide; Mark.paused -> pal.voice.fill; Mark.pausedSent -> pal.surface2; Mark.ask -> pal.surface2; Mark.good -> pal.translit.tide; Mark.soft -> pal.recognition.tide }, Offset(box.left - air, box.center.y - h / 2), Size(box.width + air * 2, h), CornerRadius(7.dp.toPx()))
         }
     }.pointerInput(b) { detectTapGestures { at ->
         val offset = layout?.getOffsetForPosition(at) ?: return@detectTapGestures
