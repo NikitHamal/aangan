@@ -92,19 +92,22 @@ export default async function page({ id, extra, go, back }) {
   }
 
   // Translation
+  let transAbort = null;
   async function drawTranslation() {
+    transAbort?.abort(); transAbort = null;
     trans.setAttribute('aria-pressed', !!state.both);
     text.classList.toggle('both', !!state.both);
     if (!state.both || !blocks.length) return;
+    const ac = transAbort = new AbortController();
     const mine = n, p = now(), from = langOf(docs.textOf(p));
     if (p.paras.some(x => !x.tr) && !await canTranslate(from)) { set({ both: false }); trans.setAttribute('aria-pressed', false); text.classList.remove('both'); return; }
     for (const b of blocks) {
-      if (over || mine !== n || !state.both) return;
+      if (over || mine !== n || !state.both || ac.signal.aborted) return;
       if (!b.para.tr) {
         if (!await way(langOf(b.para.t))) continue;  // a line in the other language, for which nothing was chosen
         b.tr.classList.add('coming');
-        try { const r = await translate(b.para.t, langOf(b.para.t), x => { b.show(x); }); b.para.tr = r.text; b.para.by = r.by; }
-        catch (e) { console.error(e); b.tr.classList.remove('coming'); say(t(e.message === 'limit' ? 'tr.limit' : 'error.net')); break; }
+        try { const r = await translate(b.para.t, langOf(b.para.t), x => { if (!ac.signal.aborted) b.show(x); }, ac.signal); b.para.tr = r.text; b.para.by = r.by; }
+        catch (e) { b.tr.classList.remove('coming'); if (ac.signal.aborted || e.name === 'AbortError') return; console.error(e); say(t(e.message === 'limit' ? 'tr.limit' : 'error.net')); break; }
         b.tr.classList.remove('coming');
       }
       b.show(b.para.tr);
@@ -139,6 +142,7 @@ export default async function page({ id, extra, go, back }) {
   let ready = null;
   const draw = () => (ready = drawNow());
   async function drawNow() {
+    transAbort?.abort(); transAbort = null;
     const mine = n, p = now(); hands.opened(doc, n);
     stop(); blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     count.textContent = t('page.of', { n: n + 1, total: doc.pages.length });
@@ -225,5 +229,5 @@ export default async function page({ id, extra, go, back }) {
     both: on => { set({ both: on }); return drawTranslation(); },
   };
   ready = new Promise(r => setTimeout(() => r(draw())));
-  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
+  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; transAbort?.abort(); unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
 }
