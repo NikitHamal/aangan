@@ -33,7 +33,7 @@ pub struct App {
     pub writings: HashMap<Id, Rc<parts::Writing>>, pub faces: HashMap<Id, face::Face>, pub boards: HashMap<Id, board::Seen>,
     /// Something is being opened.
     pub opening: bool, /** the address in a list that is being opened */ pub opening_of: String, /** set by the tests only */ pub mirror: String,
-    pub start: usize, pub find: words::Find, pub chat: teacher::Chat,
+    pub start: usize, pub library: pages::Library, pub find: words::Find, pub chat: teacher::Chat,
     /// The page that was open last.
     pub last: Option<(String, usize)>,
 }
@@ -44,7 +44,7 @@ impl App {
         let jobs = Jobs { tx, wake: wake.clone() };
         let state = State::load(dir);
         let first = if state.ready { View::Pages } else { View::Start };
-        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), mirror: String::new(), start: 0, find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
+        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), mirror: String::new(), start: 0, library: pages::Library::default(), find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
         Teach::begin(&mut a);
         a
     }
@@ -56,7 +56,7 @@ impl App {
         self.close();
         let tab = tab_of(&view).is_some();
         self.quiet();
-        if tab { self.stack.clear(); if !matches!(view, View::Pages) { self.serial += 1; self.stack.push(Screen { serial: self.serial, view: Rc::new(View::Pages) }) } }
+        if tab { self.stack.clear(); if matches!(view, View::Pages) { self.library.reset(); self.ui.edits.remove(&id("pages search")); } else { self.serial += 1; self.stack.push(Screen { serial: self.serial, view: Rc::new(View::Pages) }) } }
         self.serial += 1;
         self.stack.push(Screen { serial: self.serial, view: Rc::new(view) });
         self.arrived();

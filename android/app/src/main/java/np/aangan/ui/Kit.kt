@@ -144,7 +144,7 @@ fun <T> Segments(options: List<Pair<T, String>>, chosen: T, modifier: Modifier =
 ) { for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.ink, palette.ground, Color.Transparent, Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp)) { ink -> Text(name, if (value == chosen) Type.label else Type.small, ink, lines = 1) } }
 
 @Composable
-fun <T> Chips(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = gutter()).selectableGroup(), Arrangement.spacedBy(8.dp)) { ChipItems(options, chosen, onPick) }
+fun <T> Chips(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, pad: Dp = gutter(), onPick: (T) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad).selectableGroup(), Arrangement.spacedBy(8.dp)) { ChipItems(options, chosen, onPick) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

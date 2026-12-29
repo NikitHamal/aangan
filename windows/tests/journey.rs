@@ -280,3 +280,34 @@ fn speed() {
     for i in 0..60 { event(&mut k.app, Event::Move(600.0, 500.0)); event(&mut k.app, Event::Wheel(if i % 2 == 0 { 90.0 } else { -60.0 }, false)); k.frame() }
     println!("one frame of a long page: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0 / 60.0);
 }
+
+/// Library search, source filters, sort toggle, and reset on Pages.
+#[test]
+fn library_search_filter_sort() {
+    let mut k = Walk::new("library", 1280.0, 800.0, 1.0);
+    k.app.state.ready = true;
+    let d1 = k.app.docs.add(Fresh { title: "Zebra Scan".into(), from: "scan", pages: vec![Page::written(vec![Rc::new(Para { text: "जलचक्र विज्ञान पाठ".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    let d2 = k.app.docs.add(Fresh { title: "Alpha PDF".into(), from: "pdf", pages: vec![Page::written(vec![Rc::new(Para { text: "Photosynthesis uses sunlight".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    let d3 = k.app.docs.add(Fresh { title: "Canals".into(), from: "link", source: Some("https://example.edu.np/irrigation".into()), pages: vec![Page::written(vec![Rc::new(Para { text: "Water flows to fields".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    k.app.go(View::Pages);
+    k.wait("initial list", |a| a.library.ids.as_ref().is_some_and(|ids| ids.len() == 3));
+    assert_eq!(k.app.library.from, "all");
+    assert_eq!(k.app.library.sort, "recent");
+    // Sort A-Z
+    k.tap(&t("pages.sort.az"));
+    k.wait("A-Z order", |a| a.library.ids.as_deref() == Some(&[d2.id.clone(), d3.id.clone(), d1.id.clone()][..]));
+    // Filter PDFs
+    k.tap(&t("pages.filter.pdf"));
+    k.wait("PDF filter", |a| a.library.ids.as_deref() == Some(&[d2.id.clone()][..]));
+    // Search body keyword that does not match PDF -> empty state + reset
+    k.app.ui.focus = Some(id("pages search"));
+    k.write("irrigation");
+    k.wait("empty state", |a| a.library.ids.as_ref().is_some_and(Vec::is_empty) && a.ui.act_of(&t("pages.reset")).is_some());
+    k.tap(&t("pages.reset"));
+    k.wait("reset restores all", |a| a.library.ids.as_ref().is_some_and(|ids| ids.len() == 3) && a.library.from == "all" && a.library.sort == "recent");
+    // Search by Nepali body text
+    k.app.ui.focus = Some(id("pages search"));
+    k.write("जलचक्र");
+    k.wait("Nepali body match", |a| a.library.ids.as_deref() == Some(&[d1.id.clone()][..]));
+}
+

@@ -76,7 +76,8 @@ async function readNow(doc, n, onPicture, onLines) {
   }
   page.paras = paragraphs(lines);
   page.state = 'read';
-  if (!doc.title && page.paras.length) doc.title = titleOf(page.paras);
+  const title = titleOf(page.paras);
+  if (!doc.title?.trim() && title) doc.title = title;
   await docs.save(doc);
   return page;
 }

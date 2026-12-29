@@ -1,7 +1,39 @@
 //! Home: bring something in, or go on with what is here.
 use super::*;
-use crate::{app::*, bring::{self, Wrong}, docs::Doc, store::*, task::on, ui::{canvas::*, kit::*, parts::Box1, text::*}};
+use crate::{app::*, bring::{self, Wrong}, docs::Doc, store::*, task::on, tools::{ask, list}, ui::{canvas::*, kit::*, parts::Box1, text::*}};
+use serde_json::{json, Value};
 use std::{cell::RefCell, future::Future, rc::Rc, sync::Arc};
+
+pub struct Library { pub query: String, pub from: &'static str, pub sort: &'static str, pub ids: Option<Vec<String>>, sig: String, turn: u64 }
+impl Default for Library { fn default() -> Library { Library { query: String::new(), from: "all", sort: "recent", ids: None, sig: String::new(), turn: 0 } } }
+impl Library {
+    pub fn reset(&mut self) { self.query.clear(); self.from = "all"; self.sort = "recent"; self.ids = None; self.sig.clear(); self.turn += 1; }
+}
+
+fn signature(all: &[Rc<Doc>]) -> String {
+    all.iter().map(|d| format!("{}|{}|{}|{}|{}|{}|{}", d.id, d.name(), d.from, d.source.as_deref().unwrap_or(""), d.at, d.open.get(), d.pages().iter().map(|p| p.text()).collect::<Vec<_>>().join("\n"))).collect::<Vec<_>>().join("\x1e")
+}
+
+fn refresh(app: &mut App, all: &[Rc<Doc>]) {
+    app.library.turn += 1;
+    let turn = app.library.turn;
+    let (query, from, sort) = (app.library.query.clone(), app.library.from, app.library.sort);
+    let payload: Vec<Value> = all.iter().map(|d| json!({
+        "id": d.id,
+        "name": d.name(),
+        "title": *d.title.borrow(),
+        "from": d.from,
+        "source": d.source,
+        "at": d.at,
+        "open": d.open.get(),
+        "text": d.pages().iter().map(|p| p.text()).collect::<Vec<_>>().join("\n"),
+    })).collect();
+    app.go_on(async move {
+        let r = ask("filterDocs", json!([payload, { "query": query, "from": from, "sort": sort, "idsOnly": true }])).await;
+        let ids = list(&r);
+        on(|a| if a.library.turn == turn { a.library.ids = Some(ids); a.ui.live = true });
+    });
+}
 
 /// Opens a page of a document, the one it was left at when `n` is not given.
 pub fn show(app: &mut App, doc: &Rc<Doc>, n: Option<usize>) {
@@ -45,8 +77,57 @@ pub fn view(app: &mut App) -> El {
     let bring = if wide { let mut all = vec![scan.share(1.4)]; all.extend(others.into_iter().map(El::grow)); row(12.0, all).full() } else { col(12.0, vec![scan, row(if app.ui.w < 360.0 { 8.0 } else { 12.0 }, others.into_iter().map(El::grow).collect()).full()]).full() };
     let n = if wide { ((room + 18.0) / 182.0).max(2.0) as usize } else { 2 };
     let w = ((room - 18.0 * (n - 1) as f32) / n as f32).floor();
-    let cards = app.docs.list().iter().enumerate().map(|(i, d)| card(app, d, w).arrive(&mut app.ui, id(("card in", &d.id)), i)).collect();
-    let kids = vec![app.title(t("nav.pages")), bring, grid(n, 18.0, 24.0, cards).full()];
+    let all = app.docs.list();
+    let mut kids = vec![app.title(t("nav.pages")), bring];
+    if !all.is_empty() {
+        let sig = signature(&all);
+        if sig != app.library.sig {
+            app.library.sig = sig;
+            refresh(app, &all);
+        }
+        let first = app.library.query.clone();
+        let search = app.writing(id("pages search"), t("pages.search"), Box1 { first, line: true, ..Box1::default() }, |a, s| {
+            if a.library.query != s {
+                a.library.query = s;
+                let docs = a.docs.list();
+                refresh(a, &docs);
+            }
+        });
+        let (cur_from, cur_sort) = (app.library.from, app.library.sort);
+        let filters = vec![("all", t("pages.filter.all")), ("scan", t("pages.filter.scan")), ("pdf", t("pages.filter.pdf")), ("link", t("pages.filter.link"))];
+        let chips = app.chips(id("pages filter"), filters, &cur_from, |a, v| {
+            if a.library.from != v {
+                a.library.from = v;
+                let docs = a.docs.list();
+                refresh(a, &docs);
+            }
+        });
+        let sorts = vec![("recent", t("pages.sort.recent")), ("az", t("pages.sort.az"))];
+        let sort = app.segments(id("pages sort"), sorts, &cur_sort, |a, v| {
+            if a.library.sort != v {
+                a.library.sort = v;
+                let docs = a.docs.list();
+                refresh(a, &docs);
+            }
+        });
+        let bar = if wide { row(16.0, vec![chips.grow(), sort]).full() } else { col(12.0, vec![chips.full(), sort]).full() };
+        let visible: Vec<Rc<Doc>> = match &app.library.ids {
+            Some(ids) => ids.iter().filter_map(|i| all.iter().find(|d| d.id == *i).cloned()).collect(),
+            None => all.clone(),
+        };
+        let body = if visible.is_empty() {
+            let reset = app.button(id("pages reset"), t("pages.reset"), Btn::Plain, None, |a| {
+                a.library.reset();
+                a.ui.edits.remove(&id("pages search"));
+                a.ui.live = true;
+            });
+            col(16.0, vec![app.lead(t("pages.none")), reset]).pad(0.0, 24.0)
+        } else {
+            let cards = visible.iter().enumerate().map(|(i, d)| card(app, d, w).arrive(&mut app.ui, id(("card in", &d.id)), i)).collect();
+            grid(n, 18.0, 24.0, cards).full()
+        };
+        kids.push(col(16.0, vec![search, bar, body]).full());
+    }
     page(app, id("pages"), f32::MAX, 24.0, kids)
 }
 

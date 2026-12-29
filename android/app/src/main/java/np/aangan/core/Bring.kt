@@ -118,7 +118,7 @@ object Bring {
         val paras = Tools.ask("paragraphs", Tools.readPage(map, onLine)) as JSONArray
         page.paras = paras.objects().map(Docs::para)
         page.read = true
-        if (doc.title.isEmpty() && paras.length() > 0) doc.title = Tools.ask("titleOf", paras) as String
+        if (doc.title.isBlank() && paras.length() > 0) (Tools.ask("titleOf", paras) as String).takeIf { it.isNotBlank() }?.let { doc.title = it }
         Docs.save(doc)
         return true
     }

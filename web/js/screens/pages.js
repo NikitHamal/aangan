@@ -2,7 +2,8 @@
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
 
-import { button, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { button, choice, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { filterDocs } from '../../engine/shared/page.js';
 import { t } from '../state.js';
 import { writing } from '../writing.js';
 
@@ -35,15 +36,37 @@ export default async function pages({ go }) {
   const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));
   const ways = el('div', { class: 'bring' }, big, [['file', 'bring.file', file], ['link', 'bring.link', link], ['write', 'bring.text', write]].map(([i, k, f]) => el('button', { type: 'button', onclick: f }, icon(i), el('span', {}, t(k)))));
 
-  const rows = here.map(d => {
+  const cards = new Map(here.map(d => {
     const face = el('div', { class: 'thumb' }, icon({ pdf: 'file', link: 'link', text: 'write' }[d.from] || 'camera'));
     docs.picture(d.id, 0).then(b => { if (!b) return; const src = URL.createObjectURL(b); face.replaceChildren(el('img', { src, alt: '', onload: () => URL.revokeObjectURL(src) })); });
-    return el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', {}, bring.nameOf(d)), el('small', {}, t('book.pages', { n: d.pages.length }))));
-  });
-  const view = el('div', { class: 'page' }, el('header', { class: 'top' }, el('h1', {}, t('nav.pages'))), ways, rows.length ? el('div', { class: 'docs' }, rows) : null);
+    return [d.id, el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', {}, bring.nameOf(d)), el('small', {}, t('book.pages', { n: d.pages.length }))))];
+  }));
+  let query = '', filter = 'all', sort = 'recent', field = null, grid = null, library = null;
+  if (here.length) {
+    const items = here.map(d => ({ ...d, name: bring.nameOf(d) }));
+    grid = el('div', { class: 'docs' });
+    const reset = () => {
+      query = ''; filter = 'all'; sort = 'recent';
+      field.box.value = ''; chips.pick('all'); sortCtrl.pick('recent');
+      render();
+    };
+    const empty = el('div', { class: 'empty', hidden: true }, el('p', { class: 'lead' }, t('pages.none')), button(t('pages.reset'), reset));
+    const render = () => {
+      const shown = filterDocs(items, { query, from: filter, sort });
+      grid.hidden = !shown.length;
+      empty.hidden = !!shown.length;
+      grid.replaceChildren(...shown.map(d => cards.get(d.id)));
+    };
+    field = writing('', q => { query = q; render(); }, { line: true, label: t('pages.search') });
+    const chips = choice([['all', 'pages.filter.all'], ['scan', 'pages.filter.scan'], ['pdf', 'pages.filter.pdf'], ['link', 'pages.filter.link']].map(([value, k]) => ({ value, label: t(k), name: t(k) })), filter, v => { filter = v; render(); }, { label: t('pages.filter'), kind: 'chips' });
+    const sortCtrl = choice([['recent', 'pages.sort.recent'], ['az', 'pages.sort.az']].map(([value, k]) => ({ value, label: t(k), name: t(k) })), sort, v => { sort = v; render(); }, { label: t('pages.sort'), kind: 'segments' });
+    render();
+    library = el('div', { class: 'library' }, field, el('div', { class: 'library-bar' }, chips, sortCtrl), grid, empty);
+  }
+  const view = el('div', { class: 'page' }, el('header', { class: 'top' }, el('h1', {}, t('nav.pages'))), ways, library);
   // Files can also be dropped or pasted anywhere on this screen
   const over = e => e.preventDefault(), drop = e => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) busy(() => openFile(f, go), big); };
   const paste = async e => { if (e.target.closest?.('input,textarea')) return; const f = e.clipboardData?.files?.[0], s = e.clipboardData?.getData('text').trim(); if (f) busy(() => openFile(f, go), big); else if (/^https?:\/\/\S+$/.test(s)) { const d = await busy(() => bring.link(s), big); if (d) go('page/' + d.id); } else if (s) go('page/' + (await bring.text('', s)).id); };
   addEventListener('dragover', over); addEventListener('drop', drop); addEventListener('paste', paste);
-  return { view, title: t('nav.pages'), shown: () => stagger(rows), close() { removeEventListener('dragover', over); removeEventListener('drop', drop); removeEventListener('paste', paste); } };
+  return { view, title: t('nav.pages'), shown: () => grid && stagger(grid.children), close() { field?.close(); removeEventListener('dragover', over); removeEventListener('drop', drop); removeEventListener('paste', paste); } };
 }
