@@ -1,9 +1,18 @@
 // Finds the sheet of paper in a camera picture and lays it flat.
 const W = 240;
 
+const makeCanvas = (w, h) => {
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+  return new OffscreenCanvas(w, h);
+};
+
 /** The four corners of the page in a picture (0 to 1, clockwise from top left), or null when no page stands out. */
 export function corners(source, sw, sh) {
-  const w = W, h = Math.round(W * sh / sw), canvas = corners.canvas ??= document.createElement('canvas');
+  const w = W, h = Math.round(W * sh / sw), canvas = corners.canvas ??= makeCanvas(w, h);
   canvas.width = w; canvas.height = h;
   const c = canvas.getContext('2d', { willReadFrequently: true });
   c.drawImage(source, 0, 0, w, h);
@@ -51,11 +60,10 @@ const solve = (from, to) => {  // the 8 numbers that carry four points onto four
 
 /** A canvas with the page laid flat, at most `most` pixels on its long side. */
 export function flatten(source, sw, sh, quad, most = 1700) {
-  const canvas = document.createElement('canvas'), c = canvas.getContext('2d', { willReadFrequently: true });
   if (!quad) {
     const k = Math.min(1, most / Math.max(sw, sh));
-    canvas.width = Math.round(sw * k); canvas.height = Math.round(sh * k);
-    c.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const canvas = makeCanvas(Math.round(sw * k), Math.round(sh * k));
+    canvas.getContext('2d', { willReadFrequently: true }).drawImage(source, 0, 0, canvas.width, canvas.height);
     return canvas;
   }
   const q = quad.map(([x, y]) => [x * sw, y * sh]), len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -63,7 +71,7 @@ export function flatten(source, sw, sh, quad, most = 1700) {
   const k = Math.min(1, most / Math.max(w, h));
   w = Math.round(w * k); h = Math.round(h * k);
   const [a, b, d, e, f, g, i, j] = solve([[0, 0], [w, 0], [w, h], [0, h]], q);
-  const from = document.createElement('canvas'); from.width = sw; from.height = sh;
+  const from = makeCanvas(sw, sh);
   const s = from.getContext('2d', { willReadFrequently: true }); s.drawImage(source, 0, 0, sw, sh);
   const S = s.getImageData(0, 0, sw, sh).data, out = new ImageData(w, h), O = out.data;
   for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
@@ -72,7 +80,100 @@ export function flatten(source, sw, sh, quad, most = 1700) {
     for (let t = 0; t < 3; t++) O[o + t] = (S[p + t] * (1 - fx) + S[p + 4 + t] * fx) * (1 - fy) + (S[r + t] * (1 - fx) + S[r + 4 + t] * fx) * fy;
     O[o + 3] = 255;
   }
-  canvas.width = w; canvas.height = h; c.putImageData(out, 0, 0);
+  const canvas = makeCanvas(w, h);
+  canvas.getContext('2d', { willReadFrequently: true }).putImageData(out, 0, 0);
   return canvas;
 }
-export const jpeg = (canvas, quality = .82) => new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+export const jpeg = (canvas, quality = .82) =>
+  canvas.convertToBlob ? canvas.convertToBlob({ type: 'image/jpeg', quality }) : new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+
+// A small grey picture of the page, to tell whether it is the one that was just taken
+export function glance(page) {
+  const tiny = glance.canvas ??= makeCanvas(24, 32), c = tiny.getContext('2d', { willReadFrequently: true });
+  c.drawImage(page, 0, 0, 24, 32);
+  const d = c.getImageData(0, 0, 24, 32).data, g = Float32Array.from({ length: 768 }, (_, i) => d[i * 4 + 1]), m = g.reduce((a, b) => a + b) / 768;
+  return g.map(v => v - m);
+}
+export const differs = (a, b) => !a || !b || a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / 768 > 7;
+
+/** Runs corner detection (when quad is undefined), optional duplicate check, perspective warp, and JPEG encoding. */
+export async function processFrame(source, sw, sh, { quad, check = false, seen = null, wantGlance = false, most = 1700, quality = .82 } = {}) {
+  const found = quad === undefined ? corners(source, sw, sh) : quad;
+  if (check && !found) return { skipped: true };
+  let next = null;
+  if (found && (check || wantGlance)) {
+    const sk = Math.min(1, 320 / Math.max(sw, sh)), lw = Math.round(sw * sk), lh = Math.round(sh * sk);
+    const small = makeCanvas(lw, lh);
+    small.getContext('2d', { willReadFrequently: true }).drawImage(source, 0, 0, lw, lh);
+    next = glance(flatten(small, lw, lh, found, 320));
+    if (check && seen && !differs(next, seen)) return { skipped: true };
+  }
+  const flat = flatten(source, sw, sh, found, most);
+  const picture = await jpeg(flat, quality);
+  return { picture, w: flat.width, h: flat.height, seen: wantGlance ? next : null, skipped: false };
+}
+
+export const canWorker = () =>
+  typeof Worker === 'function' &&
+  typeof OffscreenCanvas === 'function' &&
+  typeof OffscreenCanvas.prototype?.convertToBlob === 'function' &&
+  typeof createImageBitmap === 'function';
+
+let running = null, idle = null;
+function openWorker() {
+  clearTimeout(idle);
+  if (running) return running;
+  const worker = new Worker(new URL('./scan-worker.js', import.meta.url), { type: 'module' });
+  const waiting = new Map();
+  let last = 0;
+  worker.onmessage = ({ data }) => {
+    const job = waiting.get(data.id);
+    waiting.delete(data.id);
+    if (!waiting.size) idle = setTimeout(closeWorker, 15000);
+    if (job) data.error ? job.reject(new Error(data.error)) : job.resolve(data.result);
+  };
+  worker.onerror = e => {
+    clearTimeout(idle);
+    for (const job of waiting.values()) job.reject(new Error(e.message || 'scan worker stopped'));
+    waiting.clear();
+    running = null;
+  };
+  const ask = (message, move = []) => new Promise((resolve, reject) => {
+    clearTimeout(idle);
+    waiting.set(++last, { resolve, reject });
+    worker.postMessage({ ...message, id: last }, move);
+  });
+  return (running = { worker, waiting, ask });
+}
+
+export function closeWorker() {
+  clearTimeout(idle);
+  if (!running) return;
+  const { worker, waiting } = running;
+  running = null;
+  worker.terminate();
+  for (const job of waiting.values()) job.resolve({ skipped: true });
+  waiting.clear();
+}
+
+const dims = s => [s.videoWidth || s.naturalWidth || s.width, s.videoHeight || s.naturalHeight || s.height];
+
+/** Offloads page flattening and JPEG encoding to a Web Worker when supported, or falls back to the 2D canvas path. */
+export async function capture(source, opts = {}) {
+  if (canWorker()) {
+    const owned = !(typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap);
+    const bitmap = owned ? await createImageBitmap(source) : source;
+    try {
+      return await openWorker().ask({ bitmap, ...opts }, [bitmap]);
+    } catch (e) {
+      try { bitmap.close(); } catch {}
+      throw e;
+    }
+  }
+  try {
+    const [sw, sh] = dims(source);
+    return await processFrame(source, sw, sh, opts);
+  } finally {
+    if (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) source.close();
+  }
+}

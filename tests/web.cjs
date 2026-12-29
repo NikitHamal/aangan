@@ -265,12 +265,91 @@ const tests = {
       }
     });
   },
+  async scan() {
+    const film = path.join(tmp, 'scan.mjpeg'), one = fs.readFileSync(path.join(root, 'web/art/sample.jpg'));
+    fs.writeFileSync(film, Buffer.concat([one, one, one, one]));
+    const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`] });
+    try {
+      const p = await open(b, 'scan-worker', ready, { permissions: ['camera'] });
+      await step('worker offload and output parity', async () => {
+        const res = await p.evaluate(async () => {
+          const scan = await import('/js/scan.js'), bring = await import('/js/bring.js');
+          const c = document.createElement('canvas'); c.width = 1200; c.height = 900;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#221a14'; ctx.fillRect(0, 0, 1200, 900);
+          ctx.fillStyle = '#f5f2eb'; ctx.beginPath(); ctx.moveTo(160, 90); ctx.lineTo(1060, 120); ctx.lineTo(1010, 820); ctx.lineTo(130, 780); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#1a1a1a'; for (let i = 0; i < 12; i++) ctx.fillRect(260, 190 + i * 44, 650, 10);
+          const workerEnabled = scan.canWorker();
+          const wRes = await scan.capture(c, { wantGlance: true });
+          const dupRes = await scan.capture(c, { quad: scan.corners(c, 1200, 900), check: true, seen: wRes.seen, wantGlance: true });
+          const saved = window.OffscreenCanvas; delete window.OffscreenCanvas;
+          const fallbackEnabled = !scan.canWorker();
+          const fRes = await scan.capture(c, { wantGlance: true });
+          window.OffscreenCanvas = saved;
+          const toPixels = async blob => {
+            const bm = await createImageBitmap(blob), cv = document.createElement('canvas');
+            cv.width = bm.width; cv.height = bm.height;
+            const g = cv.getContext('2d'); g.drawImage(bm, 0, 0); bm.close();
+            return { w: cv.width, h: cv.height, data: g.getImageData(0, 0, cv.width, cv.height).data };
+          };
+          const wp = await toPixels(wRes.picture), fp = await toPixels(fRes.picture);
+          let maxDiff = 0;
+          if (wp.w === fp.w && wp.h === fp.h) {
+            for (let i = 0; i < wp.data.length; i += 4) for (let k = 0; k < 3; k++) maxDiff = Math.max(maxDiff, Math.abs(wp.data[i + k] - fp.data[i + k]));
+          } else maxDiff = 255;
+          const noQuad = scan.flatten(c, 2400, 1800, null, 1700);
+          const blob = await (await fetch('/art/sample.jpg')).blob();
+          const doc = await bring.photos([new File([blob], 'sample.jpg', { type: 'image/jpeg' })]);
+          return { workerEnabled, fallbackEnabled, dupSkipped: dupRes.skipped, wW: wRes.w, wH: wRes.h, fW: fRes.w, fH: fRes.h, maxDiff, noQuadW: noQuad.width, noQuadH: noQuad.height, docPages: doc.pages.length };
+        });
+        assert.equal(res.workerEnabled, true, 'worker path should be active');
+        assert.equal(res.fallbackEnabled, true, 'fallback path should activate when OffscreenCanvas is removed');
+        assert.equal(res.dupSkipped, true, 'duplicate frame should be skipped inside worker');
+        assert.equal(res.wW, res.fW, 'worker and fallback widths must match');
+        assert.equal(res.wH, res.fH, 'worker and fallback heights must match');
+        assert(res.maxDiff <= 1, `pixel diff ${res.maxDiff} exceeds 1 channel unit`);
+        assert.equal(res.noQuadW, 1700); assert.equal(res.noQuadH, 1275);
+        assert.equal(res.docPages, 1);
+        await p.goto(at + 'app/#/scan');
+        await p.waitForFunction(() => document.querySelector('.scanner video')?.videoWidth > 0);
+        await p.click('.scanner .shutter');
+        await p.waitForSelector('.scanner .stack button');
+        await p.click('.scanner header .icon-button');
+        await p.waitForSelector('.bring');
+      });
+      await p.context().close();
+
+      const fb = await open(b, 'scan-fallback', ready, { permissions: ['camera'] });
+      await fb.addInitScript(() => { delete window.OffscreenCanvas; });
+      await fb.reload();
+      await step('fallback without OffscreenCanvas', async () => {
+        const res = await fb.evaluate(async () => {
+          const scan = await import('/js/scan.js'), bring = await import('/js/bring.js');
+          const blob = await (await fetch('/art/sample.jpg')).blob();
+          const doc = await bring.photos([new File([blob], 'sample.jpg', { type: 'image/jpeg' })]);
+          return { canWorker: scan.canWorker(), pages: doc.pages.length, w: doc.pages[0].w, h: doc.pages[0].h };
+        });
+        assert.equal(res.canWorker, false);
+        assert.equal(res.pages, 1);
+        assert(res.w > 0 && res.h > 0);
+        await fb.goto(at + 'app/#/scan');
+        await fb.waitForFunction(() => document.querySelector('.scanner video')?.videoWidth > 0);
+        await fb.click('.scanner .shutter');
+        await fb.waitForSelector('.scanner .stack button');
+        await fb.click('.scanner footer .gold');
+        await fb.waitForSelector('.paper, .para, .sheet .gold');
+      });
+      await fb.context().close();
+    } finally {
+      await b.close();
+    }
+  },
 };
 
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher', 'work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher', 'work'], ['looks', 'scan']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   await b.close(); server.kill(); fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(failed.length || problems.length ? 1 : 0);

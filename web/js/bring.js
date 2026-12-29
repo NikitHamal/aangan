@@ -5,16 +5,29 @@ import * as tools from './tools.js';
 import { chunks, langOf, paragraphs, short, titleOf, typed } from '../engine/shared/page.js';
 import { article } from '../engine/shared/article.js';
 import { front } from '../engine/shared/online.js';
-import { corners, flatten, jpeg } from './scan.js';
+import { capture, flatten, jpeg } from './scan.js';
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+async function decodePhoto(f) {
+  if (typeof createImageBitmap === 'function') return createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(f));
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export async function photos(files) {
   const pictures = [], pages = [];
   for (const f of files) {
-    const map = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(f));
-    const flat = flatten(map, map.width, map.height, corners(map, map.width, map.height));
-    pictures.push(await jpeg(flat)); pages.push({ w: flat.width, h: flat.height, state: 'new' });
+    const map = await decodePhoto(f);
+    const { picture, w, h } = await capture(map);
+    pictures.push(picture); pages.push({ w, h, state: 'new' });
   }
   return pages.length ? docs.add({ title: '', from: 'scan', pages, pictures }) : null;
 }
@@ -71,7 +84,7 @@ async function readNow(doc, n, onPicture, onLines) {
   onPicture();
   if (!lines) {
     if (!await tools.has('eye')) return null;
-    if (!canvas) { const map = await createImageBitmap(await docs.picture(doc.id, n)); canvas = flatten(map, map.width, map.height); page.w = canvas.width; page.h = canvas.height; }
+    if (!canvas) { const map = await decodePhoto(await docs.picture(doc.id, n)); canvas = flatten(map, map.naturalWidth || map.width, map.naturalHeight || map.height); map.close?.(); page.w = canvas.width; page.h = canvas.height; }
     lines = await tools.readPage(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.buffer, canvas.width, canvas.height, onLines);
   }
   page.paras = paragraphs(lines);
