@@ -25,7 +25,7 @@ pub const COMPACT_ON: Type = Type::new(13.0, 1.5, 2, -0.01);
 /// A shaped word. Lengths are parts of the letter size.
 pub struct Word { glyphs: Vec<(u16, f32, f32)>, wide: f32, /** where each cluster starts: byte, place */ cuts: Vec<(usize, f32)> }
 
-pub struct Placed { word: Rc<Word>, pub x: f32, pub from: usize, pub to: usize, /** clusters of the word that belong to this line */ cut: (usize, usize) }
+pub struct Placed { word: Rc<Word>, pub x: f32, pub from: usize, pub to: usize, /** clusters of the word that belong to this line */ cut: (usize, usize), weight: u8 }
 pub struct Line { pub words: Vec<Placed>, pub wide: f32, pub from: usize, pub to: usize }
 /// Text broken into lines. Places are in the same unit as the letter size.
 pub struct Para { pub style: Type, pub lines: Vec<Line>, pub w: f32, pub h: f32 }
@@ -81,7 +81,7 @@ thread_local! { static SPACE: std::cell::Cell<[f32; 3]> = const { std::cell::Cel
 struct Font { face: Face<'static>, unit: f32, up: f32, down: f32 }
 type GlyphKey = (u8, u16, u32, u8);
 
-pub struct Fonts { fonts: [Font; 3], words: HashMap<(u8, String), Rc<Word>>, glyphs: HashMap<GlyphKey, Rc<Mask>>, paras: HashMap<(String, [u32; 5], usize), Rc<Para>> }
+pub struct Fonts { fonts: [Font; 3], words: HashMap<(u8, String), Rc<Word>>, glyphs: HashMap<GlyphKey, Rc<Mask>>, paras: HashMap<(String, [u32; 5], usize, Vec<(usize, usize)>), Rc<Para>> }
 
 struct Pen<'a> { r: &'a mut Rasterizer, k: f32, x: f32, y: f32, at: Point, first: Point }
 impl Pen<'_> { fn p(&self, x: f32, y: f32) -> Point { point(self.x + x * self.k, self.y - y * self.k) } }
@@ -129,16 +129,18 @@ impl Fonts {
     }
 
     /// Breaks text into lines no wider than `most`. A text that needs more than `lines` ends in an ellipsis.
-    pub fn para(&mut self, text: &str, style: Type, most: f32, lines: usize) -> Rc<Para> {
-        let key = (text.to_string(), [style.size, style.line, f32::from(style.weight), style.track, most.min(1e6)].map(f32::to_bits), lines);
+    pub fn para(&mut self, text: &str, style: Type, most: f32, lines: usize) -> Rc<Para> { self.para_with(text, style, most, lines, &[]) }
+    /// The same, with stretches of the text in a stronger weight.
+    pub fn para_with(&mut self, text: &str, style: Type, most: f32, lines: usize, bold: &[(usize, usize)]) -> Rc<Para> {
+        let key = (text.to_string(), [style.size, style.line, f32::from(style.weight), style.track, most.min(1e6)].map(f32::to_bits), lines, bold.to_vec());
         if let Some(p) = self.paras.get(&key) { return p.clone() }
-        let p = Rc::new(self.lay(text, style, most + 0.01, lines));
+        let p = Rc::new(self.lay(text, style, most + 0.01, lines, bold));
         if self.paras.len() > 4000 { self.paras.clear() }
         self.paras.insert(key, p.clone());
         p
     }
 
-    fn lay(&mut self, text: &str, style: Type, most: f32, max: usize) -> Para {
+    fn lay(&mut self, text: &str, style: Type, most: f32, max: usize, bold: &[(usize, usize)]) -> Para {
         let size = style.size;
         let gap = self.word(style.weight, " ").wide * size + style.track * size;
         let long = |w: &Word, cut: (usize, usize)| { let at = |i: usize| w.cuts.get(i).map_or(w.wide, |c| c.1); (at(cut.1) - at(cut.0)) * size + (cut.1 - cut.0) as f32 * style.track * size };
@@ -147,7 +149,8 @@ impl Fonts {
         for part in text.split_inclusive([' ', '\n']) {
             let word = part.trim_end_matches([' ', '\n']);
             if !word.is_empty() {
-                let w = self.word(style.weight, word);
+                let weight = if bold.iter().any(|b| b.0 < from + word.len() && b.1 > from) { 2 } else { style.weight };
+                let w = self.word(weight, word);
                 let mut cut = (0, w.cuts.len());
                 loop {
                     let l = out.last_mut().unwrap();
@@ -157,7 +160,7 @@ impl Fonts {
                     if x + whole <= most || (l.words.is_empty() && cut.1 - cut.0 <= 1) {
                         l.wide = x + whole;
                         l.to = byte(cut.1);
-                        l.words.push(Placed { word: w.clone(), x, from: byte(cut.0), to: byte(cut.1), cut });
+                        l.words.push(Placed { word: w.clone(), x, from: byte(cut.0), to: byte(cut.1), cut, weight });
                         if cut.1 == w.cuts.len() { break }
                         cut = (cut.1, w.cuts.len());
                         out.push(Line { words: vec![], wide: 0.0, from: byte(cut.0), to: byte(cut.0) });
@@ -174,7 +177,7 @@ impl Fonts {
             let l = out.last_mut().unwrap();
             let room = most - dots.wide * size;
             while l.words.len() > 1 && l.wide > room { l.words.pop(); l.wide = l.words.last().map_or(0.0, |p| p.x + long(&p.word, p.cut)) }
-            l.words.push(Placed { x: l.wide.min(room.max(0.0)), cut: (0, dots.cuts.len()), word: dots.clone(), from: l.to, to: l.to });
+            l.words.push(Placed { x: l.wide.min(room.max(0.0)), cut: (0, dots.cuts.len()), word: dots.clone(), from: l.to, to: l.to, weight: style.weight });
             l.wide = l.wide.min(room.max(0.0)) + dots.wide * size;
         }
         let w = out.iter().fold(0.0f32, |m, l| m.max(l.wide));
@@ -182,13 +185,14 @@ impl Fonts {
     }
 
     /// Calls `put` with every glyph of a paragraph that stands at x, y and is drawn `k` times as large.
-    pub fn glyphs(&mut self, p: &Para, x: f32, y: f32, k: f32, seen: (f32, f32), put: &mut dyn FnMut(&Mask, i32, i32)) {
+    pub fn glyphs(&mut self, p: &Para, x: f32, y: f32, k: f32, mid: bool, seen: (f32, f32), put: &mut dyn FnMut(&Mask, i32, i32)) {
         let (up, down) = { let f = &self.fonts[p.style.weight as usize]; (f.up, f.down) };
         let (size, line) = (p.style.size * k, p.line_height() * k);
         for (i, l) in p.lines.iter().enumerate() {
             let top = y + i as f32 * line;
             if top + line < seen.0 - line || top > seen.1 + line { continue }
             let base = (top + (line - (up + down) * size) / 2.0 + up * size).round();
+            let x = x + if mid { (p.w - l.wide) / 2.0 * k } else { 0.0 };
             for w in &l.words {
                 let cuts = &w.word.cuts;
                 let (a, b) = (cuts.get(w.cut.0).map_or(0.0, |c| c.1), cuts.get(w.cut.1).map_or(f32::MAX, |c| c.1));
@@ -199,7 +203,7 @@ impl Fonts {
                     let px = x + w.x * k + (gx - a) * size + n as f32 * p.style.track * size;
                     // Four places inside a pixel are enough for even spacing
                     let sub = ((px - px.floor()) * 4.0) as u8;
-                    let m = self.glyph(p.style.weight, *g, size, sub);
+                    let m = self.glyph(w.weight, *g, size, sub);
                     if m.w > 0 { put(&m, px.floor() as i32, base as i32 - (gy * size).round() as i32) }
                 }
             }
@@ -238,6 +242,24 @@ pub fn polygon(w: usize, h: usize, shapes: &[Vec<(f32, f32)>]) -> Mask {
     let mut a = vec![0u8; w * h];
     r.for_each_pixel(|i, v| if let Some(p) = a.get_mut(i) { *p = (v.abs().min(1.0) * 255.0).round() as u8 });
     Mask { x: 0, y: 0, w, h, a }
+}
+
+/// The outline of a line with round ends and corners, for `polygon`.
+pub fn stroke(line: &[(f32, f32)], w: f32) -> Vec<Vec<(f32, f32)>> {
+    let r = w / 2.0;
+    let n = ((r * 3.0) as usize).clamp(8, 32);
+    let dot = |p: (f32, f32)| (0..n).map(|i| { let t = i as f32 / n as f32 * std::f32::consts::TAU; (p.0 + r * t.cos(), p.1 + r * t.sin()) }).collect::<Vec<_>>();
+    let mut out = vec![];
+    if let Some(p) = line.first() { out.push(dot(*p)) }
+    for s in line.windows(2) {
+        let (a, b) = (s[0], s[1]);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        if len < 1e-3 { continue }
+        let (nx, ny) = (-(b.1 - a.1) / len * r, (b.0 - a.0) / len * r);
+        out.push(vec![(a.0 - nx, a.1 - ny), (b.0 - nx, b.1 - ny), (b.0 + nx, b.1 + ny), (a.0 + nx, a.1 + ny)]);
+        out.push(dot(b));
+    }
+    out
 }
 
 #[cfg(test)]

@@ -37,5 +37,5 @@ export default async function start({ go }) {
     backButton.style.visibility = at ? 'visible' : 'hidden';
   }
   show(at);
-  return { view: el('div', { class: 'start' }, el('header', {}, el('b', { class: 'mark' }, 'आँगन'), language), stage, body, el('footer', {}, backButton, dots, nextButton)), full: true, title: '' };
+  return { view: el('div', { class: 'start' }, el('header', {}, el('b', { class: 'mark' }, t('app')), language), stage, body, el('footer', {}, backButton, dots, nextButton)), full: true, title: '' };
 }

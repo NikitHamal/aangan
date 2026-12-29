@@ -1,6 +1,6 @@
-//! What this computer remembers: choices, reading progress and nothing about who is reading.
-use serde_json::{json, Map, Value};
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, OnceLock}, time::{SystemTime, UNIX_EPOCH}};
+//! What this computer remembers of the reader's choices, and the words of the app.
+use serde_json::{json, Value};
+use std::{fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, OnceLock}, time::{SystemTime, UNIX_EPOCH}};
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
 
@@ -15,23 +15,11 @@ pub fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     fs::rename(&half, path)
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
-pub struct Progress { pub page: usize, pub done: bool, pub rounds: u32, pub best: usize, pub at: u64 }
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Look { Auto, Light, Dark }
 
-pub struct State {
-    file: PathBuf,
-    pub home: String,
-    pub school: String,
-    pub level: i64,
-    pub theme: Look,
-    pub bridge: i64,
-    pub server: String,
-    pub ready: bool,
-    books: HashMap<String, Progress>,
-}
+/// The choices of the reader.
+pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub slow: bool, pub notify: bool, pub voice: String, pub model: String, pub server: String, pub ready: bool }
 
 impl State {
     pub fn load(dir: &Path) -> State {
@@ -39,39 +27,35 @@ impl State {
         let v: Value = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let text = |k: &str, or: &str| v[k].as_str().unwrap_or(or).to_string();
         set_english(v["app"] == "en");
-        let books = v["books"].as_object().map(|m| m.iter().map(|(id, p)| (id.clone(), Progress { page: p["page"].as_u64().unwrap_or(0) as usize, done: p["done"] == true, rounds: p["rounds"].as_u64().unwrap_or(0) as u32, best: p["best"].as_u64().unwrap_or(0) as usize, at: p["at"].as_u64().unwrap_or(0) })).collect()).unwrap_or_default();
-        State { home: text("home", "thl"), school: text("school", "ne"), level: v["level"].as_i64().unwrap_or(0), theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, bridge: v["bridge"].as_i64().unwrap_or(2).clamp(1, 4), server: text("server", ""), ready: v["ready"] == true, books, file }
+        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, voice: text("voice", "Leda"), model: text("model", "gemini-helium"), server: text("server", ""), ready: v["ready"] == true, file }
     }
-
     pub fn save(&self) {
-        let books: Map<String, Value> = self.books.iter().map(|(id, p)| (id.clone(), json!({"page": p.page, "done": p.done, "rounds": p.rounds, "best": p.best, "at": p.at}))).collect();
-        let v = json!({"app": if english() { "en" } else { "ne" }, "home": self.home, "school": self.school, "level": self.level, "theme": match self.theme { Look::Auto => "auto", Look::Light => "light", Look::Dark => "dark" }, "bridge": self.bridge, "server": self.server, "ready": self.ready, "books": books});
+        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "voice": self.voice, "model": self.model, "server": self.server, "ready": self.ready});
         let _ = write(&self.file, v.to_string().as_bytes());
     }
-
-    pub fn progress(&self, id: &str) -> Progress { self.books.get(id).copied().unwrap_or_default() }
-    pub fn note(&mut self, id: &str, change: impl FnOnce(&mut Progress)) {
-        let p = self.books.entry(id.into()).or_default();
-        change(p);
-        p.at = now();
-        self.save();
-    }
-    pub fn pick_home(&mut self, lang: &str) { self.home = lang.into(); self.school = if lang == "ne" { "en" } else { "ne" }.into(); self.save() }
 }
+impl Look { pub fn name(self) -> &'static str { match self { Look::Auto => "auto", Look::Light => "light", Look::Dark => "dark" } } }
 
 // The app's own words, from spec/strings.json
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 pub fn english() -> bool { ENGLISH.load(Ordering::Relaxed) }
 pub fn set_english(on: bool) { ENGLISH.store(on, Ordering::Relaxed) }
 
-/// The text for a key in the app's language. Unknown keys come back as they are, such as the name of an added language.
-pub fn t(key: &str) -> String {
+/// The text for a key in the app's language. Unknown keys come back as they are.
+pub fn t(key: &str) -> String { known(key).unwrap_or(key).to_string() }
+fn known(key: &str) -> Option<&'static str> {
     static ALL: OnceLock<Value> = OnceLock::new();
     let all = ALL.get_or_init(|| serde_json::from_str(include_str!("../../spec/strings.json")).unwrap());
-    all[if english() { "en" } else { "ne" }][key].as_str().unwrap_or(key).to_string()
+    all[if english() { "en" } else { "ne" }][key].as_str()
 }
-/// The same, with its {blanks} filled.
-pub fn tf(key: &str, fill: &[(&str, String)]) -> String { fill.iter().fold(t(key), |s, (k, v)| s.replace(&format!("{{{k}}}"), v)) }
+/// The same, with its {blanks} filled. One thing may have words of its own.
+pub fn tf(key: &str, fill: &[(&str, String)]) -> String {
+    let one = fill.iter().any(|(k, v)| *k == "n" && (v == "1" || v == "१"));
+    let first = one.then(|| known(&format!("{key}.one"))).flatten().map_or_else(|| t(key), str::to_string);
+    fill.iter().fold(first, |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
+}
+/// Minutes and seconds.
+pub fn clock(s: u64) -> String { format!("{}:{}{}", number(s / 60), if s % 60 < 10 { number(0) } else { String::new() }, number(s % 60)) }
 
 /// A number in the digits of the app's language.
 pub fn number(n: impl ToString) -> String {

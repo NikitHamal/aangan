@@ -6,15 +6,15 @@
 
 The *Backup site* workflow puts the same folder on GitHub Pages. Turn Pages on once in the repository settings (Source: GitHub Actions) and run it by hand.
 
-The apps look for books at the addresses in `spec/site.json`, in order. If the site gets another address, change that file and the `og:image` line in `web/index.html`, and build the apps again.
+The apps look for their tools at the addresses in `spec/site.json`, in order. If the site gets another address, change that file and the `og:image` line in `web/index.html`, and build the apps again.
 
-Files must stay under 25 MB each, which is why the listening model is in two parts.
+Files must stay under 25 MB each, which is why the larger models are in parts.
 
 ## A new version
 
 1. Set `VERSION`, `versionCode` in `android/app/build.gradle.kts`, `version` in `windows/Cargo.toml`, and add to `CHANGELOG.md`.
 2. If anything in `web/` that the app shell uses has changed, raise `SHELL` in `web/sw.js`.
-3. Run every test in `CONTRIBUTING.md`.
+3. Run every test in `CONTRIBUTING.md`, and call Habre once from each app with a real key.
 4. Build the apps:
 
 ```bash
@@ -47,4 +47,4 @@ Without that file the build uses the debug key, which is fine for trying things 
 
 ## Windows
 
-The programs are single files with no installer and are not code-signed. SmartScreen shows a warning on first start: More info, Run anyway. Signing needs a paid certificate.
+The programs are single files with no installer. On the first start they add Aangan to the Start menu, so that it can be searched for. They are not code-signed. SmartScreen shows a warning on first start: More info, Run anyway. Signing needs a paid certificate.

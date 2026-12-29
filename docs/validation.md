@@ -2,36 +2,34 @@
 
 Nothing here has been done yet. The prototype was built during the hackathon, without a classroom. These are the questions that decide whether Aangan helps, in the order we would ask them.
 
-## 1. Are the words right?
+## 1. Does it read real pages well enough?
 
-The Tharu texts are published translations from Let's Read, but Tharu differs between villages.
+- **What:** 100 photos of pages from classes 4 to 10, taken by students on their own phones, by day and by lamp light. We compare the text with the book.
+- **Change course if:** more than one word in twenty is wrong on clear pages. Then the page reader has to be trained on these books first.
 
-- **Who:** two Dangaura speakers from Kailali and two Rana speakers from Kanchanpur, of different ages, and one teacher for each language.
-- **What:** each reads ten books aloud and marks every word that sounds wrong, borrowed or unknown to a six-year-old.
-- **Change course if:** more than one page in ten is marked by both speakers. Those books leave the catalogue until corrected, and the correction goes back to Let's Read.
+## 2. Is the translation safe to learn from?
 
-We also ask whether each picture and story fits the community, and whether the names of the languages in the app are the ones its speakers use.
+- **Who:** two teachers of English and two of Nepali.
+- **What:** 200 paragraphs from science and social studies. Each is marked right, understandable, or misleading.
+- **Change course if:** more than one in twenty is misleading. Then translation is labelled more strongly, or left out for that subject.
 
-## 2. Do teachers use it as intended?
+## 3. Do students use it alone?
 
-- **Who:** four class 1 to 3 teachers in two schools, at least one of whom does not speak Tharu.
-- **What:** without help, find a book for this week's theme, use it with the class, and add one page in Studio with a parent.
-- **Change course if:** half of them cannot finish without us, or they open every book on step 4.
+- **Who:** 20 students in two schools, for two weeks at home.
+- **What:** without help, bring in the page of the day, hear it, look up a word. We ask what they used it for and look at which parts were never opened.
+- **Change course if:** half of them stop after the first days.
 
-## 3. Does the crossing help?
+## 4. Does it help?
 
-- **Who:** about 40 children in two classes, for six weeks, in the mother-tongue hours that the timetable already has.
-- **What:** before and after, each child retells a short unseen story in Nepali and reads ten lines aloud to a teacher. One class uses the books on all four steps, the other the same books in Nepali only.
-- **Change course if:** the class with the bridge does no better at retelling. Then the books may still be worth having, but the bridge is not.
+- **Who:** two classes, for six weeks.
+- **What:** before and after, each student explains a short unseen text in their own words and gives the meaning of twenty words from the chapter. One class has Aangan, the other learns as usual.
+- **Change course if:** the class with Aangan does no better.
 
-## 4. How good are the models here?
+## 5. How good is the listening?
 
-- **Shrota:** 200 lines read by children, each checked by a teacher, by home language. We need to know how often it misses a word that was read well. Above one in five, reading aloud is switched off until the model is trained on children's speech.
-- **Glyph:** 50 photos of class 1 to 3 textbook pages, taken by teachers on their own phones.
-- **Sakhiya:** ten teachers mark the words they would not want a child to copy.
+- **What:** 200 sentences read by students, each checked by a teacher, by home language.
+- **Change course if:** it misses more than one in five words that were read well. Then reading aloud is switched off until the model is trained on children's speech.
 
 ## Consent
 
-- Adults who record give consent before the first recording, in their own language, to the use named on the screen, and can withdraw it. Withdrawing means deleting the file and telling every school that received it, which is a reason to keep early sharing within one school.
-- Children are not recorded for the library. In tests with children, parents and the school agree first, and recordings stay with the school unless parents agree to more.
-- Speakers and translators are named, if they wish, and paid.
+Parents and the school agree before a child takes part. Recordings stay with the school and are deleted after the test. Habre is not part of any test with children.

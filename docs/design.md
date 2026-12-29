@@ -5,18 +5,20 @@ Aangan uses the Consica Labs system. `web/css/tokens.css` is the source of colou
 ## Rules
 
 - Flat. No shadows, blur, gradients or badges.
-- Four tool colours: indigo, voice (green), recognition (rose), transliteration (blue). Gold marks the one main action on a screen, never two.
+- Gold marks the one main action on a screen, never two. Four quiet colours mean something: yellow for reading pages, rose for voice, green for words and writing, indigo for the other language.
 - Chosen things are filled and rounder. Colour is never the only sign.
-- One typeface, Aangan Sans: Poppins, with Nepali digits from Noto Sans Devanagari. The home language is large on steps 1 and 2, the school language on steps 3 and 4.
+- One typeface, Aangan Sans: Poppins, with Nepali digits from Noto Sans Devanagari. The text of a page is the largest thing on its screen.
 - Controls are at least 44 pixels high.
-- Pictures are shown as the artist drew them.
 - Sentence case. A button says what it does. No sentence that only decorates.
 - Interface strings live in `spec/strings.json`, in Nepali and English. Add both.
+- On the device, in search and in the Start menu the name is always "Aangan". Inside the app it follows the chosen language.
 
 ## Layout
 
-Below 700 pixels wide there is a bar with four items at the bottom. From 700 there is a rail on the left, and the reader puts text beside the picture. Everything must work at 340 by 600.
+Below 700 pixels wide there is a bar with the main screens at the bottom. From 700 there is a rail on the left, and a page shows its picture beside its text. Everything must work at 340 by 600.
 
 ## Motion
 
-Pages move the way the finger does. Sheets rise from the edge they belong to. The painted scene at the start pans as the introduction moves on. Motion never delays a tap, and with reduced motion set on the device everything only fades.
+The first screen shows what the app does: a beam reads a printed page, its words are spoken, and the English appears beside them. Sheets rise from the edge they belong to. Lists arrive one after another, quickly. Motion never delays a tap. With reduced motion set on the device, things appear in place.
+
+Habre is drawn from about forty shapes by `core/js/avatar.js`. He breathes, blinks, looks up when he thinks, tilts his head when he listens, and his mouth follows the sound of his voice. No video and no picture files.

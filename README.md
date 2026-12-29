@@ -1,61 +1,68 @@
-# Aangan आँगन
+# Aangan
 
-A child who speaks Tharu at home meets Nepali textbooks on the first day of school. Aangan is a set of picture books that starts in the language of home and crosses, one step at a time, into the language of school.
+Point a phone at a page. Aangan reads it aloud, translates it between Nepali and English, and explains any word you tap. It runs on the web, Android and Windows, and works without internet once its tools are downloaded.
 
-It is made for early-grade classrooms (classes 1 to 3) in Kailali and Kanchanpur, for speakers of Dangaura Tharu and Rana Tharu. Teachers can add Doteli, or any other language, themselves.
+Built for the UDAAN Provincial Hackathon, Sudurpashchim, problem ED-03: *How might we make curriculum-aligned digital educational content more accessible through Nepali and local languages?*
 
-Built for UDAAN Provincial Hackathon, Sudurpashchim, problem ED-03: *How might we make curriculum-aligned digital educational content more accessible through Nepali and local languages?*
+The curriculum already exists, on paper and in PDFs. Many students cannot use it alone: the Nepali of a textbook is hard for a child who speaks something else at home, the English one is hard for almost everyone, and nobody is there to ask in the evening. Aangan makes the pages they already have speak, in the language they need.
 
 ## Try it
 
 | | |
 |---|---|
 | Web | https://aangan-app.pages.dev |
-| Android 5 or later, 4.7 MB | https://aangan-app.pages.dev/downloads/aangan.apk |
-| Windows 7 or later, 64 bit, 6.6 MB | https://aangan-app.pages.dev/downloads/aangan-x64.exe |
-| Windows 32 bit, 6.8 MB | https://aangan-app.pages.dev/downloads/aangan-x86.exe |
+| Android 5 or later | https://aangan-app.pages.dev/downloads/aangan.apk |
+| Windows 7 or later, 64 bit | https://aangan-app.pages.dev/downloads/aangan-x64.exe |
+| Windows, 32 bit | https://aangan-app.pages.dev/downloads/aangan-x86.exe |
 
-A five-minute walk through the whole product is in [docs/demo.md](docs/demo.md).
+[docs/demo.md](docs/demo.md) is a five-minute walk through everything.
 
 ## What it does
 
-**The bridge.** Every page has the same sentence in two languages. Step 1 shows the home language. Step 2 puts it first with Nepali under it. Step 3 swaps them. Step 4 is Nepali alone. Practice made from the book itself moves the child up a step, or back down.
+- **Brings any page in.** Scan a book page after page, or open a photo, a PDF, a web article, or text that you write, paste or speak.
+- **Reads it to you.** Each word lights as it is said, on the text and on the picture.
+- **Translates it.** Whole pages or whole books, under the original text. On the device, or through a free service if you allow it.
+- **Explains words.** Tap one for its meaning, keep it, and Aangan asks about it again after a day, then after longer.
+- **Listens.** Read a sentence back and see which words were heard. There is no grade.
+- **Writes Nepali.** Type `hamro gaun` for हाम्रो गाउँ, or speak.
+- **Works in the background.** Reading and translating a whole book go on while you do something else, and can be paused or cancelled.
+- **Has a teacher to call, if you want one.** Habre, a red panda, talks with you, opens your pages, points at the words and works on a board. This part is optional and uses Google Gemini with an adult's own free key: [docs/teacher.md](docs/teacher.md).
 
-**The library.** 75 parallel books and 1,061 pages: 68 in Dangaura Tharu, 16 in Rana Tharu, all 75 in Nepali, 72 in English. All texts were written or translated by people. Books are listed under the ten themes of हाम्रो सेरोफेरो, the class 1 to 3 curriculum.
+## The tools
 
-**The studio.** A teacher or parent adds a language to a book, or makes a lesson from a textbook page, by typing or by recording a speaker. The speaker gives consent first. A second person has to check a page before it can be shared. The result is one file that passes from phone to phone.
+Nothing comes with the app. Each tool downloads when it is first needed and then runs on the device's own processor.
 
-**Four small Nepali models, on the device.**
-
-| | what a child or teacher gets | download |
+| | does | download |
 |---|---|---|
-| Sakhiya | hears the Nepali line, each word lit as it is said | 7.5 MB |
-| Shrota | reads the line aloud and sees which words were heard | 30.6 MB |
-| Glyph | photographs a textbook page and gets its text | 8.2 MB |
-| TransliterationLM | types `hamro gaun`, gets हाम्रो गाउँ | 7.2 MB |
+| Glyph OCR | reads printed pages | 8.2 MB |
+| Sakhiya | speaks Nepali and English | 7.5 MB |
+| Shrota | writes spoken Nepali, follows reading aloud | 30.6 MB |
+| TransliterationLM | Roman letters to Nepali | 7.2 MB |
+| IndicTrans2 | translates, one file for each direction | 190 MB each |
+| Dictionary | Nepali and English words | 0.6 MB |
 
-Nothing comes with the app. Books and models download when someone asks for them, and then work without internet. No account, no tracking, and a child's voice never leaves the device.
+The first four are small models made in Nepal. Where each came from, its licence and its limits: [MODELS.md](MODELS.md).
 
-**One school connection.** The [school server](server/README.md) serves books, apps and models to a classroom over local Wi-Fi with no internet, and collects the pages teachers make.
+A [school server](server/README.md) gives a whole classroom the site, the apps and every tool over local Wi-Fi, so the large files are fetched once for everyone.
 
 ## What it does not do
 
-- It never makes up Tharu, Doteli or any other home language with a machine, and never synthesises speech in them. If no person has written a page, the page says so.
-- It gives no marks for reading aloud. The listening model was trained on adults and has not been measured on children or on Tharu-accented Nepali.
-- It has not been used in a classroom yet. [docs/validation.md](docs/validation.md) says what has to be checked, with whom, and what would make us change course.
+- It covers Nepali and English. It has nothing for Doteli, Tharu or the other languages of the province, and does not pretend to: no model we have knows them, and a machine's guess is worse than none.
+- Translation, page reading and speech make mistakes. The original always stays in view, and any paragraph can be corrected.
+- It has not been used in a classroom yet. [docs/validation.md](docs/validation.md) says what has to be checked, and what would make us change course.
 
 ## How it is made
 
 ```
-spec/       what all three apps must do the same: strings, icons, learning rules, test answers
-core/       speech, listening, page reading and typing in C++, one interface for Android and Windows
+spec/       what all three apps share: strings, icons, the sample page, the site's address
+core/       the models' engines in C++, and the logic that all three run, in JavaScript
 web/        the site and the web app: plain HTML, CSS and JavaScript, no build step
 android/    Kotlin and Compose
 windows/    Rust, drawn by its own small interface kit
 server/     the school server: Django
-tools/      builds the books, fonts, icons and model list
-tests/      tests of the web app and the school server in a browser
-docs/       design, rules, formats and plans
+tools/      lists the models, builds the dictionary and fonts, puts releases on the site
+tests/      tests of the web app, and a stand-in for the Gemini service
+docs/       design, architecture, plans
 ```
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit and why each was chosen.
@@ -68,7 +75,7 @@ The web app needs only a file server:
 python3 -m http.server 8000 -d web
 ```
 
-The school server:
+The school server, which also fetches web articles:
 
 ```bash
 pip install -r server/requirements.txt && python3 server/run.py
@@ -91,9 +98,5 @@ Tests are listed in [CONTRIBUTING.md](CONTRIBUTING.md), publishing in [docs/rele
 ## Credits and licences
 
 - Code: [MIT](LICENSE).
-- Books: Let's Read, The Asia Foundation, and the authors, artists and translators named in [CONTENT-LICENCES.md](CONTENT-LICENCES.md). Creative Commons; some do not allow selling.
-- Paintings on the front page and in the introduction: Mitthu Tharu and others, from the same books.
-- Models: [MODELS.md](MODELS.md). Speech is synthetic, **Voice by Sakhiya**, and noncommercial.
+- Models, dictionary and libraries: [MODELS.md](MODELS.md) and [core/third_party/README.md](core/third_party/README.md). The voice is synthetic, **Voice by Sakhiya**, and noncommercial, so Aangan is free to use and may not be sold.
 - What existed before the hackathon and which AI tools were used: [DISCLOSURE.md](DISCLOSURE.md).
-
-Because of the book and voice licences, Aangan is free to use and may not be sold.

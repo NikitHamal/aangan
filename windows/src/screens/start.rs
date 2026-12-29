@@ -1,117 +1,77 @@
-//! Getting started: five steps along the painted wall.
+//! Getting started: one printed page, and what Aangan does with it.
 use super::*;
-use crate::{app::*, store::*, ui::{canvas::*, kit::*, text::*}};
+use crate::{app::*, docs::{Fresh, Page, Para}, store::*, ui::{canvas::*, kit::*, text::*}};
 use serde_json::Value;
-use std::{rc::Rc, sync::Arc};
+use std::{cell::{Cell, RefCell}, rc::Rc, sync::Arc};
 
-struct Scene { name: &'static str, w: f32, h: f32, focus: f32, data: &'static [u8] }
-const SCENES: [Scene; 5] = [
-    Scene { name: "village", w: 946.0, h: 420.0, focus: 0.4, data: include_bytes!("../../../web/art/village.webp") },
-    Scene { name: "family", w: 1226.0, h: 420.0, focus: 0.56, data: include_bytes!("../../../web/art/family.webp") },
-    Scene { name: "children", w: 1496.0, h: 420.0, focus: 0.2, data: include_bytes!("../../../web/art/children.webp") },
-    Scene { name: "journey", w: 1465.0, h: 420.0, focus: 0.79, data: include_bytes!("../../../web/art/journey.webp") },
-    Scene { name: "friends", w: 1380.0, h: 420.0, focus: 0.56, data: include_bytes!("../../../web/art/friends.webp") },
-];
+const PAPER: &[u8] = include_bytes!("../../../web/art/sample.jpg");
+fn sample() -> &'static Value { static S: std::sync::OnceLock<Value> = std::sync::OnceLock::new(); S.get_or_init(|| serde_json::from_str(include_str!("../../../spec/sample/sample.json")).unwrap()) }
+fn num(v: &Value) -> f32 { v.as_f64().unwrap_or(0.0) as f32 }
 
-/// Five scenes from Kailari side by side between two triangle borders, seen through a window that pans.
-fn frieze(app: &mut App, at: usize, h: f32) -> El {
-    let w = app.ui.w;
-    let band = (w * 0.024).clamp(12.0, 18.0).round();
-    let inner = h - 2.0 * band;
-    let wide: Vec<f32> = SCENES.iter().map(|s| (s.w * inner / s.h).round()).collect();
-    let to = (wide[..at].iter().sum::<f32>() + wide[at] * SCENES[at].focus - w / 2.0).clamp(0.0, (wide.iter().sum::<f32>() - w).max(0.0));
-    let x = app.ui.moving(id("frieze"), to, 1400.0, |t| bezier(t, 0.45, 0.05, 0.15, 1.0));
-    let wall = app.p.wall;
-    let mut e = draw(move |d, r| {
-        d.fill(r, 0.0, wall);
-        let mut left = r.x - x;
-        for (s, sw) in SCENES.iter().zip(&wide) { let data = s.data; d.image(&Pic { key: format!("art/{}", s.name), read: Arc::new(move || Some(data.to_vec())), crop: true, part: 1.0 }, Rect::new(left, r.y + band, *sw, inner), 0.0); left += sw }
-        // Triangles between two lines, above and below
-        let k = d.scale();
-        let step = (band * 1.7 * k).round();
-        let key = ((w * k) as u32, (band * k) as u32);
-        let strip = d.ui.strips.get(&key).cloned().unwrap_or_else(|| {
-            let (n, b) = (((w * k) / step) as usize + 3, band * k);
-            let (mut fill, mut line) = (vec![], vec![]);
-            let half = k.max(1.0) * 0.55;
-            for i in 0..n { let a = i as f32 * step; let (p, q, s) = ((a, b - k), (a + step / 2.0, 2.0 * k), (a + step, b - k)); fill.push(vec![p, q, s]); for (m, o) in [(p, q), (q, s)] { let len = (o.0 - m.0).hypot(o.1 - m.1); let (nx, ny) = ((o.1 - m.1) / len * half, (m.0 - o.0) / len * half); line.push(vec![(m.0 + nx, m.1 + ny), (o.0 + nx, o.1 + ny), (o.0 - nx, o.1 - ny), (m.0 - nx, m.1 - ny)]) } }
-            let (sw, sh) = ((n as f32 * step) as usize + 2, b.ceil() as usize);
-            let s = Rc::new((polygon(sw, sh, &fill), polygon(sw, sh, &line)));
-            d.ui.strips.clear();
-            d.ui.strips.insert(key, s.clone());
-            s
-        });
-        let ink = rgb(0x1D1A18);
-        for top in [r.y, r.y + r.h - band] {
-            d.fill(Rect::new(r.x, top, r.w, band), 0.0, rgb(0x25805D));
-            let from = r.x - ((x * k) % step) / k;
-            d.mask(&strip.0, from, top, rgb(0xD01F42)); d.mask(&strip.1, from, top, ink);
-            d.fill(Rect::new(r.x, top, r.w, 2.0), 0.0, ink); d.fill(Rect::new(r.x, top + band - 2.0, r.w, 2.0), 0.0, ink);
-        }
-    }).full().high(h);
-    e.clip = true;
-    e
+fn done(app: &mut App) { app.state.ready = true; app.state.save(); app.go(View::Pages) }
+/// Opens the printed page of the first screen as a document.
+pub fn open_sample(app: &mut App) {
+    let o = sample();
+    let doc = app.docs.list().into_iter().find(|d| d.sample).map(Ok).unwrap_or_else(|| {
+        let page = Rc::new(Page { w: Cell::new(num(&o["w"]) as usize), h: Cell::new(num(&o["h"]) as usize), read: Cell::new(true), paras: RefCell::new(o["paras"].as_array().unwrap().iter().map(Para::of).collect()), ..Page::default() });
+        app.docs.add(Fresh { title: o["title"].as_str().unwrap().into(), from: "scan", pages: vec![page], pictures: vec![PAPER.to_vec()], sample: true, ..Fresh::default() })
+    });
+    done(app);
+    match doc { Ok(d) => pages::show(app, &d, Some(0)), Err(_) => app.say(t("error.file")) }
 }
 
-fn go(app: &mut App, to: usize) { if to < 5 { *app.view() = View::Start(to); app.ui.focus = None; app.ui.live = true } else { finish(app) } }
-fn finish(app: &mut App) { app.state.ready = true; app.level = app.state.level; app.state.save(); app.go(View::Read) }
-
-fn rows(app: &mut App, options: Vec<(String, String)>, now: &str, columns: usize, f: impl Fn(&mut App, &str) + 'static) -> El {
-    let f = Rc::new(f);
+pub fn view(app: &mut App) -> El {
     let p = app.p;
-    let kids = options.into_iter().map(|(v, name)| { let (on, f) = (v == now, f.clone()); let key = id(("choice", &v)); app.chosen(key, on, (p.recognition.fill, p.recognition.ink, p.surface), move |a| f(a, &v), |ink| text(name, if on { NAME } else { BODY }, ink)).align(Side::Start).pad(20.0, 8.0).least(0.0, 56.0) }).collect();
-    grid(columns, 8.0, 8.0, kids).full().most(544.0)
-}
-
-pub fn view(app: &mut App, at: usize) -> El {
-    let p = app.p;
-    let g = app.ui.gutter();
+    let (g, at, wide) = (app.ui.gutter(), app.start.min(2), app.ui.wide());
     let seg = app.segments(id("app language"), vec![(false, "नेपाली".into()), (true, "English".into())], &english(), |a, v| { set_english(v); a.state.save() });
-    let head = row(0.0, vec![text("आँगन", HEAD, p.ink), seg]).justify(Side::Between).full().pad(g, 10.0);
-    let h = (app.ui.h * if app.ui.wide() { 0.38 } else { 0.29 }).clamp(150.0, 440.0).min((app.ui.h - 550.0).max(150.0)).round();
-    let wall = frieze(app, at, h);
-    let mut kids: Vec<El> = vec![];
-    match at {
-        0 => kids = vec![app.title(t("hello.title")), app.lead(t("hello.text"))],
-        1 => {
-            let home = app.state.home.clone();
-            kids.push(app.title(t("home.title")));
-            kids.push(rows(app, vec![("thl".into(), t("thl")), ("thr".into(), t("thr")), ("ne".into(), t("home.ne"))], &home, 1, |a, v| a.state.pick_home(v)));
-            let open = app.more;
-            let mut other = vec![app.link(id("other"), t("home.other"), BODY, p.second, |a| a.more = !a.more)];
-            if open { other.push(app.body(t("home.other.text"))) }
-            kids.push(col(8.0, other));
-        }
-        2 => { let level = app.state.level.to_string(); kids.push(app.title(t("class.title"))); kids.push(rows(app, library::levels(false).into_iter().map(|(n, s)| (n.to_string(), s)).collect(), &level, 2, |a, v| { a.state.level = v.parse().unwrap_or(0); a.state.save() })) }
-        3 => {
-            // Two printed lines from the books, not written for this screen
-            let all: Value = serde_json::from_str(include_str!("../../../spec/demo.json")).unwrap();
-            let lines = crate::books::list(&all[app.state.home.as_str()]);
-            kids.push(app.title(t("bridge.title"))); kids.push(app.lead(t("bridge.text")));
-            let (home, school) = (app.state.home.clone(), app.state.school.clone());
-            let c = reader::crossing(app, &reader::Lines { key: id("demo"), home: &lines[0], school: &lines[1], home_lang: &home, school_lang: &school, step: app.state.bridge, peek: false, marks: None, playing: None, buttons: false });
-            kids.push(app.bridge());
-            kids.push(stack(vec![c]).justify(Side::Mid).full().least(0.0, 168.0));
-        }
-        _ => {
-            kids.push(app.title(t("first.title"))); kids.push(app.lead(t("first.text")));
-            let mine: Vec<_> = app.books.all().filter(|b| b.langs.contains(&app.state.home) && b.id != "603230bd").cloned().collect();
-            let mut fit: Vec<_> = mine.iter().filter(|b| app.state.level == 0 || b.level == app.state.level).cloned().collect();
-            if fit.is_empty() { fit = mine }
-            fit.sort_by_key(|b| b.size); fit.truncate(3);
-            if fit.is_empty() { kids.push(app.body(t("error.catalog"))) }
-            let most = (app.ui.w - 2.0 * g).min(if app.ui.h < 860.0 { 540.0 } else { 700.0 });
-            let w = ((most - 24.0) / 3.0).floor();
-            let cards = fit.iter().map(|b| library::card(app, "first", b, true, w, |a, i| { let k = i.to_string(); a.get_book(i, act(move |a| { finish(a); reader::open(a, &k) })) })).collect();
-            kids.push(grid(3, 12.0, 0.0, cards).full().most(most));
-        }
+    let head = row(0.0, vec![text(t("app"), HEAD, p.ink), seg]).justify(Side::Between).full().pad(g, 10.0);
+    let name = ["hello", "two", "four"][at];
+    let mut words = vec![app.title(t(&format!("{name}.title"))).arrive(&mut app.ui, id(("start title", at)), 0)];
+    words.push(if at < 2 { app.lead(t(&format!("{name}.text"))) } else { app.button(id("sample"), t("four.sample"), Btn::Gold, None, open_sample) }.arrive(&mut app.ui, id(("start text", at)), 2));
+    let words = col(0.0, vec![col(18.0, words).full().most(840.0).least(0.0, 144.0)]).align(Side::Mid).full().pad(g, 20.0);
+    let stage = stage(app, at);
+    let back = if at > 0 { app.round(id("back"), "back", t("back"), 52.0, None, |a| a.start -= 1) } else { space(52.0, 52.0) };
+    let dots = app.dots(id("start dots"), 3, at, &[]);
+    let next = app.button(id(("next", at)), t(match at { 0 => "hello.start", 2 => "four.own", _ => "next" }), if at == 2 { Btn::Plain } else { Btn::Gold }, None, |a| if a.start < 2 { a.start += 1; a.ui.live = true } else { done(a) }).least(if wide { 112.0 } else { 96.0 }, 48.0);
+    let foot = row(8.0, vec![stack(vec![back]).share(if app.ui.w < 360.0 { 0.4 } else if wide { 1.0 } else { 0.6 }), dots, stack(vec![next]).align(Side::End).share(1.0)]).full().pad(g, 12.0);
+    col(0.0, vec![head, stage.grow(), words, foot]).full().tall()
+}
+
+/// The page is read from top to bottom, its first lines are spoken, and then they stand beside their English.
+fn stage(app: &mut App, at: usize) -> El {
+    let p = app.p;
+    let o = sample();
+    let (w, h, wide, low) = (num(&o["w"]), num(&o["h"]), app.ui.wide(), app.ui.h < 640.0);
+    let first = &o["paras"][1];
+    // The first sentence is enough for a low window
+    let part = |k: &str, end: char| { let s = first[k].as_str().unwrap(); if low { s.split_inclusive(end).next().unwrap().to_string() } else { s.to_string() } };
+    let said = part("t", '।');
+    let since = if at > 0 || app.ui.still { f64::MAX } else { app.ui.since(id("stage")) };
+    let beam = (since / 2200.0).min(1.0) as f32;
+    let n = if since > 1200.0 { ((since - 1200.0) / 220.0) as usize } else { usize::MAX };
+    let mut to = 0;
+    let marks: Vec<_> = said.split(' ').enumerate().filter_map(|(i, x)| { let a = to; to += x.len() + 1; (i == n).then_some((a, a + x.len(), p.voice.tide)) }).collect();
+    if since < 1200.0 || !marks.is_empty() { app.ui.live = true }
+    let room = app.ui.w - 2.0 * app.ui.gutter();
+    let tall = (app.ui.h - 64.0 - 76.0 - 16.0 - if wide { 200.0 } else if low { 200.0 } else { 236.0 }).clamp(120.0, 560.0);
+    let paper = if wide { tall * w / h } else { (tall * w / h).min(room * if at == 2 { 0.7 } else { 0.42 }) };
+    let lines: Vec<[f32; 4]> = o["lines"].as_array().unwrap().iter().map(|b| [0, 1, 2, 3].map(|i| num(&b[i]))).collect();
+    let page = draw(move |d, r| {
+        d.fill(r, 14.0, WHITE);
+        d.image(&Pic { key: "sample".into(), read: Arc::new(|| Some(PAPER.to_vec())), crop: false }, r, 14.0);
+        let k = r.w / w;
+        for b in &lines { let part = ((beam * (h + 160.0) - b[1]) / 160.0).clamp(0.0, 1.0); if part > 0.0 { d.fill(Rect::new(r.x + b[0] * k, r.y + b[1] * k, b[2] * k * part, b[3] * k), 4.0, LIT) } }
+        if beam < 1.0 { d.fill(Rect::new(r.x, r.y + beam * r.h, r.w, 4.0), 0.0, p.accent) }
+    }).size(paper, paper * h / w).round(14.0).border(1.0, p.line).clip();
+    let mut kids = vec![page];
+    if at < 2 {
+        let mut words = text(said, if wide { BODY.at(23.0, 1.7) } else if low { BODY.at(14.0, 1.64) } else { BODY.at(16.0, 1.69) }, p.ink);
+        if let Kind::Text { marks: m, .. } = &mut words.kind { *m = marks }
+        let mut side = vec![words];
+        if at == 1 { let come = app.ui.enter(id("stage english"), 0.0, 600.0); side.push(text(part("en", '.'), if wide { BODY } else if low { COMPACT } else { SMALL }, p.indigo.ink).pad(if wide { 18.0 } else { 13.0 }, if wide { 16.0 } else { 11.0 }).fill(p.indigo.fill, 20.0).fade(come).moved(0.0, (1.0 - come) * 16.0)) }
+        let gap = if wide { 48.0 } else { 14.0 };
+        kids.push(col(14.0, side).width((room - paper - gap).min(416.0)));
+        return stack(vec![row(gap, kids)]).mid().full().pad(app.ui.gutter(), 8.0).clip();
     }
-    let kids = kids.into_iter().enumerate().map(|(i, k)| k.arrive(&mut app.ui, id(("step", at, i)), i * 2)).collect();
-    let mut body = scroll(id(("start", at)), stack(vec![col(16.0, kids).full().most(700.0)]).align(Side::Mid).justify(if app.ui.wide() { Side::Mid } else { Side::Start }).full().tall().pad(g, 22.0));
-    body.tall = true;
-    let back = if at > 0 { app.round(id("back"), "back", t("back"), 52.0, None, move |a| go(a, at - 1)) } else { space(52.0, 52.0) };
-    let dots = (0..5).map(|i| { let v = app.ui.anim(id(("dot", i)), f32::from(i == at), 350.0); space(8.0 + 20.0 * v, 8.0).fill(p.surface3.mix(p.ink, v), 4.0) }).collect();
-    let next = app.button(id("next"), t(match at { 0 => "hello.start", 4 => "skip", _ => "next" }), if at == 4 { Btn::Plain } else { Btn::Gold }, None, move |a| go(a, at + 1)).least(112.0, 48.0);
-    let foot = row(0.0, vec![stack(vec![back]).share(1.0), row(if app.ui.w < 360.0 { 6.0 } else { 8.0 }, dots), stack(vec![next]).align(Side::End).share(1.0)]).full().pad(g, 12.0);
-    col(0.0, vec![head, wall, body.grow(), foot]).full().tall()
+    stack(kids).mid().full().pad(app.ui.gutter(), 8.0).clip()
 }

@@ -3,6 +3,7 @@ import { button, calm, el, icon, loadIcons } from './ui.js';
 import { loadTexts, state, t } from './state.js';
 import { playSpeech, stop } from './sound.js';
 import * as tools from './tools.js';
+import { avatar } from './avatar-view.js';
 
 const at = p => new URL('../' + p, import.meta.url), json = async p => (await fetch(at(p))).json(), $ = id => document.getElementById(id);
 state.app = 'en';
@@ -40,6 +41,13 @@ document.documentElement.lang = 'en';
   await loadTexts();
   const list = (await json('models/models.json')).tools.map(x => ({ ...x, size: x.files.reduce((a, f) => a + (f.for === 'app' ? 0 : f.size), 0) }));
   $('tools').append(...list.map(x => el('tr', {}, el('th', { scope: 'row' }, t('tool.' + x.id)), el('td', {}, t(`tool.${x.id}.text`)), el('td', {}, `${x.size < 1e6 ? (x.size / 1e6).toFixed(1) : (x.size / 1e6).toFixed(x.size < 1e8 ? 1 : 0)} MB`))));
+})();
+
+(async () => {
+  if (!(await json('data/site.json')).teacher) return;
+  $('teacher').hidden = false;
+  const moods = ['happy', 'listening', 'thinking', 'speaking'], from = performance.now();
+  $('habre').append(avatar(360, () => moods[Math.floor((performance.now() - from) / 3600) % 4], () => ({ mic: .4, voice: .3 + .3 * Math.sin(performance.now() / 90), bright: .5 })));
 })();
 
 (async () => {

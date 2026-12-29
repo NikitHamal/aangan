@@ -2,7 +2,9 @@
 
 ## Made during the hackathon
 
-Everything in this repository that is not listed below was written after the hackathon opened on 29 December 2026: the three apps, the site, the school server, the learning rules, the book format, the content pipeline, the native core that joins the four models, the tests and the documents.
+Everything in this repository that is not listed below was written after the hackathon opened on 29 December 2026: the three apps, the site, the school server, the shared logic, the board and the avatar, the native engine for translation, the dictionary's build, the tests and the documents.
+
+The first version, made that morning, was a library of picture books. We replaced it the same day with the page reader that is here now. The history shows both.
 
 ## Existed before
 
@@ -11,21 +13,25 @@ Everything in this repository that is not listed below was written after the hac
 | Sakhiya, Shrota and TransliterationLM: trained models and their inference code | Nikit Hamal | `web/models/{voice,ear,keys}`, `web/engine`, `core/third_party` |
 | Glyph OCR: trained model and inference code | Glyph OCR authors | `web/models/eye`, `web/engine/glyph`, `core/third_party/engines` |
 | Colours, spacing and type of the Consica Labs design system | Nikit Hamal | `web/css/tokens.css` and its copies |
-| The books: texts, translations and pictures | Let's Read, The Asia Foundation, and the people named in `CONTENT-LICENCES.md` | `web/content` |
+| IndicTrans2: trained models, stored in eight bits here | AI4Bharat | `web/models/{ne-en,en-ne}` |
+| Wiktionary entries, by way of kaikki.org | Wiktionary's authors | `web/models/dict` |
+| ONNX Runtime Web, PDF.js, PDFium | Microsoft, Mozilla, the PDFium authors | `web/engine/{onnx,pdf}`, `web/models/pdf` |
 | QuickJS, Poppins, Noto Sans Devanagari, Jetpack Compose, Django, Rust crates | their authors | see `core/third_party/README.md`, `android/app/build.gradle.kts`, `windows/Cargo.toml`, `server/requirements.txt` |
 
-The models were trained before the event. No model was trained for it. Two files of inference code received small speed changes, noted in `core/third_party/README.md`.
+No model was trained for the event. Two files of inference code received small speed changes, noted in `core/third_party/README.md`.
+
+The idea of calling an assistant that can use the app comes from an earlier, private project of ours. No code was taken from it.
 
 ## AI tools
 
 - **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Its commits carry a `Co-Authored-By: Claude` line.
-- **Sakhiya, Shrota, Glyph OCR and TransliterationLM** run inside the product, on the user's device.
+- **The models in [MODELS.md](MODELS.md)** run inside the product, on the user's device.
+- **Google Gemini** answers as Habre, only when a user has added their own key.
+- **MyMemory** translates over the internet, only when a user has chosen it.
 
-No AI tool wrote, translated or voiced any text in Tharu or another home language.
+The meanings in the dictionary that Wiktionary did not have were written by IndicTrans2 and are marked in the app. The sample page about the water cycle was written for Aangan with Claude Code.
 
-## Sources for the facts we use
+## Sources
 
-- Curriculum Development Centre, *आधारभूत तह (कक्षा १–३) को पाठ्यक्रम, २०७६*: themes, hours for mother tongue, language of teaching.
-- Let's Read, https://www.letsreadasia.org: books and their licences.
-- Sociolinguistic surveys of Dangaura Tharu and Rana Tharu, Central Department of Linguistics, Tribhuvan University: speakers prefer schooling in their mother tongue.
 - UDAAN problem booklet, ED-03.
+- Google's Gemini API documentation and terms, read on 29 December 2026.

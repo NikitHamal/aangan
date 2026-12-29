@@ -4,6 +4,9 @@ pub mod canvas;
 pub mod image;
 pub mod text;
 pub mod kit;
+pub mod board;
+pub mod face;
+pub mod parts;
 
 use crate::app::{App, Jobs};
 use canvas::*;
@@ -29,38 +32,39 @@ pub fn bezier(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
 #[derive(Clone, Copy, PartialEq)] pub enum Side { Start, Mid, End, Between }
 
 /// A picture to show: `key` names it, `read` fetches its bytes on another thread.
-#[derive(Clone)] pub struct Pic { pub key: String, pub read: Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>, pub crop: bool, /** how much of it has colour, from below */ pub part: f32 }
+#[derive(Clone)] pub struct Pic { pub key: String, pub read: Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>, pub crop: bool }
 
 pub enum Kind {
-    Col, Row, /** the first child is drawn behind the second, at its size */ Under, Flow(f32), Stack, Grid(usize, f32),
-    Text { text: String, style: Type, color: Color, lines: usize, para: Option<Rc<Para>>, under: bool, marks: Vec<(usize, usize, Color)>, tap: Option<(Vec<usize>, Rc<dyn Fn(&mut App, usize)>)> },
+    Col, Row, /** the first child is drawn behind the second, at its size */ Under, /** the second child is drawn above the first, at its size */ Over, Flow(f32), Stack, Grid(usize, f32),
+    Text { text: String, style: Type, color: Color, lines: usize, para: Option<Rc<Para>>, under: bool, marks: Vec<(usize, usize, Color)>, bold: Vec<(usize, usize)>, /** every line in the middle */ mid: bool, tap: Option<(Vec<usize>, Rc<dyn Fn(&mut App, usize)>)> },
     Icon(&'static str, Color),
     Pic(Pic),
     Draw(Rc<dyn Fn(&mut Painter, Rect)>),
     Scroll { across: bool },
-    Edit { style: Type, color: Color, multi: bool, para: Option<Rc<Para>> },
+    Edit { style: Type, color: Color, multi: bool, hide: bool, hint: String },
 }
 
 pub struct El {
     pub kind: Kind, pub kids: Vec<El>,
     pub id: Id, pub act: Option<Act>, pub name: Option<String>, pub off: bool, pub swipe: Option<Rc<dyn Fn(&mut App, f32)>>, pub modal: bool,
-    pub w: Option<f32>, pub h: Option<f32>, pub min_w: f32, pub max_w: f32, pub min_h: f32, pub full: bool, pub tall: bool, pub grow: f32,
+    pub w: Option<f32>, pub h: Option<f32>, pub min_w: f32, pub max_w: f32, pub min_h: f32, pub max_h: f32, pub full: bool, pub tall: bool, pub grow: f32,
     pub pad: [f32; 4], pub gap: f32, pub align: Side, pub justify: Side,
     pub fill: Color, pub line: (f32, Color), pub radius: [f32; 2],
     pub alpha: f32, pub shift: (f32, f32), pub scale: f32, pub clip: bool, /** moves from where it stood before: its id and its letter size */ pub flip: Option<(Id, f32)>, pub flip_root: bool,
+    /** how much of it is uncovered, from the left */ pub wipe: f32, /** text that scrolls into view when the first number changes */ pub seek: Option<(u64, usize, usize)>, /** told where it was pressed: place, and its own size */ pub point: Option<Rc<dyn Fn(&mut App, [f32; 4])>>,
     size: (f32, f32), at: (f32, f32),
 }
 
 pub fn el(kind: Kind, kids: Vec<El>) -> El {
-    El { kind, kids, id: 0, act: None, name: None, off: false, swipe: None, modal: false, w: None, h: None, min_w: 0.0, max_w: f32::MAX, min_h: 0.0, full: false, tall: false, grow: 0.0, pad: [0.0; 4], gap: 0.0, align: Side::Start, justify: Side::Start,
-        fill: CLEAR, line: (0.0, CLEAR), radius: [0.0; 2], alpha: 1.0, shift: (0.0, 0.0), scale: 1.0, clip: false, flip: None, flip_root: false, size: (0.0, 0.0), at: (0.0, 0.0) }
+    El { kind, kids, id: 0, act: None, name: None, off: false, swipe: None, modal: false, w: None, h: None, min_w: 0.0, max_w: f32::MAX, min_h: 0.0, max_h: f32::MAX, full: false, tall: false, grow: 0.0, pad: [0.0; 4], gap: 0.0, align: Side::Start, justify: Side::Start,
+        fill: CLEAR, line: (0.0, CLEAR), radius: [0.0; 2], alpha: 1.0, shift: (0.0, 0.0), scale: 1.0, clip: false, flip: None, flip_root: false, wipe: 1.0, seek: None, point: None, size: (0.0, 0.0), at: (0.0, 0.0) }
 }
 pub fn col(gap: f32, kids: Vec<El>) -> El { let mut e = el(Kind::Col, kids); e.gap = gap; e }
 pub fn row(gap: f32, kids: Vec<El>) -> El { let mut e = el(Kind::Row, kids); e.gap = gap; e.align = Side::Mid; e }
 pub fn flow(gap: f32, below: f32, kids: Vec<El>) -> El { let mut e = el(Kind::Flow(below), kids); e.gap = gap; e.align = Side::Mid; e }
 pub fn stack(kids: Vec<El>) -> El { el(Kind::Stack, kids) }
 pub fn grid(columns: usize, gap: f32, below: f32, kids: Vec<El>) -> El { let mut e = el(Kind::Grid(columns, below), kids); e.gap = gap; e }
-pub fn text(s: impl Into<String>, style: Type, color: Color) -> El { el(Kind::Text { text: s.into(), style, color, lines: usize::MAX, para: None, under: false, marks: vec![], tap: None }, vec![]) }
+pub fn text(s: impl Into<String>, style: Type, color: Color) -> El { el(Kind::Text { text: s.into(), style, color, lines: usize::MAX, para: None, under: false, marks: vec![], bold: vec![], mid: false, tap: None }, vec![]) }
 pub fn icon(name: &'static str, color: Color, size: f32) -> El { el(Kind::Icon(name, color), vec![]).size(size, size) }
 pub fn picture(p: Pic) -> El { el(Kind::Pic(p), vec![]).full() }
 pub fn draw(f: impl Fn(&mut Painter, Rect) + 'static) -> El { el(Kind::Draw(Rc::new(f)), vec![]) }
@@ -91,6 +95,7 @@ impl El {
     pub fn clip(mut self) -> El { self.clip = true; self }
     pub fn lines(mut self, n: usize) -> El { if let Kind::Text { lines, .. } = &mut self.kind { *lines = n } self }
     pub fn under(mut self) -> El { if let Kind::Text { under, .. } = &mut self.kind { *under = true } self }
+    pub fn middle(mut self) -> El { if let Kind::Text { mid, .. } = &mut self.kind { *mid = true } self }
     pub fn named(mut self, name: impl Into<String>) -> El { self.name = Some(name.into()); self }
     pub fn flip(mut self, name: Id, size: f32) -> El { self.flip = Some((name, size)); self }
     /// Makes it a button, which gives way a little while it is pressed.
@@ -105,7 +110,7 @@ impl El {
 
     fn measure(&mut self, f: &mut Fonts, most: (f32, f32)) {
         let mw = self.w.unwrap_or(most.0.min(self.max_w)).max(0.0);
-        let mh = self.h.unwrap_or(most.1).max(0.0);
+        let mh = self.h.unwrap_or(most.1.min(self.max_h)).max(0.0);
         let (px, py) = (self.pad[0] + self.pad[2], self.pad[1] + self.pad[3]);
         let inner = ((mw - px).max(0.0), (mh - py).max(0.0));
         let gaps = self.gap * self.kids.len().saturating_sub(1) as f32;
@@ -145,8 +150,9 @@ impl El {
                 (inner.0, h)
             }
             Kind::Under => { self.kids[1].measure(f, inner); let s = self.kids[1].size; self.kids[0].h = Some(s.1); self.kids[0].measure(f, (s.0, s.1)); s }
+            Kind::Over => { let (full, tall) = (self.full, self.tall); self.kids[0].full |= full; self.kids[0].tall |= tall; if self.min_h > 0.0 { self.kids[0].min_h = self.kids[0].min_h.max(self.min_h) } self.kids[0].measure(f, inner); let s = self.kids[0].size; self.kids[1].measure(f, s); s }
             Kind::Stack | Kind::Draw(_) | Kind::Pic(_) => { for k in &mut self.kids { k.measure(f, inner) } self.kids.iter().fold((0.0f32, 0.0f32), |m, k| (m.0.max(k.size.0), m.1.max(k.size.1))) }
-            Kind::Text { text, style, lines, para, .. } => { let p = f.para(text, *style, inner.0, *lines); let s = (p.w, p.h); *para = Some(p); s }
+            Kind::Text { text, style, lines, para, bold, .. } => { let p = f.para_with(text, *style, inner.0, *lines, bold); let s = (p.w, p.h); *para = Some(p); s }
             Kind::Edit { .. } => (inner.0, 0.0),
             Kind::Icon(..) => (0.0, 0.0),
             Kind::Scroll { across } => {
@@ -222,7 +228,7 @@ impl Edit {
 #[derive(Clone)] pub enum Event { Down(f32, f32, bool), Move(f32, f32), Up(f32, f32), Wheel(f32, bool), Key(Key, Mods), Char(char), Leave }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Cursor { Arrow, Hand, Text }
 
-enum Touch { Act(Act), Words(Rc<Para>, (f32, f32), Vec<usize>, Rc<dyn Fn(&mut App, usize)>), Edit(Rc<Para>, (f32, f32), bool), Scroll(bool), Swipe(Rc<dyn Fn(&mut App, f32)>), Block }
+enum Touch { Act(Act), Point(Rc<dyn Fn(&mut App, [f32; 4])>, (f32, f32), (f32, f32)), Words(Rc<Para>, (f32, f32), Vec<usize>, Rc<dyn Fn(&mut App, usize)>), Edit(Rc<Para>, (f32, f32), bool), Scroll(bool), Swipe(Rc<dyn Fn(&mut App, f32)>), Block }
 struct Hit { id: Id, rect: Rect, off: bool, name: Option<String>, touch: Touch }
 
 /// Called after a change by typing, with the id of the field.
@@ -232,8 +238,8 @@ pub struct Ui {
     pub now: f64, pub w: f32, pub h: f32, pub scale: f32, pub still: bool,
     /// Something is moving, so another frame is needed.
     pub live: bool,
-    fonts: Fonts, icons: HashMap<&'static str, Vec<Vec<(f32, f32)>>>, icon_masks: HashMap<(&'static str, u32), Rc<Mask>>, pub strips: HashMap<(u32, u32), Rc<(Mask, Mask)>>, pub dark: bool, pub pics: Pics,
-    frame: u64, moves: HashMap<Id, Move>, flips: HashMap<Id, Flip>, pub rolls: HashMap<Id, Roll>, pub edits: HashMap<Id, Edit>, pub typed: HashMap<Id, Typed>,
+    fonts: Fonts, icons: HashMap<&'static str, Vec<Vec<(f32, f32)>>>, icon_masks: HashMap<(&'static str, u32), Rc<Mask>>, pub dark: bool, pub pics: Pics,
+    frame: u64, moves: HashMap<Id, Move>, flips: HashMap<Id, Flip>, pub rolls: HashMap<Id, Roll>, pub edits: HashMap<Id, Edit>, pub typed: HashMap<Id, Typed>, /** what Enter does in a field */ pub enters: HashMap<Id, Act>, sought: u64, widths: HashMap<Id, f32>,
     hits: Vec<Hit>, modal: usize, pub pressed: Option<Id>, down: Option<(f32, f32)>, last: (f32, f32), last_time: f64, speed: (f32, f32), dragging: Option<Id>, selecting: Option<Id>, touch: bool,
     pub focus: Option<Id>, pub ring: bool, pub cursor: Cursor,
     /// Where the caret is, so that the shell can place the keyboard's own window.
@@ -245,10 +251,13 @@ impl Ui {
     pub fn new(jobs: Jobs) -> Ui {
         let kept = Rc::new(RefCell::new(String::new()));
         let k = kept.clone();
-        Ui { now: 0.0, w: 0.0, h: 0.0, scale: 1.0, still: false, live: false, fonts: Fonts::new(), icons: icons(), icon_masks: HashMap::new(), strips: HashMap::new(), dark: false, pics: Pics::new(jobs), frame: 1, moves: HashMap::new(), flips: HashMap::new(), rolls: HashMap::new(), edits: HashMap::new(), typed: HashMap::new(),
+        Ui { now: 0.0, w: 0.0, h: 0.0, scale: 1.0, still: false, live: false, fonts: Fonts::new(), icons: icons(), icon_masks: HashMap::new(), dark: false, pics: Pics::new(jobs), frame: 1, moves: HashMap::new(), flips: HashMap::new(), rolls: HashMap::new(), edits: HashMap::new(), typed: HashMap::new(), enters: HashMap::new(), sought: 0, widths: HashMap::new(),
             hits: vec![], modal: 0, pressed: None, down: None, last: (0.0, 0.0), last_time: 0.0, speed: (0.0, 0.0), dragging: None, selecting: None, touch: false, focus: None, ring: false, cursor: Cursor::Arrow, caret: None,
             clip_get: Box::new(move || Some(kept.borrow().clone())), clip_set: Box::new(move |s| *k.borrow_mut() = s.into()) }
     }
+    /// How wide something was when it was last drawn, for heights that follow from it.
+    pub fn width_of(&self, name: Id) -> Option<f32> { self.widths.get(&name).copied() }
+    pub fn measured(&mut self, name: Id, w: f32) { if self.widths.len() > 400 { self.widths.clear() } if self.widths.insert(name, w) != Some(w) { self.live = true } }
     pub fn wide(&self) -> bool { self.w >= 700.0 }
     pub fn gutter(&self) -> f32 { (self.w * 0.025).clamp(16.0, 36.0) }
 
@@ -284,10 +293,10 @@ impl Ui {
         self.hits.clear(); self.modal = 0; self.caret = None;
         c.clip = Rect::new(0.0, 0.0, c.w as f32, c.h as f32);
         let s = self.scale;
-        Painter { c, ui: self, s, x: 0.0, y: 0.0, alpha: 1.0, base: (0.0, 0.0) }.el(&root);
+        Painter { c, ui: self, s, x: 0.0, y: 0.0, alpha: 1.0, base: (0.0, 0.0), area: None }.el(&root);
         let f = self.frame;
         self.moves.retain(|_, m| m.seen == f); self.flips.retain(|_, m| m.seen == f); self.rolls.retain(|_, r| r.seen == f); self.edits.retain(|_, e| e.seen == f);
-        let edits = &self.edits; self.typed.retain(|k, _| edits.contains_key(k));
+        let edits = &self.edits; self.typed.retain(|k, _| edits.contains_key(k)); self.enters.retain(|k, _| edits.contains_key(k));
         self.pics.tidy(f);
         self.frame += 1;
         self.aim(self.last.0, self.last.1);
@@ -296,7 +305,7 @@ impl Ui {
         for r in self.rolls.values_mut() { r.to = r.to.clamp(0.0, r.most); let d = r.to - r.at; if d.abs() < 0.4 { r.at = r.to } else { r.at += if self.still { d } else { d * step }; self.live = true } }
     }
 
-    fn aim(&mut self, x: f32, y: f32) { self.cursor = match self.hits.iter().rev().find(|h| h.rect.has(x, y)).map(|h| (&h.touch, h.off)) { Some((Touch::Act(_) | Touch::Words(..), false)) => Cursor::Hand, Some((Touch::Edit(..), _)) => Cursor::Text, _ => Cursor::Arrow } }
+    fn aim(&mut self, x: f32, y: f32) { self.cursor = match self.hits.iter().rev().find(|h| h.rect.has(x, y)).map(|h| (&h.touch, h.off)) { Some((Touch::Act(_) | Touch::Words(..) | Touch::Point(..), false)) => Cursor::Hand, Some((Touch::Edit(..), _)) => Cursor::Text, _ => Cursor::Arrow } }
 
     /// Things that can be named on the screen, for tests.
     pub fn names(&self) -> Vec<(String, Rect)> { self.hits.iter().skip(self.modal).filter(|h| !h.off).filter_map(|h| Some((h.name.clone()?, h.rect))).collect() }
@@ -349,6 +358,7 @@ pub fn event(app: &mut App, e: Event) {
             let Some(h) = hit.filter(|h| Some(h.id) == pressed && !h.off) else { return };
             match &h.touch {
                 Touch::Act(f) => { let f = f.clone(); f(app) }
+                Touch::Point(f, at, size) => { let (f, p) = (f.clone(), [x - at.0, y - at.1, size.0, size.1]); f(app, p) }
                 Touch::Words(p, at, starts, f) => {
                     let (px, py) = (x - at.0, y - at.1);
                     let n = starts.windows(2).position(|w| p.boxes(w[0], w[1]).iter().any(|b| b.grow(2.0).has(px, py)));
@@ -396,11 +406,13 @@ fn key(app: &mut App, k: Key, m: Mods) {
             Key::End => { let n = e.text.len(); let to = para.map_or(n, |p| p.lines[p.caret(e.caret).1].to); go(e, to) }
             Key::Back => { if a == b { let p = e.text[..a].chars().next_back().map_or(0, char::len_utf8); e.anchor = a - p; } if a != b || a > 0 { e.put(""); return changed(app, name) } }
             Key::Delete => { if a == b && b < e.text.len() { e.anchor = e.step(b, true) } if e.anchor != e.caret { e.put(""); return changed(app, name) } }
+            Key::Enter if !m.shift && ui.enters.contains_key(&name) => { let f = ui.enters[&name].clone(); return f(app) }
             Key::Enter => if multi { e.put("\n"); return changed(app, name) },
             Key::Letter('A') if m.ctrl => { e.anchor = 0; e.caret = e.text.len() }
             Key::Letter(c @ ('C' | 'X')) if m.ctrl && a != b => { let s = e.text[a..b].to_string(); if c == 'X' { e.put("") } (ui.clip_set)(&s); if c == 'X' { return changed(app, name) } }
             Key::Letter('V') if m.ctrl => if let Some(s) = copied { let s: String = s.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || *c == '\n' && multi).collect(); e.put(&s); return changed(app, name) },
-            Key::Escape => ui.focus = None,
+            // In a sheet it closes the sheet at once
+            Key::Escape => { ui.focus = None; if app.sheet() > 0 { app.close() } }
             _ => {}
         }
         return;
@@ -415,7 +427,7 @@ fn key(app: &mut App, k: Key, m: Mods) {
     if let Some((a, h)) = area { let d = match k { Key::Down => 80.0, Key::Up => -80.0, Key::PageDown | Key::Letter(' ') => h * 0.85, Key::PageUp => -h * 0.85, Key::Home => -1e6, Key::End => 1e6, _ => 0.0 }; if d != 0.0 { ui.roll(a, d) } }
 }
 
-pub struct Painter<'a> { c: &'a mut Canvas, pub ui: &'a mut Ui, /** pixels in one unit here */ s: f32, x: f32, y: f32, alpha: f32, base: (f32, f32) }
+pub struct Painter<'a> { c: &'a mut Canvas, pub ui: &'a mut Ui, /** pixels in one unit here */ s: f32, x: f32, y: f32, alpha: f32, base: (f32, f32), /** the page this is on, which scrolls: its id, top and height */ area: Option<(Id, f32, f32)> }
 
 impl Painter<'_> {
     fn px(&self, r: Rect) -> Rect { Rect::new(r.x * self.s + self.x, r.y * self.s + self.y, r.w * self.s, r.h * self.s) }
@@ -426,6 +438,21 @@ impl Painter<'_> {
     pub fn border(&mut self, r: Rect, radius: f32, w: f32, c: Color) { let r = self.px(r).snap(); self.c.frame(r, radius * self.s, (w * self.s).max(1.0), c.fade(self.alpha)) }
     pub fn mask(&mut self, m: &Mask, x: f32, y: f32, c: Color) { let (x, y) = ((x * self.s + self.x).round() as i32, (y * self.s + self.y).round() as i32); self.c.mask(m, x, y, c.fade(self.alpha)) }
     pub fn scale(&self) -> f32 { self.s }
+    /// Fills outlines whose points are in units.
+    pub fn shape(&mut self, all: &[Vec<(f32, f32)>], c: Color) {
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        let at: Vec<Vec<(f32, f32)>> = all.iter().map(|l| l.iter().map(|p| { let q = (p.0 * self.s + self.x, p.1 * self.s + self.y); x0 = x0.min(q.0); y0 = y0.min(q.1); x1 = x1.max(q.0); y1 = y1.max(q.1); q }).collect()).collect();
+        if x0 > x1 || !self.seen(Rect::new(x0, y0, x1 - x0 + 1.0, y1 - y0 + 1.0)) { return }
+        let (x0, y0) = (x0.floor(), y0.floor());
+        let (w, h) = ((x1 - x0) as usize + 2, (y1 - y0) as usize + 2);
+        if w > 4000 || h > 4000 { return }
+        let at: Vec<Vec<(f32, f32)>> = at.into_iter().map(|l| l.into_iter().map(|p| (p.0 - x0, p.1 - y0)).collect()).collect();
+        self.c.mask(&polygon(w, h, &at), x0 as i32, y0 as i32, c.fade(self.alpha));
+    }
+    /// A line through points in units, `w` wide.
+    pub fn line(&mut self, points: &[(f32, f32)], w: f32, c: Color) { let s = stroke(points, w); self.shape(&s, c) }
+    /// Words at the place of their first letter, standing on `y`.
+    pub fn words(&mut self, s: &str, style: Type, x: f32, y: f32, c: Color) { let p = self.ui.fonts.para(s, style, 1e5, 1); self.letters(&p, x, y - p.h * 0.72, c, false) }
     /// Draws a picture that was loaded before, `w` by `h` units large.
     pub fn image(&mut self, p: &Pic, r: Rect, radius: f32) {
         // Asked for at its size at rest, so that a picture that moves or is pressed is not made anew for every frame
@@ -465,7 +492,7 @@ impl Painter<'_> {
     }
 
     fn el(&mut self, e: &El) {
-        let old = (self.s, self.x, self.y, self.alpha, self.base);
+        let old = (self.s, self.x, self.y, self.alpha, self.base, self.area);
         self.alpha *= e.alpha;
         self.x += e.shift.0 * self.s; self.y += e.shift.1 * self.s;
         let r = Rect::new(e.at.0, e.at.1, e.size.0, e.size.1);
@@ -489,10 +516,12 @@ impl Painter<'_> {
         let at = self.px(r);
         let clip = self.c.clip;
         if e.modal { self.ui.modal = self.ui.hits.len() }
+        if e.wipe < 1.0 { self.c.clip = clip.meet(&Rect::new(at.x - 4.0, at.y - 60.0, at.w * e.wipe + 4.0, at.h + 120.0)) }
         if self.alpha > 0.004 && (self.seen(at) || !e.clip) {
             if e.fill.1 > 0.0 { let q = at.snap(); self.c.fill(q, e.radius.map(|v| v * self.s), e.fill.fade(self.alpha)) }
             if e.clip { self.c.clip = clip.meet(&at.snap()) }
             if let Some(f) = &e.act { self.hit(e, r, Touch::Act(f.clone())) } else if e.modal { self.hit(e, r, Touch::Block) }
+            if let Some(f) = &e.point { let k = 1.0 / self.ui.scale; self.hit(e, r, Touch::Point(f.clone(), (at.x * k, at.y * k), (at.w * k, at.h * k))) }
             if let Some(f) = &e.swipe { self.hit(e, r, Touch::Swipe(f.clone())) }
             self.kind(e, r, at);
             for k in &e.kids { if !matches!(e.kind, Kind::Scroll { .. }) { self.el(k) } }
@@ -500,18 +529,27 @@ impl Painter<'_> {
             if self.ui.ring && e.id != 0 && self.ui.focus == Some(e.id) && (e.act.is_some() || matches!(e.kind, Kind::Edit { .. })) { let c = self.ui.accent(); self.c.clip = Rect::new(0.0, 0.0, 1e6, 1e6); self.border(r.grow(4.0), e.radius[0].min(r.h / 2.0) + 4.0, 3.0, c) }
         }
         self.c.clip = clip;
-        (self.s, self.x, self.y, self.alpha, self.base) = old;
+        (self.s, self.x, self.y, self.alpha, self.base, self.area) = old;
     }
 
     fn kind(&mut self, e: &El, r: Rect, at: Rect) {
         let (ix, iy) = (r.x + e.pad[0], r.y + e.pad[1]);
         let (iw, ih) = (r.w - e.pad[0] - e.pad[2], r.h - e.pad[1] - e.pad[3]);
         match &e.kind {
-            Kind::Text { color, para: Some(p), under, marks, tap, .. } => {
+            Kind::Text { color, para: Some(p), under, marks, mid, tap, .. } => {
+                if let (Some((key, a, b)), Some((area, top, room))) = (e.seek, self.area) { if self.ui.sought != key {
+                    self.ui.sought = key;
+                    if let Some(m) = p.boxes(a, b).first() {
+                        // Two lines of air above and below
+                        let (y, h) = ((iy + m.y) * self.s + self.y - top, m.h * self.s);
+                        let d = if y < h * 2.0 { y - h * 2.0 } else if y > room - h * 3.0 { y - room + h * 3.0 } else { 0.0 };
+                        if d != 0.0 { let d = d / self.ui.scale; let r = self.ui.rolls.entry(area).or_default(); r.to = (r.at + d).clamp(0.0, r.most); self.ui.live = true }
+                    }
+                } }
                 if !self.seen(at.grow(6.0)) { return }
                 let pad = p.style.size * 0.12;
                 for (a, b, c) in marks { for m in p.boxes(*a, *b) { self.bar(Rect::new(ix + m.x - pad, iy + m.y + pad, m.w + 2.0 * pad, m.h - 2.0 * pad), pad * 2.5, *c) } }
-                self.letters(p, ix, iy, *color);
+                self.letters(p, ix, iy, *color, *mid);
                 if *under { for (i, l) in p.lines.iter().enumerate() { self.bar(Rect::new(ix, iy + (i as f32 + 0.5) * p.line_height() + p.style.size * 0.52, l.wide, 1.0), 0.0, *color) } }
                 if let Some((starts, f)) = tap { let k = self.s / self.ui.scale; let o = ((ix * self.s + self.x) / self.ui.scale, (iy * self.s + self.y) / self.ui.scale); if (k - 1.0).abs() < 0.01 { self.hit(e, r, Touch::Words(p.clone(), o, starts.clone(), f.clone())) } }
             }
@@ -532,7 +570,7 @@ impl Painter<'_> {
                 // Whole pixels, so that letters stay sharp while they move
                 let (v, shown) = ((o.at * self.s).round(), o.shown);
                 self.hit(e, r, Touch::Scroll(*across));
-                if *across { self.x -= v } else { self.y -= v }
+                if *across { self.x -= v } else { self.area = Some((e.id, at.y, at.h)); self.y -= v }
                 self.el(kid);
                 if *across { self.x += v } else { self.y += v }
                 if !*across && most > 0.0 && !self.ui.touch {
@@ -540,14 +578,15 @@ impl Painter<'_> {
                     if a > 0.0 && shown > 0.0 { let k = ih / (ih + most); let c = self.ui.quiet(); self.bar(Rect::new(r.r() - 8.0, iy + 4.0 + (ih - 8.0) * (1.0 - k) * (v / self.s / most), 4.0, (ih - 8.0) * k), 2.0, c.fade(a)); self.ui.live = true }
                 }
             }
-            Kind::Edit { style, color, multi, .. } => {
-                let ed = self.ui.edits.get(&e.id).cloned().unwrap_or_default();
+            Kind::Edit { style, color, multi, hide, hint } => {
+                let mut ed = self.ui.edits.get(&e.id).cloned().unwrap_or_default();
+                if *hide { ed.text = "*".repeat(ed.text.len()) } // as many bytes, so that the caret stands where it did
                 let p = self.ui.fonts.para(&ed.text, *style, if *multi { iw } else { 1e5 }, usize::MAX);
                 let focused = self.ui.focus == Some(e.id);
                 let (cx, line) = p.caret(ed.caret);
                 // A long line moves so that its caret stays in sight
                 let slide = if *multi { 0.0 } else { (cx - iw + 8.0).max(0.0) };
-                let top = if *multi { iy } else { iy + (ih - p.line_height()) / 2.0 };
+                let top = if *multi { iy - ((line + 1) as f32 * p.line_height() - ih).max(0.0) } else { iy + (ih - p.line_height()) / 2.0 };
                 let k = self.ui.scale;
                 let o = (((ix - slide) * self.s + self.x) / k, (top * self.s + self.y) / k);
                 self.hit(e, r, Touch::Edit(p.clone(), o, *multi));
@@ -556,7 +595,8 @@ impl Painter<'_> {
                 let now = self.ui.now;
                 self.within(area, |s| {
                     if focused { let (a, b) = ed.range(); for m in p.boxes(a, b) { s.fill(Rect::new(ix - slide + m.x, top + m.y + 2.0, m.w, m.h - 4.0), 3.0, sel) } }
-                    s.letters(&p, ix - slide, top, *color);
+                    if ed.text.is_empty() && !hint.is_empty() { let h = s.ui.fonts.para(hint, *style, iw, 1); let c = kit::palette(s.ui.dark).third; s.letters(&h, ix, top, c, false) }
+                    s.letters(&p, ix - slide, top, *color, false);
                     let c = Rect::new(ix - slide + cx - 0.75, top + line as f32 * p.line_height() + p.line_height() * 0.16, 1.5, p.line_height() * 0.68);
                     if focused { let q = s.px(c); s.ui.caret = Some(Rect::new(q.x, q.y, q.w, q.h)); if ((now - ed.blink) / 530.0) as i64 % 2 == 0 { s.fill(c, 0.0, ink) } }
                 });
@@ -565,12 +605,12 @@ impl Painter<'_> {
         }
     }
 
-    fn letters(&mut self, p: &Para, x: f32, y: f32, c: Color) {
+    fn letters(&mut self, p: &Para, x: f32, y: f32, c: Color, mid: bool) {
         let (x, y) = (x * self.s + self.x, y * self.s + self.y);
         let c = c.fade(self.alpha);
         let clip = self.c.clip;
         let out = &mut self.c;
-        self.ui.fonts.glyphs(p, x, y, self.s, (clip.y, clip.b()), &mut |m, gx, gy| out.mask(m, gx, gy, c));
+        self.ui.fonts.glyphs(p, x, y, self.s, mid, (clip.y, clip.b()), &mut |m, gx, gy| out.mask(m, gx, gy, c));
     }
 }
 
@@ -585,7 +625,7 @@ fn icons() -> HashMap<&'static str, Vec<Vec<(f32, f32)>>> {
         let arc = |x: f32, y: f32, r: f32, a: f32, b: f32| (0..=24).map(move |i| { let t = (a + (b - a) * i as f32 / 24.0).to_radians(); (x + r * t.cos(), y + r * t.sin()) });
         match p[0].as_str().unwrap() {
             "L" => n.chunks_exact(2).map(|c| (c[0], c[1])).collect(),
-            "B" => (0..=16).map(|i| { let t = i as f32 / 16.0; let u = 1.0 - t; let q = |k: usize| u * u * u * n[k] + 3.0 * u * u * t * n[k + 2] + 3.0 * u * t * t * n[k + 4] + t * t * t * n[k + 6]; (q(0), q(1)) }).collect(),
+            "B" => (2..n.len() - 5).step_by(6).flat_map(|k| { let n = &n; (0..=16).map(move |i| { let t = i as f32 / 16.0; let u = 1.0 - t; let q = |o: usize| u * u * u * n[k - 2 + o] + 3.0 * u * u * t * n[k + o] + 3.0 * u * t * t * n[k + 2 + o] + t * t * t * n[k + 4 + o]; (q(0), q(1)) }) }).collect(),
             "C" => arc(n[0], n[1], n[2], 0.0, 360.0).collect(),
             "R" => { let (x, y, w, h, r) = (n[0], n[1], n[2], n[3], n[4]); let mut o: Vec<(f32, f32)> = [(x + w - r, y + r, -90.0), (x + w - r, y + h - r, 0.0), (x + r, y + h - r, 90.0), (x + r, y + r, 180.0)].iter().flat_map(|c| arc(c.0, c.1, r, c.2, c.2 + 90.0).step_by(4)).collect(); o.push(o[0]); o }
             _ => arc(n[0], n[1], n[2], n[3], n[4]).collect(),
@@ -631,17 +671,16 @@ impl Ui {
 type Load = Box<dyn FnOnce() + Send>;
 struct Shown { b: Rc<Bitmap>, first: f64, seen: u64 }
 /// Pictures at the sizes they are shown in. A few threads fetch and size them, the newest request first.
-pub struct Pics { jobs: Jobs, /** the window is changing its size, so pictures stretch until it stops */ pub hold: bool, /** a picture that will be needed next, at the size of the last one like it */ pub ahead: Option<Pic>, big: (usize, usize), done: HashMap<(String, usize, usize), Shown>, latest: HashMap<String, (usize, usize)>, asked: HashSet<(String, usize, usize)>, failed: HashMap<String, f64>, queue: Arc<(Mutex<VecDeque<Load>>, Condvar)> }
+pub struct Pics { jobs: Jobs, /** the window is changing its size, so pictures stretch until it stops */ pub hold: bool, done: HashMap<(String, usize, usize), Shown>, latest: HashMap<String, (usize, usize)>, asked: HashSet<(String, usize, usize)>, failed: HashMap<String, f64>, queue: Arc<(Mutex<VecDeque<Load>>, Condvar)> }
 
 impl Pics {
     fn new(jobs: Jobs) -> Pics {
         let queue: Arc<(Mutex<VecDeque<Load>>, Condvar)> = Arc::default();
         for _ in 0..3 { let q = queue.clone(); std::thread::spawn(move || loop { let f = { let mut l = q.0.lock().unwrap(); loop { if let Some(f) = l.pop_back() { break f } l = q.1.wait(l).unwrap() } }; f() }); }
-        Pics { jobs, hold: false, ahead: None, big: (0, 0), done: HashMap::new(), latest: HashMap::new(), asked: HashSet::new(), failed: HashMap::new(), queue }
+        Pics { jobs, hold: false, done: HashMap::new(), latest: HashMap::new(), asked: HashSet::new(), failed: HashMap::new(), queue }
     }
     /// The picture, when it was first shown, and whether it has the size that was asked for.
     fn get(&mut self, p: &Pic, w: usize, h: usize, frame: u64, now: f64) -> Option<(Rc<Bitmap>, f64, bool)> {
-        if p.key.starts_with("page/") && !p.crop { self.big = (w, h) }
         let key = (p.key.clone(), w, h);
         if let Some(s) = self.done.get_mut(&key) { s.seen = frame; if s.first < 0.0 { s.first = now } return Some((s.b.clone(), s.first, true)) }
         if !(self.hold && self.latest.contains_key(&p.key)) && !self.asked.contains(&key) && self.failed.get(&p.key).map_or(true, |t| now - t > 4000.0) {
@@ -669,7 +708,6 @@ impl Pics {
         Some((old.b.clone(), old.first, false))
     }
     fn tidy(&mut self, frame: u64) {
-        if let Some(p) = self.ahead.take() { let (w, h) = self.big; if w > 0 && !self.done.contains_key(&(p.key.clone(), w, h)) { self.get(&p, w, h, frame, 0.0); } }
         let size = |s: &Shown| s.b.px.len() * 4;
         let mut all: usize = self.done.values().map(size).sum();
         if all < 80 << 20 { return }

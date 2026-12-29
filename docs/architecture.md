@@ -1,34 +1,44 @@
 # How the parts fit
 
 ```
-              spec/  strings, icons, learning rules and their test answers
+              spec/  strings, icons, sample page, site address
            ┌────────────┼──────────────┐
          web/        android/       windows/
      HTML CSS JS   Kotlin Compose     Rust
-           │            └──── core/ ───┘   C++: voice, ear, eye, keys
-      WebAssembly
-           └── site: content/ models/ downloads/ ── Cloudflare Pages, or server/ in the school
+           │            └──── core/src ─┘   C++: voice, ear, eye, keys, translation, page finding
+      WebAssembly           │
+           └──── core/js ───┘                pages, sentences, articles, word lookup, Habre, board, avatar
+           └── site: app/ models/ downloads/ ── Cloudflare Pages, or server/ in the school
 ```
 
-The site is a folder of static files. The apps read the same `catalog.json`, `.aangan` packs and `models.json` from it. The school server hands out that same folder over local Wi-Fi, so an app needs only a different address.
+The site is a folder of static files. The native apps read `models/models.json` from it and download the tools it lists. The school server hands out that same folder over local Wi-Fi, so an app needs only a different address.
 
 ## Decisions
 
-**Three native apps, one specification.** The apps share no interface code. They share strings, icons, the painted scene, the learning rules and test answers in `spec/`. Each platform's tests run the same `lesson-fixtures.json`, so a book gives the same questions everywhere.
+**Three native apps, shared logic.** The apps share no interface code. They share strings and icons in `spec/`, and the logic in `core/js`: which lines make a paragraph, how a sentence splits into words to speak, which dictionary entry a word belongs to, what an article is, and everything Habre says and does. The web runs those files as they are. Android and Windows run the same files in QuickJS inside the native core, so the three cannot drift apart.
 
-**One native core.** Android and Windows link the same C++ library. The rules for pronouncing Nepali already existed in JavaScript, so the core runs that JavaScript in QuickJS instead of a second copy that could drift. The word list of Roman typing is the exception: indexing 147,000 words in JavaScript took a second on a fast PC, so `core/src/words.hpp` does it in a tenth of that, and a test compares every word.
+**One native core.** Android and Windows link the same C++ library with one small C interface, `core/include/aangan.h`.
 
-**No build step for the web.** Plain modules, styles and HTML. Anyone can open a file and change it, and the site runs from any static host.
+**No build step for the web.** Plain modules, styles and HTML. Anyone can open a file and change it, and the site runs from any static host. `web/data` and `web/engine/shared` are copies that `tools/sync.py` keeps in step.
 
-**IndexedDB for storage, not the Cache API.** A school server is reached at `http://192.168.x.x`, where browsers switch off the Cache API, `crypto.subtle` and the microphone. Books still download, stay and open there. Recording and reading aloud need the https site or one of the native apps.
+**Our own engine for translation in the apps.** ONNX Runtime would make each app several times larger, and its current versions no longer support Windows 7. `core/src/translate.cpp` runs the same weights. The browser uses ONNX Runtime Web.
 
-**Rust for Windows, not Blood.** We wanted to try Blood. Its Windows interface needs Windows 10 and Direct3D 12, and the school computers we want to reach run Windows 7 on old graphics. Rust 1.77.2 is the last version whose programs start on Windows 7. The app paints with the CPU and needs nothing installed.
+**IndexedDB for storage, not the Cache API.** A school server is reached at `http://192.168.x.x`, where browsers switch off the Cache API, `crypto.subtle`, the camera and the microphone. Files, reading and translation still work there. Scanning and speaking need the https site or one of the native apps.
 
-**Own interface kits, no Material and no WebView.** The same shapes, type and motion on all three, small downloads, and Android 5 support.
+**Web articles need help in a browser.** A page may not read another site, so `functions/api/page.js` on Cloudflare, or the school server, fetches the article. The native apps fetch it themselves.
+
+**Rust for Windows, not Blood.** We wanted to try Blood. Its Windows interface needs Windows 10 and Direct3D 12, and the school computers we want to reach run Windows 7 on old graphics. Rust 1.77.2 is the last version whose programs start on Windows 7. The app paints with the processor and needs nothing installed.
+
+**PDF on Windows.** Windows 7 has nothing that opens a PDF, so the app downloads PDFium when the first one is opened. The current PDFium needs Windows 10; older systems get the last build that runs on them.
+
+**Long work.** Reading or translating a whole document and downloads are jobs with a name, progress, pause and cancel, shown above every screen. Two jobs that need the processor wait for each other. On Android a foreground service with a notification keeps them going when the app is out of sight. On Windows they go on while the window is minimised.
 
 ## Privacy
 
-No accounts, no analytics, no cookies. The apps make requests only to the site or the school server, for files. Recordings, photos and progress stay on the device until someone shares a file. The school server accepts pages without a sign-in but shows nothing to others until a teacher accepts it.
+No accounts, analytics or cookies. Pages, photos, recordings, notes and words stay on the device. The apps make requests only for files from the site or the school server, for an article the reader asked for, and for two things that a reader has to switch on:
+
+- **Translation over the internet** sends the paragraph to MyMemory.
+- **Habre** sends what is said, written and shown to Google, with the reader's own key: [teacher.md](teacher.md).
 
 ## Known limits
 

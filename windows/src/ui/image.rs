@@ -45,14 +45,14 @@ fn turned(r: Raw, how: u32) -> Raw {
     Raw { w: nw, h: nh, rgba: out }
 }
 
-/// Sized to fill the box (cut at the sides) or to fit inside it.
+/// Sized to fill the box (cut at the sides and below) or to fit inside it.
 pub fn sized(r: &Raw, w: usize, h: usize, crop: bool) -> Bitmap {
     let b = Bitmap::from_rgba(r.w, r.h, &r.rgba);
     let (bw, bh, fw, fh) = (r.w as f32, r.h as f32, w as f32, h as f32);
     if crop {
         let k = (bw / fw).min(bh / fh);
         let (cw, ch) = (fw * k, fh * k);
-        b.scaled(Rect::new((bw - cw) / 2.0, (bh - ch) / 2.0, cw, ch), w, h)
+        b.scaled(Rect::new((bw - cw) / 2.0, 0.0, cw, ch), w, h)
     } else {
         let k = (fw / bw).min(fh / bh);
         b.scaled(Rect::new(0.0, 0.0, bw, bh), (bw * k).round() as usize, (bh * k).round() as usize)

@@ -37,6 +37,7 @@ exports.start = ({ port = 0, answer } = {}) => new Promise(ready => {
   const server = http.createServer((q, r) => {
     const head = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' };
     if (q.method === 'OPTIONS') { r.writeHead(204, head); return r.end(); }
+    if (q.method === 'GET') { const ok = /^AIza/.test(q.headers['x-goog-api-key']); r.writeHead(ok ? 200 : 400, head); return r.end(ok ? '{}' : JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } })); }  // is this key good?
     let body = ''; q.on('data', d => { body += d; }); q.on('end', () => {
       const ask = JSON.parse(body || '{}'), parts = (answer || (() => [{ text: 'Hello.' }]))(ask, seen.chats.push({ ...ask, key: q.headers['x-goog-api-key'] }));
       if (parts.status) { r.writeHead(parts.status, head); return r.end(JSON.stringify({ error: { code: parts.status, message: parts.message } })); }
@@ -61,7 +62,7 @@ exports.start = ({ port = 0, answer } = {}) => new Promise(ready => {
 // teacher do that, and ["seen"] prints what has arrived. The chat first uses the board, then answers.
 const lesson = ask => (ask.contents[ask.contents.length - 1].parts[0].functionResponse ? [{ text: 'It is about **rain**.\n\n- Water rises' }, { text: ' as vapour\n- It cools and falls\n\nWhich part is hard?' }]
   : [{ functionCall: { name: 'look', args: {} }, thoughtSignature: 'c2ln' }, { functionCall: { name: 'board', args: { title: 'x² + 3x = 10', lines: '1. x² + 3x − 10 = 0\n2. (x + 5)(x − 2) = 0\n! x = 2 or x = −5', drawing: 'arrow 5 50 95 50\narrow 50 58 50 5\nblue curve 20 10 50 100 80 10\nred dot 68 50\ntext 70 47 x = 2' } } }]);
-if (require.main === module) exports.start({ port: +process.argv[2] || 8130, answer: lesson }).then(g => {
+if (require.main === module) exports.start({ port: +(process.argv[2] ?? 8130), answer: lesson }).then(g => {
   console.log(JSON.stringify({ live: g.live, chat: g.chat }));
   require('readline').createInterface({ input: process.stdin }).on('line', d => { try { const [f, ...a] = JSON.parse(d); f === 'seen' ? console.log(JSON.stringify(g.seen)) : g.say[f](...a); } catch (e) { console.log(String(e)); } }).on('close', () => process.exit());
 });

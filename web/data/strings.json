@@ -271,7 +271,9 @@
 "page.keep": "Keep as a page",
 "camera.denied": "The camera is not allowed. Allow it in the settings of your browser or device.",
 "teacher.adults": "For people aged 18 or older. That is Google's rule for its keys.",
-"job.channel": "Long work"
+"job.channel": "Long work",
+"tool.pdf": "PDF files",
+"tool.pdf.text": "Shows the pages of a PDF."
 },
 "ne": {
 "app": "आँगन",
@@ -544,6 +546,8 @@
 "page.keep": "पानाका रूपमा राख्नुहोस्",
 "camera.denied": "क्यामेराको अनुमति छैन। ब्राउजर वा यन्त्रको सेटिङमा अनुमति दिनुहोस्।",
 "teacher.adults": "१८ वर्ष वा माथिका लागि। गुगलले की चलाउन राखेको नियम यही हो।",
-"job.channel": "लामो काम"
+"job.channel": "लामो काम",
+"tool.pdf": "PDF फाइल",
+"tool.pdf.text": "PDF का पाना देखाउँछ।"
 }
 }

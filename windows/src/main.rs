@@ -10,13 +10,14 @@ fn main() { window::run() }
 mod window {
     use aangan::{app::{App, Shell}, ui::{canvas::Canvas, event, Cursor, Event, Key, Mods}};
     use std::{cell::RefCell, env, ffi::{c_void, OsString}, mem::{size_of, transmute, zeroed}, os::windows::ffi::{OsStrExt, OsStringExt}, path::PathBuf, ptr::{null, null_mut}, rc::Rc, sync::{atomic::{AtomicIsize, Ordering::Relaxed}, Arc}, time::Instant};
-    use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, System::{DataExchange::*, LibraryLoader::*, Memory::*, Registry::*, Threading::*}, UI::{Controls::Dialogs::*, Input::{Ime::*, KeyboardAndMouse::*}, Shell::*, WindowsAndMessaging::*}};
+    use windows_sys::{core::GUID, Win32::{Foundation::*, Graphics::Gdi::*, System::{Com::*, DataExchange::*, LibraryLoader::*, Memory::*, Registry::*, Threading::*}, UI::{Controls::Dialogs::*, Input::{Ime::*, KeyboardAndMouse::*}, Shell::*, WindowsAndMessaging::*}}};
 
     static WINDOW: AtomicIsize = AtomicIsize::new(0);
     const WAKE: u32 = WM_APP;
+    const BALLOON: u32 = WM_APP + 1;
     const RESIZING: usize = 1;
 
-    struct Win { app: App, c: Canvas, scale: f32, start: Instant, high: u16, leaving: bool }
+    struct Win { app: App, c: Canvas, scale: f32, start: Instant, high: u16, leaving: bool, woken: bool, menu: bool, dir: PathBuf }
     thread_local! { static WIN: RefCell<Option<Win>> = const { RefCell::new(None) } }
     /// Does something with the app, unless the app itself is what asked for this message.
     fn with<T>(f: impl FnOnce(&mut Win) -> T) -> Option<T> { WIN.with(|w| w.try_borrow_mut().ok().and_then(|mut w| w.as_mut().map(f))) }
@@ -29,21 +30,70 @@ mod window {
     struct Desk;
     impl Shell for Desk {
         fn open_link(&self, url: &str) { if url.starts_with("https://") || url.starts_with("http://") { unsafe { ShellExecuteW(0, wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), SW_SHOWNORMAL); } } }
-        fn pick(&self, photo: bool) -> Option<PathBuf> { dialog(if photo { "*.jpg;*.jpeg;*.png;*.webp" } else { "*.aangan" }, "", false) }
-        fn save_as(&self, name: &str) -> Option<PathBuf> { dialog("*.aangan", name, true) }
+        fn pick(&self, photo: bool) -> Vec<PathBuf> { dialog(if photo { "*.jpg;*.jpeg;*.png;*.webp" } else { "*.pdf;*.jpg;*.jpeg;*.png;*.webp;*.txt;*.md;*.html;*.htm" }, "", false) }
+        fn save_as(&self, name: &str) -> Option<PathBuf> { dialog("*.txt", name, true).pop() }
+        /// A balloon beside the clock, when the window is not the one in front.
+        fn notify(&self, s: &str) {
+            unsafe {
+                let hwnd = WINDOW.load(Relaxed);
+                if GetForegroundWindow() == hwnd { return }
+                let mut n = beside(hwnd);
+                n.uFlags = NIF_ICON | NIF_TIP | NIF_INFO | NIF_MESSAGE;
+                n.uCallbackMessage = BALLOON; n.hIcon = LoadIconW(GetModuleHandleW(null()), 1 as *const u16);
+                n.szTip = fixed("Aangan"); n.szInfoTitle = fixed("Aangan"); n.szInfo = fixed(s);
+                n.dwInfoFlags = NIIF_USER;
+                Shell_NotifyIconW(NIM_DELETE, &n);
+                Shell_NotifyIconW(NIM_ADD, &n);
+            }
+        }
     }
-    fn dialog(kinds: &str, name: &str, save: bool) -> Option<PathBuf> {
+    fn fixed<const N: usize>(s: &str) -> [u16; N] { let mut to = [0; N]; for (d, c) in to[..N - 1].iter_mut().zip(s.encode_utf16()) { *d = c } to }
+    unsafe fn beside(hwnd: HWND) -> NOTIFYICONDATAW { let mut n: NOTIFYICONDATAW = zeroed(); n.cbSize = size_of::<NOTIFYICONDATAW>() as u32; n.hWnd = hwnd; n.uID = 1; n }
+
+    /// Puts Aangan in the Start menu under its name, so that it can be searched for. Once for each place that the program is kept
+    /// in: a shortcut that was deleted stays deleted.
+    unsafe fn start_menu(dir: &std::path::Path) -> Option<()> {
+        type P = *mut c_void;
+        unsafe fn at(p: P, n: usize) -> *const c_void { *(*(p as *const *const *const c_void)).add(n) }
+        let me = env::current_exe().ok()?;
+        let (note, now) = (dir.join("start-menu"), me.to_string_lossy().into_owned());
+        if std::fs::read_to_string(&note).is_ok_and(|s| s == now) { return Some(()) }
+        let link = PathBuf::from(env::var_os("APPDATA")?).join("Microsoft\\Windows\\Start Menu\\Programs\\Aangan.lnk");
+        const LINK: GUID = GUID { data1: 0x21401, data2: 0, data3: 0, data4: [0xC0, 0, 0, 0, 0, 0, 0, 0x46] };
+        const SHELL_LINK: GUID = GUID { data1: 0x214F9, data2: 0, data3: 0, data4: [0xC0, 0, 0, 0, 0, 0, 0, 0x46] };
+        const FILE: GUID = GUID { data1: 0x10B, data2: 0, data3: 0, data4: [0xC0, 0, 0, 0, 0, 0, 0, 0x46] };
+        CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        let (mut p, mut f): (P, P) = (null_mut(), null_mut());
+        if CoCreateInstance(&LINK, null_mut(), CLSCTX_INPROC_SERVER, &SHELL_LINK, &mut p) < 0 || p.is_null() { return None }
+        let text: unsafe extern "system" fn(P, *const u16) -> i32 = transmute(at(p, 20)); // SetPath
+        let mut ok = text(p, wide(&now).as_ptr()) >= 0;
+        let ask: unsafe extern "system" fn(P, *const GUID, *mut P) -> i32 = transmute(at(p, 0));
+        if ok && ask(p, &FILE, &mut f) >= 0 {
+            let save: unsafe extern "system" fn(P, *const u16, i32) -> i32 = transmute(at(f, 6));
+            ok = save(f, wide(&link.to_string_lossy()).as_ptr(), 1) >= 0;
+            let free: unsafe extern "system" fn(P) -> u32 = transmute(at(f, 2)); free(f);
+        } else { ok = false }
+        let free: unsafe extern "system" fn(P) -> u32 = transmute(at(p, 2)); free(p);
+        if ok { let _ = std::fs::write(note, now); }
+        Some(())
+    }
+    fn dialog(kinds: &str, name: &str, save: bool) -> Vec<PathBuf> {
         let filter = wide(&format!("{kinds}\0{kinds}\0"));
-        let mut file = [0u16; 2048];
+        let mut file = vec![0u16; 1 << 15];
         for (d, s) in file.iter_mut().take(200).zip(name.encode_utf16()) { *d = s }
-        let ext = wide("aangan");
+        let ext = wide("txt");
         unsafe {
             let mut o: OPENFILENAMEW = zeroed();
             o.lStructSize = size_of::<OPENFILENAMEW>() as u32; o.hwndOwner = WINDOW.load(Relaxed);
             o.lpstrFilter = filter.as_ptr(); o.lpstrFile = file.as_mut_ptr(); o.nMaxFile = file.len() as u32; o.lpstrDefExt = ext.as_ptr();
-            o.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_PATHMUSTEXIST | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST };
+            o.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_PATHMUSTEXIST | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT };
             let ok = if save { GetSaveFileNameW(&mut o) } else { GetOpenFileNameW(&mut o) };
-            (ok != 0).then(|| path(&file))
+            if ok == 0 { return vec![] }
+            // One file is a whole path. Several are the folder, and then their names.
+            let mut all: Vec<PathBuf> = file.split(|c| *c == 0).take_while(|s| !s.is_empty()).map(path).collect();
+            if save || all.len() < 2 { all.truncate(1); return all }
+            let folder = all.remove(0);
+            all.into_iter().map(|f| folder.join(f)).collect()
         }
     }
 
@@ -82,14 +132,16 @@ mod window {
     fn title_bar(hwnd: HWND, dark: bool) { unsafe { if let Some(f) = newer("dwmapi.dll", b"DwmSetWindowAttribute\0") { let f: unsafe extern "system" fn(HWND, u32, *const c_void, u32) -> i32 = transmute(f); let v = i32::from(dark); f(hwnd, 20, &v as *const i32 as *const c_void, 4); } } }
 
     impl Win {
+        fn now(&self) -> f64 { self.start.elapsed().as_secs_f64() * 1000.0 + 1.0 }
         fn draw(&mut self, hwnd: HWND) {
             let mut r: RECT = unsafe { zeroed() };
             unsafe { GetClientRect(hwnd, &mut r); }
             let (w, h) = (r.right.max(1) as usize, r.bottom.max(1) as usize);
             if (w, h) != (self.c.w, self.c.h) { self.c = Canvas::new(w, h) }
             let dark = self.app.ui.dark;
-            self.app.work();
-            self.app.frame(&mut self.c, self.scale, self.start.elapsed().as_secs_f64() * 1000.0 + 1.0);
+            let now = self.now();
+            self.app.work(now);
+            self.app.frame(&mut self.c, self.scale, now);
             if self.app.ui.dark != dark { title_bar(hwnd, self.app.ui.dark) }
             unsafe { let dc = GetDC(hwnd); self.show(dc); ReleaseDC(hwnd, dc); }
         }
@@ -98,7 +150,7 @@ mod window {
             b.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.c.w as i32, biHeight: -(self.c.h as i32), biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..zeroed() };
             SetDIBitsToDevice(dc, 0, 0, self.c.w as u32, self.c.h as u32, 0, 0, 0, self.c.h as u32, self.c.px.as_ptr() as *const c_void, &b, DIB_RGB_COLORS);
         }
-        fn on(&mut self, e: Event) { self.app.ui.now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; event(&mut self.app, e); self.app.ui.live = true }
+        fn on(&mut self, e: Event) { self.app.ui.now = self.now(); event(&mut self.app, e); self.app.ui.live = true }
     }
     fn send(e: Event) { with(|w| w.on(e)); }
 
@@ -107,7 +159,7 @@ mod window {
         match msg {
             WM_PAINT => { let mut p: PAINTSTRUCT = zeroed(); let dc = BeginPaint(hwnd, &mut p); with(|w| { w.draw(hwnd); w.show(dc) }); EndPaint(hwnd, &p); return 0 }
             WM_ERASEBKGND => return 1,
-            WM_SIZE => { if wp == SIZE_MINIMIZED as usize { with(|w| w.app.hidden()); } else { InvalidateRect(hwnd, null(), 0); UpdateWindow(hwnd); } return 0 }
+            WM_SIZE => { if wp == SIZE_MINIMIZED as usize { with(|w| w.app.hidden(true)); } else { with(|w| w.app.hidden(false)); InvalidateRect(hwnd, null(), 0); UpdateWindow(hwnd); } return 0 }
             // While the edge is dragged Windows runs its own loop, so a timer keeps the pictures moving
             WM_ENTERSIZEMOVE => { with(|w| w.app.ui.pics.hold = true); SetTimer(hwnd, RESIZING, 16, None); return 0 }
             WM_EXITSIZEMOVE => { with(|w| { w.app.ui.pics.hold = false; w.app.ui.live = true }); KillTimer(hwnd, RESIZING); return 0 }
@@ -157,12 +209,20 @@ mod window {
                 // The input method writes where the caret is
                 if let Some(Some(r)) = with(|w| w.app.ui.caret) { let c = ImmGetContext(hwnd); if c != 0 { ImmSetCompositionWindow(c, &COMPOSITIONFORM { dwStyle: CFS_POINT, ptCurrentPos: POINT { x: r.x as i32, y: r.y as i32 }, rcArea: zeroed() }); ImmReleaseContext(hwnd, c); } }
             }
-            WM_DROPFILES => { let mut b = [0u16; 2048]; DragQueryFileW(wp as HDROP, 0, b.as_mut_ptr(), 2048); DragFinish(wp as HDROP); with(|w| w.app.open_file(path(&b))); return 0 }
+            WM_DROPFILES => {
+                let n = DragQueryFileW(wp as HDROP, u32::MAX, null_mut(), 0);
+                let all = (0..n).map(|i| { let mut b = [0u16; 2048]; DragQueryFileW(wp as HDROP, i, b.as_mut_ptr(), 2048); path(&b) }).collect();
+                DragFinish(wp as HDROP);
+                with(|w| w.app.open_files(all));
+                return 0;
+            }
+            // 0x404: the balloon went away. 0x405: it was clicked.
+            BALLOON => { if lp == 0x404 || lp == 0x405 || lp as u32 == WM_LBUTTONUP { Shell_NotifyIconW(NIM_DELETE, &beside(hwnd)); } if lp == 0x405 || lp as u32 == WM_LBUTTONUP { if IsIconic(hwnd) != 0 { ShowWindow(hwnd, SW_RESTORE); } SetForegroundWindow(hwnd); } return 0 }
             // A second start hands its file over to this one
-            WM_COPYDATA => { let d = &*(lp as *const COPYDATASTRUCT); if d.dwData == 1 && !d.lpData.is_null() { let s = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2); with(|w| w.app.open_file(path(s))); } return 1 }
-            WAKE => { with(|w| w.app.ui.live = true); return 0 }
-            WM_QUERYENDSESSION => { with(|w| w.app.hidden()); return 1 }
-            WM_DESTROY => { with(|w| w.app.hidden()); PostQuitMessage(0); return 0 }
+            WM_COPYDATA => { let d = &*(lp as *const COPYDATASTRUCT); if d.dwData == 1 && !d.lpData.is_null() { let s = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2); with(|w| w.app.open_files(vec![path(s)])); } return 1 }
+            WAKE => { with(|w| w.woken = true); return 0 }
+            WM_QUERYENDSESSION => { with(|w| w.app.hidden(true)); return 1 }
+            WM_DESTROY => { Shell_NotifyIconW(NIM_DELETE, &beside(hwnd)); with(|w| w.app.hidden(true)); PostQuitMessage(0); return 0 }
             _ => {}
         }
         DefWindowProcW(hwnd, msg, wp, lp)
@@ -205,8 +265,8 @@ mod window {
             let mut app = App::new(&dir, Arc::new(|| { PostMessageW(WINDOW.load(Relaxed), WAKE, 0, 0); }), Rc::new(Desk));
             app.night = night(); app.ui.still = still();
             app.ui.clip_get = Box::new(clip_get); app.ui.clip_set = Box::new(clip_set);
-            if let Some(f) = file { app.open_file(f) }
-            WIN.with(|w| *w.borrow_mut() = Some(Win { app, c: Canvas::new(1, 1), scale, start: Instant::now(), high: 0, leaving: false }));
+            if let Some(f) = file { app.open_files(vec![f]) }
+            WIN.with(|w| *w.borrow_mut() = Some(Win { app, c: Canvas::new(1, 1), scale, start: Instant::now(), high: 0, leaving: false, woken: true, menu: false, dir }));
             with(|w| { w.draw(hwnd); title_bar(hwnd, w.app.ui.dark) });
             DragAcceptFiles(hwnd, 1);
             ShowWindow(hwnd, if w >= aw || h >= ah { SW_SHOWMAXIMIZED } else { SW_SHOWDEFAULT });
@@ -219,6 +279,13 @@ mod window {
                     TranslateMessage(&m);
                     DispatchMessageW(&m);
                 }
+                // Finished work and timers go on when the window is minimised
+                let wait = with(|w| {
+                    let now = w.now();
+                    if std::mem::take(&mut w.woken) || w.app.tasks.due().is_some_and(|d| d <= now) { w.app.work(now); }
+                    if w.app.state.ready && !w.menu { w.menu = true; start_menu(&w.dir); }
+                    w.app.tasks.due().map(|d| (d - now).clamp(1.0, 60_000.0) as u32)
+                }).flatten();
                 if with(|w| w.app.ui.live).unwrap_or(false) && IsIconic(hwnd) == 0 {
                     let from = Instant::now();
                     with(|w| w.draw(hwnd));
@@ -226,10 +293,13 @@ mod window {
                     if let Some(f) = flush { f(); }
                     let spent = from.elapsed().as_millis() as u32;
                     if spent < 6 { MsgWaitForMultipleObjects(0, null(), 0, 15 - spent, QS_ALLINPUT); }
-                } else if with(|w| w.app.ui.focus.is_some_and(|f| w.app.ui.edits.contains_key(&f))).unwrap_or(false) {
+                } else {
                     // Only the caret blinks
-                    if MsgWaitForMultipleObjects(0, null(), 0, 530, QS_ALLINPUT) == WAIT_TIMEOUT { with(|w| w.app.ui.live = true); }
-                } else { WaitMessage(); }
+                    let caret = with(|w| w.app.ui.focus.is_some_and(|f| w.app.ui.edits.contains_key(&f))).unwrap_or(false) && IsIconic(hwnd) == 0;
+                    let most = wait.unwrap_or(u32::MAX).min(if caret { 530 } else { u32::MAX });
+                    if with(|w| w.woken).unwrap_or(false) { continue }
+                    if MsgWaitForMultipleObjects(0, null(), 0, most, QS_ALLINPUT) == WAIT_TIMEOUT && caret { with(|w| w.app.ui.live = true); }
+                }
             }
         }
     }

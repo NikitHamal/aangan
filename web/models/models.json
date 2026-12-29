@@ -294,5 +294,51 @@
     }
    ]
   }
+ ],
+ "windows": [
+  {
+   "id": "pdf",
+   "credit": "PDFium",
+   "link": "https://pdfium.googlesource.com/pdfium/",
+   "licence": "BSD 3-Clause and Apache 2.0",
+   "files": [
+    {
+     "name": "pdfium.dll",
+     "for": "x64",
+     "parts": [
+      "pdf/x64.dll"
+     ],
+     "size": 7263232,
+     "sha256": "e472f04b57181946ca1e52fa34086079599d9b733164e7ab05179b03f4d3ddcc"
+    },
+    {
+     "name": "pdfium.dll",
+     "for": "x86",
+     "parts": [
+      "pdf/x86.dll"
+     ],
+     "size": 6758912,
+     "sha256": "1a8b4a8d751a0e393d7f7a6d448f47f47cc1091a1ec68c3509b1a99c09913ad0"
+    },
+    {
+     "name": "pdfium.dll",
+     "for": "x64-old",
+     "parts": [
+      "pdf/x64-old.dll"
+     ],
+     "size": 4968960,
+     "sha256": "bca96944d731dd72877116d3472083c847fe307fc58ca39bce16cbe998c478f1"
+    },
+    {
+     "name": "pdfium.dll",
+     "for": "x86-old",
+     "parts": [
+      "pdf/x86-old.dll"
+     ],
+     "size": 4505088,
+     "sha256": "b7851fd6581b8bfe40c485a7c7e2f08fca245a7c2d1d5dcf051807488d346f09"
+    }
+   ]
+  }
  ]
 }

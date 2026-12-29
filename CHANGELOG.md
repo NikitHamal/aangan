@@ -1,11 +1,12 @@
 # Changelog
 
-## 1.0.0, 29 December 2026
+## 1.0.0, 30 December 2026
 
-First version, for UDAAN Provincial Hackathon.
+First version, for the UDAAN Provincial Hackathon.
 
-- 75 parallel books in Dangaura Tharu, Rana Tharu, Nepali and English, under the ten curriculum themes.
-- The bridge: four steps from home language to school language, with practice that moves it.
-- Speech, reading aloud, page photos and Roman typing, all on the device and downloaded when wanted.
-- Studio: add a language by writing or recording, with consent and a second person's check.
+- Scan pages one after another, or open photos, PDFs, web articles and text.
+- Hear a page word by word, read it back, translate it between Nepali and English, look up and practise its words.
+- Everything runs on the device after one download. Translation over the internet is a choice.
+- Whole documents are read and translated in the background, with pause and cancel.
+- Habre, an optional teacher to call or write to, with your own Gemini key.
 - Web, Android 5 and later, Windows 7 and later, and a school server for classrooms without internet.

@@ -62,7 +62,7 @@ fun StartScreen() {
     BackHandler(at > 0) { at-- }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(gutter(), 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text("आँगन", Type.head.copy(fontWeight = FontWeight.Medium))
+            Text(t("app"), Type.head.copy(fontWeight = FontWeight.Medium))
             Segments(listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
         }
         Stage(at, Modifier.weight(1f).fillMaxWidth())
@@ -76,7 +76,7 @@ fun StartScreen() {
             }
         }
         Row(Modifier.fillMaxWidth().padding(gutter(), 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { if (at > 0) IconButton("back", t("back"), size = 52.dp) { at-- } }
+            Box(Modifier.weight(if (LocalSpace.current.width < 360) .4f else 1f)) { if (at > 0) IconButton("back", t("back"), size = 52.dp) { at-- } }
             Dots(3, at)
             Box(Modifier.weight(1f), Alignment.CenterEnd) { Button(t(when (at) { 0 -> "hello.start"; 2 -> "four.own"; else -> "next" }), Modifier.widthIn(min = 112.dp), if (at == 2) Look.plain else Look.gold, side = if (LocalSpace.current.width < 360) 8.dp else 14.dp) { if (at < 2) at++ else { State.ready = true; Nav.go(Route.Pages) } } }
         }
@@ -116,7 +116,7 @@ private fun Stage(at: Int, modifier: Modifier) {
             Box(Modifier.width(paper).aspectRatio(w / h).clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, palette.line, RoundedCornerShape(14.dp)).drawWithContent {
                 drawContent()
                 val k = size.width / w
-                for (b in lines) { val part = ((beam.value * h - b[1]) / 160f).coerceIn(0f, 1f); if (part > 0) drawRoundRect(Lit, Offset(b[0] * k, b[1] * k), Size(b[2] * k * part, b[3] * k), CornerRadius(4.dp.toPx())) }
+                for (b in lines) { val part = ((beam.value * (h + 160) - b[1]) / 160f).coerceIn(0f, 1f); if (part > 0) drawRoundRect(Lit, Offset(b[0] * k, b[1] * k), Size(b[2] * k * part, b[3] * k), CornerRadius(4.dp.toPx())) }
                 if (beam.value < 1f) drawRect(red, Offset(0f, beam.value * size.height), Size(size.width, 4.dp.toPx()))
             }) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
             if (at < 2) Column(Modifier.widthIn(max = 416.dp).weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {

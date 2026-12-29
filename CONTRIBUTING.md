@@ -2,10 +2,10 @@
 
 ## The most useful help is not code
 
-- **You speak Tharu, Doteli or another language of Sudurpashchim:** add a language to a book in Studio, or tell us which words are wrong.
-- **You teach class 1 to 3:** tell us which theme a book belongs to, and what your class did with it.
+- **You teach or study:** tell us which page was read, translated or spoken wrongly, and what it should be.
+- **You write Nepali well:** correct the interface texts in `spec/strings.json`.
 
-Never submit text in a home language that a machine wrote, or a recording without the speaker's consent.
+Send photos of printed pages only if you may share them, and never photos of people or documents.
 
 ## Code
 
@@ -17,14 +17,15 @@ Read [AGENTS.md](AGENTS.md) for the rules and [docs/architecture.md](docs/archit
 |---|---|
 | Shared files are in step | `python3 tools/sync.py --check` |
 | Web app, in Chromium with Playwright | `node tests/web.cjs` |
-| School server, in a browser | `node tests/school.cjs` |
-| School server | `python3 server/manage.py test` from `server/` |
-| Native core, four models | `python3 core/tests/run.py build/core/aangan-core models` |
-| Word list | `node core/tests/words.mjs build/core/aangan-words models/keys/lex_ne.tsv` |
+| Habre's logic | `node tests/teacher.mjs` |
+| School server | `python3 manage.py test` from `server/` |
+| Native core, all models | `python3 core/tests/run.py build/core/aangan-core build/models` |
 | Android | `./gradlew :app:testReleaseUnitTest :app:lintRelease` from `android/` |
-| Windows logic and screens, on any system | `cargo test --release` from `windows/` |
+| Windows logic and screens, on any system with Node | `cargo test` from `windows/` |
 
-`python3 tools/models.py models` lays out the models for the core tests.
+Build the core's test program with `cmake -S core -B build/core -DAANGAN_CLI=ON && cmake --build build/core -j`. `python3 tools/models.py build/models` lays out the models for it.
+
+`AANGAN_SHOTS=<folder>` makes the Windows tests save a picture of every screen, and `AANGAN_PDFIUM=<libpdfium.so>` lets them open a PDF on Linux.
 
 ## Commits
 

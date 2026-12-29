@@ -17,7 +17,7 @@ jobs:
         working-directory: server
       - run: npm install --no-save playwright && npx playwright install --with-deps chromium
       - run: node tests/web.cjs
-      - run: node tests/school.cjs
+      - run: node tests/teacher.mjs
   core:
     runs-on: ubuntu-24.04
     steps:
@@ -42,7 +42,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix g++-mingw-w64-i686-posix
       - run: rustup toolchain install 1.77.2 --profile minimal -t x86_64-pc-windows-gnu -t i686-pc-windows-gnu && rustup override set 1.77.2
         working-directory: windows
-      - run: cargo test --release
+      - run: cargo test
         working-directory: windows
       - run: cargo build --release --target x86_64-pc-windows-gnu && cargo build --release --target i686-pc-windows-gnu
         working-directory: windows

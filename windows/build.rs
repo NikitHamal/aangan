@@ -24,7 +24,7 @@ fn main() {
     let mut cpp = setup(true);
     cpp.flag("-std=c++17");
     if windows { cpp.cpp_link_stdlib(None); }
-    for f in ["core", "voice", "ear", "eye", "keys"] { cpp.file(core.join(format!("src/{f}.cpp"))); }
+    for f in ["core", "voice", "ear", "eye", "keys", "translate", "paper", "mind"] { cpp.file(core.join(format!("src/{f}.cpp"))); }
     cpp.compile("aangan_core");
     let mut c = setup(false);
     c.flag("-std=gnu11");

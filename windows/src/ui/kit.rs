@@ -1,6 +1,6 @@
 //! Colours and controls: web/css/tokens.css and app.css in Rust. docs/design.md explains them.
 use super::{canvas::*, text::*, *};
-use crate::{app::App, store::t};
+use crate::app::App;
 
 #[derive(Clone, Copy)] pub struct Tone { pub fill: Color, pub ink: Color, pub tide: Color }
 #[derive(Clone, Copy)] pub struct Palette { pub ground: Color, pub surface: Color, pub surface2: Color, pub surface3: Color, pub ink: Color, pub second: Color, pub third: Color, pub line: Color, pub strong: Color, pub accent: Color, pub select: Color, pub scrim: Color, pub wall: Color, pub translit: Tone, pub voice: Tone, pub recognition: Tone, pub indigo: Tone }
@@ -15,9 +15,15 @@ pub const ACTION: Color = rgb(0x171411);
 pub const GOLD: Color = rgb(0xC08B33);
 pub const HOME: Color = rgb(0x4FA96A);
 pub const SCHOOL: Color = rgb(0xE6A52E);
+/// Light on a picture of a page.
+pub const LIT: Color = Color(0xE6A52E, 0.302);
 pub const WHITE: Color = rgb(0xFFFFFF);
 
-#[derive(Clone, Copy, PartialEq)] pub enum Btn { Plain, Gold, Quiet, Danger, Bare }
+#[derive(Clone, Copy, PartialEq)] pub enum Btn { Plain, Gold, Quiet, Danger, Bare, Voice }
+
+/// How a field looks and starts.
+pub struct Field { pub name: String, pub hint: String, pub first: String, pub multi: bool, pub hide: bool, pub style: Type, pub least: f32, pub most: f32, pub enter: Option<Act> }
+impl Default for Field { fn default() -> Field { Field { name: String::new(), hint: String::new(), first: String::new(), multi: false, hide: false, style: BODY, least: 52.0, most: f32::MAX, enter: None } } }
 
 impl App {
     pub fn title(&self, s: impl Into<String>) -> El { text(s, if self.ui.wide() { WIDE_TITLE } else { TITLE }, self.p.ink) }
@@ -30,7 +36,7 @@ impl App {
 
     pub fn button(&mut self, name: Id, label: impl Into<String>, look: Btn, mark: Option<&'static str>, f: impl Fn(&mut App) + 'static) -> El {
         let p = self.p;
-        let (fill, ink) = match look { Btn::Plain => (p.surface2, p.ink), Btn::Gold => (ACTION, WHITE), Btn::Quiet => (CLEAR, p.second), Btn::Danger => (p.accent, p.ground), Btn::Bare => (p.ground, p.ink) };
+        let (fill, ink) = match look { Btn::Plain => (p.surface2, p.ink), Btn::Gold => (ACTION, WHITE), Btn::Quiet => (CLEAR, p.second), Btn::Danger => (p.accent, p.ground), Btn::Bare => (p.ground, p.ink), Btn::Voice => (p.voice.ink, p.ground) };
         let mut kids: Vec<El> = mark.map(|m| icon(m, ink, 24.0)).into_iter().collect();
         kids.push(text(label, NAME, ink));
         let b = row(10.0, kids).justify(Side::Mid).least(0.0, 48.0).pad(if look == Btn::Quiet { 12.0 } else { 20.0 }, 10.0).fill(fill, 12.0);
@@ -62,42 +68,25 @@ impl App {
     pub fn chips<T: Clone + PartialEq + 'static>(&mut self, name: Id, options: Vec<(T, String)>, now: &T, f: impl Fn(&mut App, T) + 'static) -> El { let k = self.chip_list(name, options, now, f); let g = self.ui.gutter(); across(name, row(8.0, k).pad(g, 0.0)) }
     pub fn chip_flow<T: Clone + PartialEq + 'static>(&mut self, name: Id, options: Vec<(T, String)>, now: &T, f: impl Fn(&mut App, T) + 'static) -> El { let k = self.chip_list(name, options, now, f); flow(8.0, 8.0, k) }
 
-    /// The four steps from home language to school language, drawn as two bars that trade places.
-    pub fn bridge(&mut self) -> El {
-        let p = self.p;
-        let w = if self.ui.w < 360.0 { 44.0 } else if self.ui.w < 700.0 { 54.0 } else { 60.0 };
-        let now = self.state.bridge;
-        let kids = (1..=4).map(|n| self.chosen(id(("bridge", n)), n == now, (p.ink, p.ground, p.surface), move |a| a.set_bridge(n), |_| draw(move |d, r| {
-            let mut bar = |c: Color, top: f32, h: f32, w: f32| d.fill(Rect::new(r.x, r.y + top, r.w * w, h), 3.0, c);
-            match n { 1 => bar(HOME, 2.0, 20.0, 1.0), 2 => { bar(HOME, 1.5, 13.0, 1.0); bar(SCHOOL, 17.5, 5.0, 0.62) } 3 => { bar(HOME, 1.5, 5.0, 0.62); bar(SCHOOL, 9.5, 13.0, 1.0) } _ => bar(SCHOOL, 2.0, 20.0, 1.0) }
-        }).size(30.0, 24.0)).size(w, 54.0).named(t(&format!("step.{n}")))).collect();
-        row(if self.ui.w < 360.0 { 4.0 } else { 6.0 }, kids)
-    }
     pub fn meter(&mut self, name: Id, part: f32, h: f32, radius: f32) -> El { let at = self.ui.anim(name, part, 400.0); let p = self.p; draw(move |d, r| { d.fill(r, radius, p.surface3); d.bar(Rect::new(r.x, r.y, r.w * at, r.h), radius, p.translit.ink) }).full().high(h) }
 
-    /// A field. Its text is `ui.edits[name]`; `typed` is told of every change.
-    pub fn field(&mut self, name: Id, label: Option<String>, first: &str, multi: bool, style: Type, typed: impl Fn(&mut App, String) + 'static) -> El {
+    /// A field. Its text is `ui.edits[name]`; `typed` is told of every change, and `enter` of the Enter key.
+    pub fn field(&mut self, name: Id, f: Field, typed: impl Fn(&mut App, String) + 'static) -> El {
         let p = self.p;
-        self.ui.edit(name, first);
+        self.ui.edit(name, &f.first);
         self.ui.typed.insert(name, Rc::new(move |a, i| { let s = a.ui.edits[&i].text.clone(); typed(a, s) }));
-        let mut e = el(Kind::Edit { style, color: p.ink, multi, para: None }, vec![]).full().pad(16.0, 12.0).round(12.0).border(1.5, if self.ui.focus == Some(name) { p.ink } else { p.line });
-        e.id = name; e.name = label.clone();
-        let h = if multi { let w = self.ui.edits[&name].text.clone(); let n = self.ui.lines(&w, style, name); (n * style.size * style.line + 24.0).max(112.0) } else { 52.0 };
-        let e = e.high(h);
-        match label { Some(l) if !multi => { let l = self.name(l); col(8.0, vec![l, e]).full() } _ => e }
+        match f.enter { Some(x) => { self.ui.enters.insert(name, x); } None => { self.ui.enters.remove(&name); } }
+        let color = self.ui.anim(id((name, "line")), f32::from(self.ui.focus == Some(name)), 160.0);
+        let mut e = el(Kind::Edit { style: f.style, color: p.ink, multi: f.multi, hide: f.hide, hint: f.hint }, vec![]).full().pad(16.0, 10.0).round(14.0).border(1.5, p.line.mix(p.ink, color));
+        e.id = name; e.name = Some(f.name);
+        let h = if f.multi { let w = self.ui.edits[&name].text.clone(); (self.ui.lines(&w, f.style, name) * f.style.size * f.style.line + 20.0).clamp(f.least, f.most) } else { f.least };
+        e.high(h)
     }
     pub fn check(&mut self, name: Id, on: bool, label: String, f: impl Fn(&mut App) + 'static) -> El {
         let p = self.p;
-        let mark = stack(if on { vec![icon("check", p.ground, 18.0)] } else { vec![] }).mid().size(26.0, 26.0).fill(if on { p.translit.ink } else { p.surface3 }, 8.0);
-        let l = self.body(label).grow();
-        row(14.0, vec![mark, l]).align(Side::Start).full().pad(16.0, 16.0).fill(p.surface, 18.0).on(&mut self.ui, name, f)
-    }
-    pub fn mic_button(&mut self, name: Id, label: String, on: bool, loud: f32, f: impl Fn(&mut App) + 'static) -> El {
-        let p = self.p;
-        let (fill, ink) = if on { (p.voice.ink, p.ground) } else { (p.voice.fill, p.voice.ink) };
-        let grow = self.ui.anim(id((name, "loud")), 1.0 + loud * 0.6, 90.0);
-        let mut m = icon("mic", ink, 24.0); m.scale = grow;
-        row(10.0, vec![m, text(label, NAME, ink)]).least(0.0, 48.0).pad(20.0, 10.0).fill(fill, 24.0).on(&mut self.ui, name, f)
+        let mark = stack(if on { vec![icon("check", p.ground, 18.0)] } else { vec![] }).mid().size(26.0, 26.0).fill(if on { p.ink } else { p.surface3 }, 8.0);
+        let l = text(label, SMALL, p.ink).grow();
+        row(12.0, vec![mark, l]).align(Side::Start).full().least(0.0, 44.0).pad(0.0, 6.0).on(&mut self.ui, name, f)
     }
     pub fn link(&mut self, name: Id, label: impl Into<String>, style: Type, color: Color, f: impl Fn(&mut App) + 'static) -> El { stack(vec![text(label, style, color).under()]).justify(Side::Mid).least(0.0, 32.0).on(&mut self.ui, name, f) }
 }

@@ -2,34 +2,36 @@
 
 ## The people
 
-Sudurpashchim speaks Doteli, Dangaura and Rana Tharu, Achhami, Baitadeli, Bajhangi and more. School speaks Nepali. We start with the two Tharu languages of Kailali and Kanchanpur, because openly licensed books written by people already exist in them, and because the difference between Tharu and Nepali is large for a six-year-old.
+- **A student** at home in the evening, with a textbook and nobody to ask. The page reads itself, difficult words open, and the English book can be followed in Nepali.
+- **A child who speaks another language at home.** Hearing the Nepali page while seeing it is a smaller step than reading it alone. We do not cover the home languages themselves: see "What it does not do" in the [README](../README.md).
+- **A parent or grandparent who does not read,** who can listen to a school notice, a form or a newspaper.
+- **A teacher** who wants tomorrow's page in both languages, or a word list from it.
 
-- **Child:** understands the first story on the first day, and meets Nepali through it.
-- **Teacher who does not speak Tharu:** both lines are on the page, so the class can be led.
-- **Parent or grandparent who does not read:** can be the speaker who records a book.
+## Why pages and not a new library
+
+Curriculum-aligned content exists: every student has the government textbooks, and they are published as PDFs. A new library would have to be written, approved, translated and kept in step with every new edition. Aangan works with whatever page is on the desk, on the first day.
 
 ## What it needs
 
 | | |
 |---|---|
 | Devices | any Android phone since 2014, any PC with Windows 7 or later, any current browser |
-| Internet | once, for about 0.5 MB a book; none after that. With the school server, none in the classroom |
-| Whole library and all four models | 39 MB of books, 54 MB of models |
-| Running cost of the site | static files on Cloudflare Pages' free plan |
+| Internet | once for each tool; none after that. With the school server, none in the classroom |
+| To read, hear and look up a page | 16 MB of downloads |
+| To translate without internet | 190 MB more for each direction |
+| Running cost of the site | static files, on Cloudflare Pages' free plan |
 | Running cost in a school | one old computer as the server |
 
-There are no accounts, cloud models or per-user fees, so a thousand schools cost the same to serve as one.
+There are no accounts and no servers that grow with the number of readers, so a thousand schools cost the same to serve as one.
 
 ## How it grows
 
-1. **Now:** two schools, two languages, the checks in [validation.md](validation.md).
-2. **A municipality:** local governments write local curriculum and run basic schools. Studio gives them a way to turn it into lessons. Doteli comes first, made by teachers, because we have no books in it yet.
-3. **The province:** layers that teachers have checked return to the public catalogue, with names and licence.
-
-A new language needs no programmer: a speaker, a checker and a phone.
+1. **Now:** the checks in [validation.md](validation.md), with a few teachers and students.
+2. **A municipality:** school servers with every tool on them, so that a school needs no connection. Local governments write their own curriculum and can hand it out as PDFs that Aangan reads.
+3. **More languages:** a language of the province can be added when there is a model that its speakers have checked. Each tool is separate, so a voice alone would already be useful.
 
 ## How it lasts
 
-- The code is MIT, the file format is documented and the books are openly licensed. If we stop, everything already downloaded keeps working and anyone can host the rest.
-- The books and the voice may not be sold. Money can come from municipalities and partners paying for training, recording days and support, not from access.
-- The largest risk is not technical: it is speakers' and teachers' time to write and check. Paying for that is the first use of any funding.
+- The code is MIT and runs without us. If we stop, everything already downloaded keeps working, and anyone can host the site from this repository.
+- The voice may not be sold. Money can come from municipalities and partners paying for setting up servers, training and support, not from access.
+- Habre costs us nothing, because each user brings their own key, but he depends on Google's terms and prices. Nothing else in the app does.

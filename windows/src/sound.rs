@@ -1,5 +1,5 @@
 //! Playing and recording. The microphone is only open inside `record`.
-use std::sync::{atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::Relaxed}, Arc};
+use std::{collections::VecDeque, sync::{atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::Relaxed}, Arc, Mutex}};
 
 /// A sound that is being played. Dropping it stops the sound.
 pub struct Playing { stop: Arc<AtomicBool>, at: Arc<AtomicI64> }
@@ -14,33 +14,6 @@ pub fn play(pcm: Vec<i16>, rate: u32) -> Playing {
     let (s, a) = (stop.clone(), at.clone());
     std::thread::spawn(move || { if !pcm.is_empty() { out(&pcm, rate, &s, &a) } a.store(-1, Relaxed) });
     Playing { stop, at }
-}
-
-/// 16-bit mono WAV to samples and their rate.
-pub fn from_wav(b: &[u8]) -> Option<(Vec<i16>, u32)> {
-    if !b.starts_with(b"RIFF") { return None }
-    let n = |i: usize, k: usize| b.get(i..i + k).map(|x| x.iter().rev().fold(0u32, |a, v| a << 8 | u32::from(*v)));
-    let (mut at, mut rate) = (12, 16000);
-    loop {
-        let size = n(at + 4, 4)? as usize;
-        match b.get(at..at + 4)? {
-            b"fmt " => { if n(at + 8, 2)? != 1 || n(at + 10, 2)? != 1 || n(at + 22, 2)? != 16 { return None } rate = n(at + 12, 4)? }
-            b"data" => return Some((b[at + 8..].chunks_exact(2).take(size / 2).map(|x| i16::from_le_bytes([x[0], x[1]])).collect(), rate.clamp(8000, 48000))),
-            _ => {}
-        }
-        at = at.checked_add(8 + size + (size & 1))?;
-    }
-}
-
-pub fn to_wav(samples: &[f32]) -> Vec<u8> {
-    let peak = samples.iter().fold(0.05f32, |p, s| p.max(s.abs()));
-    let bytes = samples.len() as u32 * 2;
-    let mut b = Vec::with_capacity(44 + bytes as usize);
-    b.extend(b"RIFF"); b.extend((36 + bytes).to_le_bytes()); b.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-    for v in [16000u32, 32000] { b.extend(v.to_le_bytes()) }
-    b.extend(b"\x02\0\x10\0data"); b.extend(bytes.to_le_bytes());
-    for s in samples { b.extend(((s / peak * 29000.0).round() as i16).to_le_bytes()) } // even loudness across speakers
-    b
 }
 
 /// A recording under way: tell it to stop, and read how loud it is.
@@ -67,6 +40,100 @@ pub fn record(mic: &Mic, pause: bool, most: usize) -> Option<Vec<f32>> {
     })?;
     Some(all)
 }
+
+/// Levels that other threads read.
+#[derive(Default)] struct Level(AtomicU32);
+impl Level { fn set(&self, v: f32) { self.0.store(v.to_bits(), Relaxed) } fn get(&self) -> f32 { f32::from_bits(self.0.load(Relaxed)) } }
+#[derive(Default)] struct Line { going: AtomicBool, muted: AtomicBool, hush: AtomicBool, mic: Level, voice: Level, bright: Level, come: Mutex<VecDeque<i16>> }
+
+/// The sound of a call: the microphone as pieces of 16 kHz, and the teacher's voice, 24 kHz, as it arrives.
+pub struct CallSound(Arc<Line>);
+const STEP: usize = 480; // 20 ms
+impl CallSound {
+    /// Opens the microphone. None when it cannot be had. `piece` gets a tenth of a second as base64, `sounding` when the voice
+    /// starts and stops.
+    pub fn open(piece: impl Fn(String) -> bool + Send + 'static, sounding: impl Fn(bool) + Send + 'static) -> Option<CallSound> {
+        let l = Arc::new(Line::default());
+        l.going.store(true, Relaxed); l.bright.set(0.5);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let me = l.clone();
+        std::thread::spawn(move || {
+            let mut echo = Echo::default();
+            let mut all: Vec<i16> = Vec::with_capacity(2624);
+            let mut first = Some(tx.clone());
+            let r = input(&mut |part| {
+                if let Some(tx) = first.take() { let _ = tx.send(true); }
+                all.extend_from_slice(part);
+                while all.len() >= 1600 {
+                    let mut p: Vec<i16> = all.drain(..1600).collect();
+                    if me.muted.load(Relaxed) { me.mic.set(0.0); continue }
+                    let top = (p.iter().step_by(4).map(|v| i32::from(*v).abs()).max().unwrap_or(0) as f32 / 32768.0 * 2.6).min(1.0);
+                    // Computers have no echo control of their own on old Windows, so the teacher must not hear itself in the speakers
+                    let heard = echo.lets(top, me.voice.get());
+                    me.mic.set(if heard { top } else { 0.0 });
+                    if !heard { p.fill(0) }
+                    let b: Vec<u8> = p.iter().flat_map(|v| v.to_le_bytes()).collect();
+                    if !piece(crate::net::to_base64(&b)) { return false }
+                }
+                me.going.load(Relaxed)
+            });
+            if r.is_none() { let _ = tx.send(false); }
+        });
+        if !rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(false) { l.going.store(false, Relaxed); return None }
+        let me = l.clone();
+        std::thread::spawn(move || {
+            // What was given to the speakers and not heard yet: how loud and how bright each step is
+            let mut levels: VecDeque<(f32, f32)> = VecDeque::new();
+            let (mut on, mut quiet) = (false, 0);
+            stream(&mut |out, waiting| {
+                if !me.going.load(Relaxed) { return Turn::End }
+                if me.hush.swap(false, Relaxed) { me.come.lock().unwrap().clear(); levels.clear(); me.voice.set(0.0); if on { on = false; sounding(false) } return Turn::Hush }
+                while levels.len() > waiting { levels.pop_front(); }
+                match levels.front() { Some(l) => { me.voice.set(l.0); me.bright.set(l.1) } None => me.voice.set(0.0) }
+                let mut c = me.come.lock().unwrap();
+                if c.is_empty() { drop(c); if waiting == 0 { quiet += 1; if on && quiet > 28 { on = false; sounding(false) } } return Turn::Wait }
+                if waiting >= 12 { return Turn::Wait }
+                quiet = 0;
+                let n = c.len().min(STEP);
+                for (o, v) in out.iter_mut().zip(c.drain(..n).chain(std::iter::repeat(0))) { *o = v }
+                drop(c);
+                if !on { on = true; sounding(true) }
+                let sum: f32 = out[..n].iter().map(|v| f32::from(*v) * f32::from(*v)).sum();
+                let cross = out[..n].windows(2).filter(|w| (w[0] >= 0) != (w[1] >= 0)).count();
+                levels.push_back((((sum / n as f32).sqrt() / 6600.0).min(1.0), (cross as f32 / (n as f32 / 8.0)).min(1.0)));
+                Turn::Play
+            });
+        });
+        Some(CallSound(l))
+    }
+    pub fn mic(&self) -> f32 { self.0.mic.get() }
+    pub fn voice(&self) -> f32 { self.0.voice.get() }
+    pub fn bright(&self) -> f32 { self.0.bright.get() }
+    /// 16 bit samples as bytes, 24 kHz.
+    pub fn play(&self, b: Vec<u8>) { self.0.come.lock().unwrap().extend(b.chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]]))) }
+    pub fn hush(&self) { self.0.come.lock().unwrap().clear(); self.0.hush.store(true, Relaxed) }
+    pub fn mute(&self, on: bool) { self.0.muted.store(on, Relaxed) }
+    pub fn close(&self) { self.0.going.store(false, Relaxed) }
+}
+impl Drop for CallSound { fn drop(&mut self) { self.close() } }
+
+/// Tells the reader's voice from the teacher's in the speakers. It learns how loudly one comes back through the microphone:
+/// with headphones hardly at all, and then the reader can break in at any time.
+struct Echo { back: f32, last: VecDeque<f32> }
+impl Default for Echo { fn default() -> Echo { Echo { back: 0.6, last: VecDeque::new() } } }
+impl Echo {
+    fn lets(&mut self, mic: f32, voice: f32) -> bool {
+        self.last.push_back(voice);
+        if self.last.len() > 6 { self.last.pop_front(); }
+        let loud = self.last.iter().fold(0.0f32, |a, b| a.max(*b));
+        if loud < 0.02 { return true }
+        let over = mic > loud * self.back * 1.7 + 0.06;
+        if !over && loud > 0.15 { let r = mic / loud; self.back += (r - self.back) * if r < self.back { 0.12 } else { 0.3 } }
+        over
+    }
+}
+/// What the voice does next: play the step that was filled, wait a moment, forget what waits, or end.
+enum Turn { Play, Wait, Hush, End }
 
 #[cfg(windows)]
 fn format(rate: u32) -> windows_sys::Win32::Media::Audio::WAVEFORMATEX {
@@ -97,6 +164,32 @@ fn out(pcm: &[i16], rate: u32, stop: &AtomicBool, at: &AtomicI64) {
         waveOutReset(h);
         waveOutUnprepareHeader(h, &mut head, size);
         waveOutClose(h);
+    }
+}
+
+#[cfg(windows)]
+fn stream(next: &mut dyn FnMut(&mut [i16; STEP], usize) -> Turn) {
+    use std::{mem::{size_of, zeroed}, thread::sleep, time::Duration};
+    use windows_sys::Win32::Media::Audio::*;
+    unsafe {
+        let mut h = zeroed();
+        let open = waveOutOpen(&mut h, WAVE_MAPPER, &format(24000), 0, 0, CALLBACK_NULL) == 0; // without speakers the words can still be read
+        let size = size_of::<WAVEHDR>() as u32;
+        let mut data = vec![[0i16; STEP]; 16];
+        let mut heads: Vec<WAVEHDR> = data.iter_mut().map(|d| { let mut x: WAVEHDR = zeroed(); x.lpData = d.as_mut_ptr().cast(); x.dwBufferLength = STEP as u32 * 2; x }).collect();
+        if open { for x in heads.iter_mut() { waveOutPrepareHeader(h, x, size); } }
+        let (mut from, mut to) = (0usize, 0usize); // steps between the two are waiting in the driver
+        loop {
+            while from < to && std::ptr::read_volatile(std::ptr::addr_of!(heads[from % 16].dwFlags)) & 1 != 0 { from += 1 }
+            let at = to % 16;
+            match next(&mut *(heads[at].lpData as *mut [i16; STEP]), to - from) {
+                Turn::End => break,
+                Turn::Hush => { if open { waveOutReset(h); } from = to }
+                Turn::Wait => sleep(Duration::from_millis(8)),
+                Turn::Play => if open { heads[at].dwFlags &= !1; if waveOutWrite(h, &mut heads[at], size) == 0 { to += 1 } },
+            }
+        }
+        if open { waveOutReset(h); for x in heads.iter_mut() { waveOutUnprepareHeader(h, x, size); } waveOutClose(h); }
     }
 }
 
@@ -142,9 +235,36 @@ fn out(pcm: &[i16], rate: u32, stop: &AtomicBool, at: &AtomicI64) {
 /// The tests speak into this microphone.
 #[cfg(not(windows))]
 pub static VOICE: std::sync::Mutex<Option<Vec<i16>>> = std::sync::Mutex::new(None);
+/// How long the tests wait for each 64 ms of sound.
+#[cfg(not(windows))]
+pub static PACE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 #[cfg(not(windows))]
 fn input(take: &mut dyn FnMut(&[i16]) -> bool) -> Option<()> {
     let voice = VOICE.lock().unwrap().clone()?;
     let mut parts = voice.chunks(1024);
-    loop { std::thread::sleep(std::time::Duration::from_millis(1)); if !take(parts.next().unwrap_or(&[0; 1024])) { return Some(()) } }
+    loop { std::thread::sleep(std::time::Duration::from_millis(PACE.load(Relaxed))); if !take(parts.next().unwrap_or(&[0; 1024])) { return Some(()) } }
+}
+#[cfg(not(windows))]
+fn stream(next: &mut dyn FnMut(&mut [i16; STEP], usize) -> Turn) {
+    let mut out = [0; STEP];
+    let mut ends: VecDeque<std::time::Instant> = VecDeque::new();
+    loop {
+        let now = std::time::Instant::now();
+        while ends.front().is_some_and(|e| *e <= now) { ends.pop_front(); }
+        match next(&mut out, ends.len()) { Turn::End => return, Turn::Hush => ends.clear(), Turn::Wait => std::thread::sleep(std::time::Duration::from_millis(8)), Turn::Play => { let e = ends.back().copied().unwrap_or(now) + std::time::Duration::from_millis(20); ends.push_back(e) } }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn hears_the_reader_and_not_the_speakers() {
+        let mut e = Echo::default();
+        assert!(e.lets(0.3, 0.0));
+        for _ in 0..40 { e.lets(0.2, 0.5); }           // loudspeakers: the voice comes back at two fifths
+        assert!(!e.lets(0.22, 0.5) && e.lets(0.6, 0.5));
+        for _ in 0..60 { e.lets(0.005, 0.5); }         // headphones: it does not come back
+        assert!(e.lets(0.15, 0.5));
+    }
 }

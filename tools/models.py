@@ -22,6 +22,10 @@ TOOLS = [
      "files": ["words.tsv"]},
 ]
 
+# Windows has nothing of its own that opens a PDF everywhere. PDFium as pypdfium2 packs it: 5.9.0, and 3.10.0 (2022), the last that runs on Windows 7 and 8
+WINDOWS = [
+    {"id": "pdf", "credit": "PDFium", "link": "https://pdfium.googlesource.com/pdfium/", "licence": "BSD 3-Clause and Apache 2.0", "files": {"x64": "x64.dll", "x86": "x86.dll", "x64-old": "x64-old.dll", "x86-old": "x86-old.dll"}},
+]
 
 # The browser runs the ONNX files; the apps have their own engine, which finds the weights with index.txt
 FOR = {"encoder.onnx": "web", "cross.onnx": "web", "next.onnx": "web", "ort-wasm-simd-threaded.wasm": "web", "index.txt": "app"}
@@ -49,5 +53,6 @@ else:
             data = b"".join(p.read_bytes() for p in pieces)
             files.append({"name": f, **({"for": FOR[f]} if f in FOR else {}), "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         out.append({**t, "files": files})
-    (MODELS / "models.json").write_text(json.dumps({"format": 1, "tools": out}, indent=1) + "\n")
+    windows = [{**t, "files": [{"name": "pdfium.dll", "for": k, "parts": [f"{t['id']}/{f}"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for k, f in t["files"].items() for data in [(MODELS / t["id"] / f).read_bytes()]]} for t in WINDOWS]
+    (MODELS / "models.json").write_text(json.dumps({"format": 1, "tools": out, "windows": windows}, indent=1) + "\n")
     print({t["id"]: sum(f["size"] for f in t["files"] if f.get("for") != "web") for t in out})
