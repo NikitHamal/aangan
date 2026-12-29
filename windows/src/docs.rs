@@ -72,6 +72,15 @@ impl Docs {
         self.save(&d);
         Ok(d)
     }
+    /// Adds scanned pages to an existing document and returns the index of the first added page.
+    pub fn append(&mut self, d: &Doc, pages: Vec<Rc<Page>>, pictures: Vec<Vec<u8>>) -> std::io::Result<usize> {
+        if self.find(&d.id).is_none() { return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "missing doc")) }
+        let from = d.count();
+        for (i, b) in pictures.iter().enumerate() { write(&self.picture(d, from + i), b)? }
+        d.pages.borrow_mut().extend(pages);
+        self.save(d);
+        Ok(from)
+    }
     pub fn remove(&mut self, d: &Doc) { self.all.retain(|x| x.id != d.id); let _ = fs::remove_dir_all(self.root.join(&d.id)); }
 }
 fn read(o: &Value) -> Option<Rc<Doc>> {
@@ -133,6 +142,25 @@ mod tests {
         assert_eq!((w.due().len(), Words::load(&dir).list()[0].step), (0, 1));
         w.answer("पानी", false);
         assert_eq!(w.due().len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn appends_pages_to_existing_doc() {
+        let dir = std::env::temp_dir().join(format!("aangan-docs-append-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut d = Docs::load(&dir);
+        let doc = d.add(Fresh { title: "Book".into(), from: "scan", pages: vec![Page::new(100, 200)], pictures: vec![vec![1, 2, 3]], ..Fresh::default() }).unwrap();
+        let from = d.append(&doc, vec![Page::new(110, 210), Page::new(120, 220)], vec![vec![4, 5], vec![6, 7, 8]]).unwrap();
+        assert_eq!(from, 1);
+        assert_eq!(doc.count(), 3);
+        assert_eq!(fs::read(d.picture(&doc, 1)).unwrap(), vec![4, 5]);
+        assert_eq!(fs::read(d.picture(&doc, 2)).unwrap(), vec![6, 7, 8]);
+        let reloaded = Docs::load(&dir).find(&doc.id).unwrap();
+        assert_eq!(reloaded.count(), 3);
+        assert_eq!((reloaded.at(1).w.get(), reloaded.at(1).h.get()), (110, 210));
+        assert_eq!((reloaded.at(2).w.get(), reloaded.at(2).h.get()), (120, 220));
+        d.remove(&doc);
+        assert!(d.append(&doc, vec![Page::new(10, 10)], vec![vec![9]]).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -36,7 +36,7 @@ pub fn view(app: &mut App) -> El {
     let p = app.p;
     let (wide, room) = (app.ui.wide(), inside(app));
     let h = if wide { 148.0 } else if app.ui.w < 360.0 { 124.0 } else { 114.0 };
-    let scan = door(app, "bring.scan", "camera", ACTION, WHITE, if wide { h } else { 120.0 }, |a| choose(a, true));
+    let scan = door(app, "bring.scan", "camera", ACTION, WHITE, if wide { h } else { 120.0 }, |a| scan::open(a, None));
     let others = vec![
         door(app, "bring.file", "file", p.recognition.fill, p.recognition.ink, h, |a| choose(a, false)),
         door(app, "bring.link", "link", p.indigo.fill, p.indigo.ink, h, ask_link),

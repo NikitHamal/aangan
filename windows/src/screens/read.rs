@@ -226,6 +226,7 @@ impl Reading {
             if d.count() > 1 && d.pages().iter().any(|p| !p.read.get()) { let r = m(); l.push(a.menu("text", t("page.readall"), ink, move |a| { a.close(); r.long(a, false) })) }
             if d.count() > 1 { let r = m(); l.push(a.menu("translate", t("page.translateall"), ink, move |a| { a.close(); r.long(a, true) })) }
             let r = m(); l.push(a.menu("write", t("page.rename"), ink, move |a| r.rename(a)));
+            if d.from == "scan" { let doc = d.clone(); l.push(a.menu("camera", t("page.more"), ink, move |a| { a.close(); super::scan::open(a, Some(doc.clone())) })) }
             let r = m(); l.push(a.menu("copy", t("page.copy"), ink, move |a| { let s = r.out(a.state.both); (a.ui.clip_set)(&s); a.close(); a.say(t("page.copied")) }));
             let r = m(); l.push(a.menu("share", t("page.export"), ink, move |a| {
                 a.close();
