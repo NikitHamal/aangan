@@ -43,6 +43,38 @@ const tests = {
       await p.click('.act.main');
       assert.equal(await p.locator('.word.now').count(), 0);
     });
+    await step('inline speed pill cycles, syncs with Settings, and plays at 0.75x and 1.5x', async () => {
+      await p.setViewportSize({ width: 340, height: 600 });
+      await wait(150);
+      assert.equal(await p.innerText('.speed'), '१×');
+      const fit = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, h: document.querySelector('.speed').offsetHeight, w: document.querySelector('.speed').offsetWidth }));
+      assert(fit.wide <= 0, `reader is ${fit.wide}px too wide at 340px`);
+      assert(fit.h >= 44 && fit.w >= 44, `speed pill too small: ${fit.w}x${fit.h}`);
+      await p.click('.speed'); assert.equal(await p.innerText('.speed'), '१.२५×');
+      await p.click('.speed'); assert.equal(await p.innerText('.speed'), '१.५×');
+      await p.click('.act.main');
+      await p.waitForSelector('.word.now', { timeout: 40000 });
+      const at15 = await p.innerText('.word.now');
+      await p.waitForFunction(x => { const w = document.querySelector('.word.now'); return w && w.textContent !== x; }, at15, { timeout: 20000 });
+      await p.click('.act.main');
+      assert.equal(await p.locator('.word.now').count(), 0);
+      await p.click('.speed'); assert.equal(await p.innerText('.speed'), '०.७५×');
+      await p.click('.act.main');
+      await p.waitForSelector('.word.now', { timeout: 40000 });
+      const at075 = await p.innerText('.word.now');
+      await p.waitForFunction(x => { const w = document.querySelector('.word.now'); return w && w.textContent !== x; }, at075, { timeout: 20000 });
+      await p.click('.act.main');
+      assert.equal(await p.locator('.word.now').count(), 0);
+      const back = p.url();
+      await p.goto(at + 'app/#/settings');
+      await p.waitForSelector('[role="radiogroup"][aria-label="पढ्ने गति"]');
+      assert.equal(await p.innerText('[role="radiogroup"][aria-label="पढ्ने गति"] [aria-checked="true"]'), '०.७५×');
+      await p.click('[role="radiogroup"][aria-label="पढ्ने गति"] [role="radio"]:has-text("१×")');
+      await p.goto(back);
+      await p.waitForSelector('.speed');
+      assert.equal(await p.innerText('.speed'), '१×');
+      await p.setViewportSize({ width: 390, height: 780 });
+    });
     await step('a word: meaning, saving, practice', async () => {
       await p.locator('.word', { hasText: 'बादल' }).first().click();
       await p.click('.meaning .button'); await p.click('.sheet .gold');
@@ -263,6 +295,25 @@ const tests = {
         }
         await p.context().close();
       }
+    });
+    await step('legacy slow: true migrates to 0.8x and advances to 1x', async () => {
+      const p = await open(b, 'migrate', { ready: true, app: 'en', slow: true }, { viewport: { width: 340, height: 600 } });
+      await p.goto(at + 'app/#/settings');
+      await p.waitForSelector('[role="radiogroup"][aria-label="Reading speed"]');
+      assert.equal(await p.locator('[role="radiogroup"][aria-label="Reading speed"] [aria-checked="true"]').count(), 0);
+      await p.goto(at + 'app/#/pages');
+      await p.click('.bring button >> nth=3');
+      await p.fill('.sheet textarea', 'Rain falls on the hills.');
+      await p.click('.sheet .form > .gold');
+      await p.waitForSelector('.speed');
+      assert.equal(await p.innerText('.speed'), '0.8×');
+      assert.match(await p.getAttribute('.speed', 'aria-label'), /Reading speed.*0\.8×/);
+      await p.click('.speed');
+      assert.equal(await p.innerText('.speed'), '1×');
+      const saved = await p.evaluate(() => JSON.parse(localStorage.aangan));
+      assert.equal(saved.rate, 1);
+      assert.equal('slow' in saved, false);
+      await p.context().close();
     });
   },
 };

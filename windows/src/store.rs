@@ -18,19 +18,25 @@ pub fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Look { Auto, Light, Dark }
 
+pub const RATES: [f32; 4] = [0.75, 1.0, 1.25, 1.5];
+pub fn next_rate(r: f32) -> f32 { RATES.iter().copied().find(|&x| x > r + 0.001).unwrap_or(RATES[0]) }
+pub fn rate_text(r: f32) -> String { format!("{}×", number(r)) }
+
 /// The choices of the reader.
-pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub slow: bool, pub notify: bool, pub voice: String, pub model: String, pub ready: bool }
+pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub rate: f32, pub notify: bool, pub voice: String, pub model: String, pub ready: bool }
 
 impl State {
     pub fn load(dir: &Path) -> State {
         let file = dir.join("state.json");
         let v: Value = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let text = |k: &str, or: &str| v[k].as_str().unwrap_or(or).to_string();
+        let rate = v["rate"].as_f64().filter(|r| r.is_finite() && *r > 0.0).map(|r| r as f32).unwrap_or_else(|| if v["slow"] == true { 0.8 } else { 1.0 });
         set_english(v["app"] == "en");
-        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, voice: text("voice", "Leda"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
+        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, rate, notify: v["notify"] != false, voice: text("voice", "Leda"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
     }
     pub fn save(&self) {
-        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "voice": self.voice, "model": self.model, "ready": self.ready});
+        let rate = ((self.rate as f64) * 100.0).round() / 100.0;
+        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "rate": rate, "notify": self.notify, "voice": self.voice, "model": self.model, "ready": self.ready});
         let _ = write(&self.file, v.to_string().as_bytes());
     }
 }
@@ -65,4 +71,47 @@ pub fn number(n: impl ToString) -> String {
 pub fn size_text(n: u64) -> String {
     if n < 1_000_000 { return tf("kb", &[("n", number((n as f64 / 1e3).round().max(1.0)))]) }
     tf("mb", &[("n", number((n as f64 / 1e5).round() / 10.0))])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rate_migration_and_cycling() {
+        let dir = std::env::temp_dir().join(format!("aangan-store-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        // Default when missing
+        assert_eq!(State::load(&dir).rate, 1.0);
+
+        // Legacy slow: true migrates to 0.8
+        fs::write(dir.join("state.json"), r#"{"app":"en","slow":true}"#).unwrap();
+        let mut s = State::load(&dir);
+        assert_eq!(s.rate, 0.8);
+        assert_eq!(rate_text(s.rate), "0.8×");
+
+        // Cycling from migrated 0.8 advances to 1.0, then 1.25, 1.5, 0.75, 1.0
+        assert_eq!(next_rate(0.8), 1.0);
+        assert_eq!(next_rate(1.0), 1.25);
+        assert_eq!(next_rate(1.25), 1.5);
+        assert_eq!(next_rate(1.5), 0.75);
+        assert_eq!(next_rate(0.75), 1.0);
+
+        // Persisted numeric rate takes precedence over legacy slow
+        s.rate = 1.5;
+        s.save();
+        assert_eq!(State::load(&dir).rate, 1.5);
+
+        // Localized Nepali digits
+        set_english(false);
+        assert_eq!(rate_text(0.75), "०.७५×");
+        assert_eq!(rate_text(1.0), "१×");
+        assert_eq!(rate_text(1.25), "१.२५×");
+        assert_eq!(rate_text(1.5), "१.५×");
+        set_english(true);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -11,7 +11,7 @@ import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
 import * as jobs from '../jobs.js';
 import * as hands from '../hands.js';
-import { set, site, sizeText, state, t } from '../state.js';
+import { nextRate, rateText, set, site, sizeText, state, t, watch } from '../state.js';
 
 hands.app.canTranslate = canTranslate;
 
@@ -48,7 +48,7 @@ export default async function page({ id, extra, go, back }) {
     const me = playing, line = blocks.flatMap(b => b.sents.map(s => ({ b, ...s }))).slice(from, only ? from + (+only || 1) : undefined);
     if (!line.length) return false;
     listen.classList.add('on'); listen.querySelector('span').replaceChildren(icon('stop')); listen.lastChild.textContent = t('reader.stop');
-    const make = s => s && tools.say(s.text, langOf(s.text), state.slow ? .8 : 1).catch(e => { console.error(e); return null; });
+    const make = s => s && tools.say(s.text, langOf(s.text), state.rate).catch(e => { console.error(e); return null; });
     let ready = make(line[0]);
     for (let i = 0; i < line.length && me === playing; i++) {
       const s = line[i], speech = await ready;
@@ -200,16 +200,20 @@ export default async function page({ id, extra, go, back }) {
 
   const before = iconButton('back', t('page.before'), () => turn(-1)), after = iconButton('next', t('page.after'), () => turn(1));
   const listen = act('speaker', 'page.listen', () => (listen.classList.contains('on') ? stop() : hear())); listen.classList.add('main');
+  const speed = el('button', { type: 'button', class: 'speed', title: t('set.speed'), onclick: () => set({ rate: nextRate(state.rate) }) });
+  const drawSpeed = () => { const label = rateText(state.rate); speed.textContent = label; speed.setAttribute('aria-label', t('page.speed', { rate: label })); speed.title = t('set.speed'); speed.classList.toggle('on', Math.abs(state.rate - 1) > 0.001); };
+  drawSpeed();
   const trans = act('translate', 'page.translate', () => { set({ both: !state.both }); drawTranslation(); });
   const read = act('mic', 'reader.aloud', () => { if (!blocks.length) return; aloud(0); });
   const notes = act('write', 'page.note', note);
   const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), onclick: () => { view.classList.toggle('photo-first'); swap.replaceChildren(icon(view.classList.contains('photo-first') ? 'text' : 'image')); } }, icon('image')) : null;
   const view = el('div', { class: 'doc-view' + (swap ? '' : ' no-picture') },
     el('header', {}, iconButton('close', t('close'), () => back('pages')), title, swap, doc.pages.length > 1 && el('div', { class: 'turn' }, before, count, after), iconButton('more', t('page.menu'), more)),
-    picture, el('div', { class: 'words' }, text, back2), el('footer', {}, trans, read, listen, notes));
+    picture, el('div', { class: 'words' }, text, back2), el('footer', {}, trans, read, listen, speed, notes));
   const keys = e => { if (e.target.closest?.('input,textarea,dialog')) return; if (e.key === 'ArrowRight') turn(1); else if (e.key === 'ArrowLeft') turn(-1); else if (e.key === 'Escape') back('pages'); else if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); listen.click(); } };
   addEventListener('keydown', keys);
   const unwatch = jobs.watch(() => { for (const j of jobs.list()) if (j.doc === doc) blocks.forEach(b => b.para.tr && b.show(b.para.tr)); });
+  const unstate = watch(drawSpeed);
   /** What the teacher may do with the open page. */
   const api = {
     doc, get n() { return n; }, get ready() { return ready; }, stop, redraw: () => { title.textContent = bring.nameOf(doc); if (now().state === 'read') drawText2(); },
@@ -225,5 +229,5 @@ export default async function page({ id, extra, go, back }) {
     both: on => { set({ both: on }); return drawTranslation(); },
   };
   ready = new Promise(r => setTimeout(() => r(draw())));
-  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
+  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; unwatch(); unstate(); stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
 }

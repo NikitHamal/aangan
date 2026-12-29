@@ -9,11 +9,11 @@ pub fn setting<T: Clone + PartialEq + 'static>(app: &mut App, key: &'static str,
 
 pub fn view(app: &mut App) -> El {
     let mut kids = vec![app.title(t("nav.settings"))];
-    let (theme, slow, notify, online) = (app.state.theme, app.state.slow, app.state.notify, app.state.online);
+    let (theme, rate, notify, online) = (app.state.theme, app.state.rate, app.state.notify, app.state.online);
     let two = || vec![(true, t("set.on")), (false, t("set.off"))];
     kids.push(setting(app, "set.app", vec![(false, "नेपाली".into()), (true, "English".into())], &english(), |a, v| { set_english(v); a.state.save() }));
     kids.push(setting(app, "set.theme", vec![(crate::store::Look::Auto, t("set.auto")), (crate::store::Look::Light, t("set.light")), (crate::store::Look::Dark, t("set.dark"))], &theme, |a, v| { a.state.theme = v; a.state.save() }));
-    kids.push(setting(app, "set.speed", vec![(false, t("set.normal")), (true, t("set.slow"))], &slow, |a, v| { a.state.slow = v; a.state.save() }));
+    kids.push(setting(app, "set.speed", RATES.iter().map(|&r| (r, rate_text(r))).collect(), &rate, |a, v| { a.state.rate = v; a.state.save() }));
     kids.push(setting(app, "set.notify", two(), &notify, |a, v| { a.state.notify = v; a.state.save() }));
     kids.push(setting(app, "set.online", two(), &online, |a, v| { a.state.online = v; a.state.save() }));
     let head = |app: &App, k: &str| app.head(t(k)).pads([0.0, 20.0, 0.0, 0.0]);

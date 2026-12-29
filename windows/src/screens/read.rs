@@ -89,7 +89,7 @@ impl Reading {
             let all = me.inside();
             let to = all.sents.len().min(from.saturating_add(count));
             // Asked for now, waited for later
-            let make = |i: usize| (i < to).then(|| { let (s, l) = (all.sents[i].text.clone(), all.sents[i].lang.clone()); on(|a| { let rate = if a.state.slow { 0.8 } else { 1.0 }; a.tools.call("voice", move |m| m.say(&s, &l, rate)) }) });
+            let make = |i: usize| (i < to).then(|| { let (s, l) = (all.sents[i].text.clone(), all.sents[i].lang.clone()); on(|a| { let rate = a.state.rate; a.tools.call("voice", move |m| m.say(&s, &l, rate)) }) });
             let mut ready = make(from);
             for i in from..to {
                 let speech = match ready.take() { Some(r) => r.await, None => None };
@@ -276,13 +276,22 @@ pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
     let (hearing, some) = (r.hearing.get(), !r.inside().blocks.is_empty());
     let (a, b, c, d) = (r.clone(), r.clone(), r.clone(), r.clone());
     let both = app.state.both.then_some(p.indigo);
+    let rate = app.state.rate;
+    let speed = {
+        let on = (rate - 1.0).abs() > 0.001;
+        let shape = app.ui.anim(id("speed shape"), f32::from(on), 350.0);
+        let label = rate_text(rate);
+        let (fill, ink) = if on { (p.voice.fill, p.voice.ink) } else { (p.surface2, p.ink) };
+        stack(vec![text(label.clone(), LABEL, ink).lines(1)]).mid().least(44.0, 44.0).pad(10.0, 0.0).fill(fill, 12.0 + 10.0 * shape).named(tf("page.speed", &[("rate", label)])).on(&mut app.ui, id("speed"), |x| { x.state.rate = next_rate(x.state.rate); x.state.save(); x.ui.live = true })
+    };
     let acts = vec![
-        deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }),
-        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }),
-        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, true, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }),
-        deed(app, "write", t("page.note"), None, false, false, move |x| d.note(x)),
+        deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }).grow(),
+        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }).grow(),
+        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, true, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }).grow(),
+        speed,
+        deed(app, "write", t("page.note"), None, false, false, move |x| d.note(x)).grow(),
     ];
-    let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pad(8.0, 6.0)]).align(Side::Mid).full();
+    let foot = col(0.0, vec![row(0.0, acts).full().most(520.0).pad(8.0, 6.0)]).align(Side::Mid).full();
     col(0.0, vec![head, body.grow(), line(), foot]).full().tall()
 }
 

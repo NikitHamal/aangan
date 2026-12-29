@@ -47,7 +47,7 @@ globalThis.openVoice = async ({ config, session, frontend, lexicon }) => {
       const clean = text.replace(/[“”"«»‘’()[\]…*_~]/g, ' ').replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
       if (!spoken(clean)) return { wav: new Float32Array(0), rate: config.sample_rate, marks: [] };
       const { wav, sr } = await tts.say(clean, { lang, rate });
-      return { wav, rate: sr, marks: marks(text, wav.length, 1) };
+      return { wav, rate: sr, marks: marks(text, wav.length, rate) };
     },
   };
 };

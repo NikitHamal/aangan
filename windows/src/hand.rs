@@ -130,7 +130,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
         "look" => ok(on(|a| {
             let p = here(a).map(|(d, n)| { let g = d.at(n); with(about(&d, n), json!({"read": g.read.get(), "paragraphs": numbered(&g, 3500), "note": *g.note.borrow()})) });
             let (has, not): (Vec<&str>, Vec<&str>) = TOOLS.iter().partition(|t| a.tools.has(t));
-            let v = json!({"screen": name_of(&a.view()), "work": running(a), "downloaded": has, "not_downloaded": not, "words_due": a.words.due().len(), "settings": {"language": if english() { "en" } else { "ne" }, "theme": a.state.theme.name(), "slow_voice": a.state.slow, "online_translation": a.state.online}});
+            let v = json!({"screen": name_of(&a.view()), "work": running(a), "downloaded": has, "not_downloaded": not, "words_due": a.words.due().len(), "settings": {"language": if english() { "en" } else { "ne" }, "theme": a.state.theme.name(), "slow_voice": a.state.rate < 1.0, "online_translation": a.state.online}});
             match p { Some(p) => with(v, if a.page().is_some() { json!({"open_page": p}) } else { json!({"last_page": p}) }), None => v }
         })),
         "go" => { on(|a| match text(o, "screen") { "words" => a.go(View::Words), "practice" => words::begin(a), "settings" => a.go(View::Settings), "teacher" => a.go(View::Teacher), _ => a.go(View::Pages) }); said("Opened.") }
@@ -198,7 +198,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             let mut all = vec![];
             for p in paras(&cut(text(o, "text"), 3000)).await { all.extend(ask("read", json!([p])).await.as_array().cloned().unwrap_or_default()) }
             if all.is_empty() { return Err("There was nothing to say.".into()) }
-            let rate = if yes(o, "slow") || on(|a| a.state.slow) { 0.8 } else { 1.0 };
+            let rate = if yes(o, "slow") { 0.8 } else { on(|a| a.state.rate) };
             let _held = hands.hold().await;
             // The next sentence is made while this one is heard
             let make = |i: usize| { let (tell, told) = once(); if let Some(s) = all.get(i) { let (s, l) = (text(s, "text").to_string(), text(s, "lang").to_string()); on(|a| a.tasks.start(async move { if let Ok(x) = tools::say(&s, &l, rate).await { tell.tell(x) } })); } told };
@@ -262,7 +262,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
                 match text(o, "setting") {
                     "language" => match v.as_str() { "ne" => set_english(false), "en" => set_english(true), _ => return Err("Only ne or en.") },
                     "theme" => a.state.theme = match v.as_str() { "auto" => Look::Auto, "light" => Look::Light, "dark" => Look::Dark, _ => return Err("Only auto, light or dark.") },
-                    "slow_voice" => a.state.slow = is, "online_translation" => a.state.online = is,
+                    "slow_voice" => a.state.rate = if is { 0.8 } else { 1.0 }, "online_translation" => a.state.online = is,
                     _ => return Err("There is no such setting."),
                 }
                 a.state.save(); a.ui.live = true;

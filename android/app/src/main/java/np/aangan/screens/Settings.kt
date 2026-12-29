@@ -31,7 +31,7 @@ fun SettingsScreen() {
             Title(t("nav.settings"))
             Setting(t("set.app"), listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
             Setting(t("set.theme"), listOf("auto", "light", "dark").map { it to t("set.$it") }, State.theme) { State.theme = it }
-            Setting(t("set.speed"), listOf(false to t("set.normal"), true to t("set.slow")), State.slow) { State.slow = it }
+            Setting(t("set.speed"), RATES.map { it to rateText(it) }, State.rate) { State.rate = it }
             Setting(t("set.notify"), listOf(true to t("set.on"), false to t("set.off")), State.notify) { State.notify = it; if (it) scope.launch { Ask.notify() } }
             Setting(t("set.online"), listOf(true to t("set.on"), false to t("set.off")), State.online) { State.online = it }
             Head(t("set.tools"), Modifier.padding(top = 20.dp))

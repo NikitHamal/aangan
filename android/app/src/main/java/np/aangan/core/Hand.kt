@@ -127,7 +127,7 @@ object Hand {
             val p = now0()
             obj("screen" to screen(), (if (page != null) "open_page" else "last_page") to p?.let { (d, n) -> about(d, n).put("read", d.pages[n].read).put("paragraphs", numbered(d.pages[n], 3500)).put("note", d.pages[n].note) },
                 "work" to running(), "downloaded" to JSONArray(tools.filter(Tools::has)), "not_downloaded" to JSONArray(tools.filterNot(Tools::has)), "words_due" to Words.due().size,
-                "settings" to obj("language" to State.app, "theme" to State.theme, "slow_voice" to State.slow, "online_translation" to State.online))
+                "settings" to obj("language" to State.app, "theme" to State.theme, "slow_voice" to (State.rate < 1f), "online_translation" to State.online))
         }
         "go" -> { Nav.go(when (o.getString("screen")) { "words" -> Route.Words; "practice" -> Route.Practise; "scan" -> Route.Scan(); "settings" -> Route.Settings; "teacher" -> Route.Teacher; else -> Route.Pages }); "Opened." }
         "list_pages" -> {
@@ -179,7 +179,7 @@ object Hand {
             own("voice")
             val all = paras(cut(o.getString("text"), 3000)).flatMap { (Tools.ask("read", it) as JSONArray).objects() }
             if (all.isEmpty()) throw Sorry("There was nothing to say.")
-            val rate = if (o.optBoolean("slow") || State.slow) .8f else 1f
+            val rate = if (o.optBoolean("slow")) .8f else State.rate
             // The next sentence is made while this one is heard
             hands.hold { coroutineScope {
                 fun make(i: Int) = all.getOrNull(i)?.let { s -> async { Tools.say(s.getString("text"), s.getString("lang"), rate) } }
@@ -231,7 +231,7 @@ object Hand {
             when (o.getString("setting")) {
                 "language" -> if (v in listOf("ne", "en")) State.app = v else throw Sorry("Only ne or en.")
                 "theme" -> if (v in listOf("auto", "light", "dark")) State.theme = v else throw Sorry("Only auto, light or dark.")
-                "slow_voice" -> State.slow = on; "online_translation" -> State.online = on
+                "slow_voice" -> State.rate = if (on) .8f else 1f; "online_translation" -> State.online = on
                 else -> throw Sorry("There is no such setting.")
             }
             "Changed."

@@ -1,9 +1,18 @@
 // What this device remembers: choices, reading progress and nothing about who is reading.
 import { place } from './net.js';
 const KEY = 'aangan', here = place.base;
-const start = { app: 'ne', theme: 'auto', both: false, online: false, slow: false, notify: false, voice: 'Leda', model: 'gemini-helium', ready: false };
+const start = { app: 'ne', theme: 'auto', both: false, online: false, rate: 1, notify: false, voice: 'Leda', model: 'gemini-helium', ready: false };
 export const state = { ...start };
-try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
+export const RATES = [0.75, 1, 1.25, 1.5];
+export const nextRate = r => RATES.find(x => x > r + 0.001) ?? RATES[0];
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+  if (!(typeof saved.rate === 'number' && Number.isFinite(saved.rate) && saved.rate > 0)) {
+    saved.rate = saved.slow === true ? 0.8 : start.rate;
+  }
+  delete saved.slow;
+  Object.assign(state, saved);
+} catch { /* storage is off: start fresh each time */ }
 
 const watchers = new Set();
 export const watch = f => { watchers.add(f); return () => watchers.delete(f); };
@@ -34,3 +43,4 @@ export function t(key, fill = {}) {
 }
 export const sizeText = n => (n < 1e6 ? t('kb', { n: Math.max(1, Math.round(n / 1e3)) }) : t('mb', { n: Math.round(n / 1e5) / 10 }));
 export const number = n => (state.app === 'ne' ? digits(n) : String(n));
+export const rateText = r => number(r) + '×';

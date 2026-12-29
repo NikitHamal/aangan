@@ -72,7 +72,7 @@ const DO = {
   async look() {
     const p = pageNow(), s = app.screen(), here = [];
     for (const id of TOOLS) if (await tools.has(id)) here.push(id);
-    return { screen: s.name, ...(p && { [p.api ? 'open_page' : 'last_page']: { ...about(p.doc, p.n), read: p.doc.pages[p.n].state === 'read', paragraphs: numbered(p.doc.pages[p.n], 3500), ...(p.doc.pages[p.n].note && { note: p.doc.pages[p.n].note }) } }), work: running(), downloaded: here, not_downloaded: TOOLS.filter(x => !here.includes(x)), words_due: words.due().length, settings: { language: state.app, theme: state.theme, slow_voice: state.slow, online_translation: state.online } };
+    return { screen: s.name, ...(p && { [p.api ? 'open_page' : 'last_page']: { ...about(p.doc, p.n), read: p.doc.pages[p.n].state === 'read', paragraphs: numbered(p.doc.pages[p.n], 3500), ...(p.doc.pages[p.n].note && { note: p.doc.pages[p.n].note }) } }), work: running(), downloaded: here, not_downloaded: TOOLS.filter(x => !here.includes(x)), words_due: words.due().length, settings: { language: state.app, theme: state.theme, slow_voice: state.rate < 1, online_translation: state.online } };
   },
   async go({ screen }) { app.go({ practice: 'words/practise' }[screen] || screen); return 'Opened.'; },
   async list_pages({ search }) {
@@ -130,7 +130,7 @@ const DO = {
   },
   async say({ text, slow }, hands) {
     await own('voice');
-    const all = typed(cut(String(text), 3000)).flatMap(x => sentences(x.t)), make = s => s && tools.say(s, langOf(s), slow || state.slow ? .8 : 1);
+    const all = typed(cut(String(text), 3000)).flatMap(x => sentences(x.t)), make = s => s && tools.say(s, langOf(s), slow ? 0.8 : state.rate);
     if (!all.length) throw new Sorry('There was nothing to say.');
     // The next sentence is made while this one is heard
     return (await hands.hold(async () => { let next = make(all[0]); for (let i = 0; i < all.length; i++) { const now = await next; next = make(all[i + 1]); next?.catch?.(() => {}); if (!await sound.playSpeech(now)) return false; } return true; })) ? 'Said.' : 'It was stopped.';
@@ -182,7 +182,7 @@ const DO = {
   },
   async get_tool({ tool }) { if (!TOOLS.includes(tool)) throw new Sorry('There is no such tool.'); await own(tool); return 'Downloaded.'; },
   async set({ setting, value }) {
-    const on = /^(on|true|yes)$/i.test(value), change = { language: { app: value }, theme: { theme: value }, slow_voice: { slow: on }, online_translation: { online: on } }[setting];
+    const on = /^(on|true|yes)$/i.test(value), change = { language: { app: value }, theme: { theme: value }, slow_voice: { rate: on ? 0.8 : 1 }, online_translation: { online: on } }[setting];
     if (!change || (setting === 'language' && !['ne', 'en'].includes(value)) || (setting === 'theme' && !['auto', 'light', 'dark'].includes(value))) throw new Sorry('There is no such setting or value.');
     set(change); return 'Changed.';
   },

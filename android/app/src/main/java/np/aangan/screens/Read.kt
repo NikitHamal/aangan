@@ -128,7 +128,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             clean(); hearing = true
             try { coroutineScope {
                 val line = sents.let { it.subList(0, minOf(it.size.toLong(), from.toLong() + count).toInt()) }
-                suspend fun make(i: Int) = line.getOrNull(i)?.let { try { Tools.say(it.text, it.lang, if (State.slow) .8f else 1f) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { null } }
+                suspend fun make(i: Int) = line.getOrNull(i)?.let { try { Tools.say(it.text, it.lang, State.rate) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { null } }
                 var ready = async { make(from) }
                 for (i in from until line.size) {
                     val speech = ready.await()
@@ -258,14 +258,32 @@ fun ReadScreen(id: String, at: Int?) {
             if (!pictured || !r.photo) Written(r, Modifier.weight(1f).fillMaxWidth())
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-        Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().padding(8.dp, 6.dp), Arrangement.SpaceAround) {
+        Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().padding(8.dp, 6.dp), Arrangement.SpaceAround, Alignment.CenterVertically) {
             val m = Modifier.weight(1f)
             Act("translate", t("page.translate"), m, if (State.both) palette.indigo else null) { State.both = !State.both; r.translate() }
             Act("mic", t("reader.aloud"), m) { if (r.blocks.isNotEmpty()) r.aloud(0) }
             Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = true, round = r.hearing) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
+            SpeedPill()
             Act("write", t("page.note"), m) { r.note() }
         }
     }
+}
+
+@Composable
+private fun SpeedPill() {
+    val label = rateText(State.rate)
+    val on = kotlin.math.abs(State.rate - 1f) > 0.001f
+    val corner by animateDpAsState(if (on) 22.dp else 12.dp, open(350))
+    val shape = RoundedCornerShape(corner)
+    Box(
+        Modifier.padding(horizontal = 2.dp)
+            .press(label = t("page.speed", "rate" to label)) { State.rate = nextRate(State.rate) }
+            .heightIn(min = 44.dp).widthIn(min = 44.dp)
+            .clip(shape)
+            .background(if (on) palette.voice.fill else palette.surface2)
+            .padding(horizontal = 10.dp),
+        Alignment.Center,
+    ) { Text(label, Type.label, if (on) palette.voice.ink else palette.ink, lines = 1) }
 }
 
 @Composable
