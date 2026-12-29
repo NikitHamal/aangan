@@ -88,7 +88,7 @@ impl App {
         let l = text(label, SMALL, p.ink).grow();
         row(12.0, vec![mark, l]).align(Side::Start).full().least(0.0, 44.0).pad(0.0, 6.0).on(&mut self.ui, name, f)
     }
-    pub fn link(&mut self, name: Id, label: impl Into<String>, style: Type, color: Color, f: impl Fn(&mut App) + 'static) -> El { stack(vec![text(label, style, color).under()]).justify(Side::Mid).least(0.0, 32.0).on(&mut self.ui, name, f) }
+    pub fn link(&mut self, name: Id, label: impl Into<String>, style: Type, color: Color, f: impl Fn(&mut App) + 'static) -> El { stack(vec![text(label, style, color).under()]).justify(Side::Mid).least(0.0, 44.0).on(&mut self.ui, name, f) }
 }
 
 impl Ui {

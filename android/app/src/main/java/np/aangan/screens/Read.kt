@@ -237,18 +237,19 @@ fun ReadScreen(id: String, at: Int?) {
     LaunchedEffect(r) { r.open() }
     DisposableEffect(r) { onDispose { r.speaking = false; if (Hand.page === r) Hand.page = null } }
     val wide = wide() && LocalSpace.current.width > LocalSpace.current.height
+    val small = LocalSpace.current.width < 360
     val pictured = doc.from == "scan" || doc.from == "pdf"
     val busy = r.stage == Stage.opening || r.stage == Stage.reading
+    val hasText = r.stage == Stage.ready && r.blocks.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = gutter() - 10.dp, end = gutter() - 10.dp), Arrangement.spacedBy(if (wide) 12.dp else 2.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = if (small) 4.dp else gutter() - 10.dp), Arrangement.spacedBy(if (wide) 12.dp else if (small) 0.dp else 2.dp), Alignment.CenterVertically) {
             IconButton("close", t("close")) { Nav.back() }
             Text(doc.name, Type.name, modifier = Modifier.weight(1f), lines = 1)
             if (pictured && !wide) IconButton(if (r.photo) "text" else "image", t("page.swap")) { r.photo = !r.photo }
             if (doc.pages.size > 1) {
-                val small = LocalSpace.current.width < 360
-                IconButton("back", t("page.before"), size = if (small) 36.dp else 44.dp, tint = if (r.n == 0) palette.surface3 else palette.ink) { r.turn(-1) }
-                Text(t("page.of", "n" to r.n + 1, "total" to doc.pages.size), if (small) Type.compact else Type.small, palette.third)
-                IconButton("next", t("page.after"), size = if (small) 36.dp else 44.dp, tint = if (r.n == doc.pages.lastIndex) palette.surface3 else palette.ink) { r.turn(1) }
+                IconButton("back", t("page.before"), tint = if (r.n == 0) palette.surface3 else palette.ink) { r.turn(-1) }
+                Text(if (small) "${number(r.n + 1)}/${number(doc.pages.size)}" else t("page.of", "n" to r.n + 1, "total" to doc.pages.size), if (small) Type.compact else Type.small, palette.third, lines = 1)
+                IconButton("next", t("page.after"), tint = if (r.n == doc.pages.lastIndex) palette.surface3 else palette.ink) { r.turn(1) }
             }
             IconButton("more", t("page.menu")) { r.more() }
         }
@@ -260,16 +261,16 @@ fun ReadScreen(id: String, at: Int?) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
         Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().padding(8.dp, 6.dp), Arrangement.SpaceAround) {
             val m = Modifier.weight(1f)
-            Act("translate", t("page.translate"), m, if (State.both) palette.indigo else null) { State.both = !State.both; r.translate() }
-            Act("mic", t("reader.aloud"), m) { if (r.blocks.isNotEmpty()) r.aloud(0) }
-            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = true, round = r.hearing) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
+            Act("translate", t("page.translate"), m, if (hasText && State.both) palette.indigo else null, enabled = hasText) { State.both = !State.both; r.translate() }
+            Act("mic", t("reader.aloud"), m, enabled = hasText) { if (r.blocks.isNotEmpty()) r.aloud(0) }
+            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = hasText, round = r.hearing, enabled = hasText) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
             Act("write", t("page.note"), m) { r.note() }
         }
     }
 }
 
 @Composable
-private fun Act(icon: String, name: String, modifier: Modifier, tone: Tone? = null, gold: Boolean = false, round: Boolean = tone != null, onClick: () -> Unit) = Column(modifier.press(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+private fun Act(icon: String, name: String, modifier: Modifier, tone: Tone? = null, gold: Boolean = false, round: Boolean = tone != null, enabled: Boolean = true, onClick: () -> Unit) = Column(modifier.press(enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.padding(vertical = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
     val corner by animateDpAsState(if (round) 20.dp else 12.dp, open(350))
     val shape = RoundedCornerShape(corner)
     Box(Modifier.size(60.dp, 40.dp).clip(shape).background(if (gold) Action else tone?.fill ?: Color.Transparent).then(if (gold) Modifier.border(1.5.dp, Gold, shape) else Modifier), Alignment.Center) { Icon(icon, if (gold) Color.White else tone?.ink ?: palette.second) }
