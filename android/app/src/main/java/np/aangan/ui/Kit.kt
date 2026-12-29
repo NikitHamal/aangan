@@ -237,6 +237,7 @@ fun Modifier.arrive(order: Int, key: Any? = Unit): Modifier {
 object Pictures {
     private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
     fun peek(key: String): ImageBitmap? = cache.get(key)
+    fun remove(key: String) { cache.remove(key) }
     fun clear() = cache.evictAll()
     fun decode(data: ByteArray, wide: Int): ImageBitmap? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }

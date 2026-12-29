@@ -50,9 +50,8 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /** The back camera through the old interface, which every device from Android 5 on has. */
-private class Taken(val shot: Shot, val face: ImageBitmap)
 // A small grey picture of the page, to tell whether it is the one that was just taken
-private fun glance(flat: Bitmap): FloatArray { val s = Bitmap.createScaledBitmap(flat, 24, 32, true); val p = IntArray(768); s.getPixels(p, 0, 24, 0, 0, 24, 32); val g = FloatArray(768) { (p[it] shr 8 and 255).toFloat() }; val m = g.average().toFloat(); return FloatArray(768) { g[it] - m } }
+private fun glance(flat: Bitmap): FloatArray { val s = Bitmap.createScaledBitmap(flat, 24, 32, true); val p = IntArray(768); s.getPixels(p, 0, 24, 0, 0, 24, 32); s.recycle(); val g = FloatArray(768) { (p[it] shr 8 and 255).toFloat() }; val m = g.average().toFloat(); return FloatArray(768) { g[it] - m } }
 private fun differs(a: FloatArray?, b: FloatArray?) = a == null || b == null || a.indices.sumOf { abs(a[it] - b[it]).toDouble() } / 768 > 7
 
 /** The scanner: point at a page and hold still. It finds the sheet, takes it, and waits for the next one. */
@@ -66,30 +65,40 @@ fun ScanScreen(into: String?) {
     val camera = remember { Camera(context.applicationContext) }
     DisposableEffect(Unit) { onDispose { camera.close() } }
     LaunchedEffect(camera.failed) { if (camera.failed) { Overlay.say(t("scan.denied")); Nav.back() } }
-    val taken = remember { mutableStateListOf<Taken>() }
+    val taken = remember { mutableStateListOf<PendingPage>() }
     var auto by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<FloatArray?>(null) }
     var still by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var seen by remember { mutableStateOf<FloatArray?>(null) }
+    var retakeAt by remember { mutableStateOf<Int?>(null) }
     val flash = remember { Animatable(0f) }
     val list = rememberLazyListState()
 
     suspend fun take() {
-        if (busy) return
+        if (busy || Overlay.sheet != null) return
         busy = true; still = 0
         try {
             val whole = camera.take() ?: return
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             scope.launch { flash.snapTo(.75f); flash.animateTo(0f, tween(350)) }
             val one = withContext(Dispatchers.Default) {
-                val quad = Bring.corners(whole)
-                val flat = Bring.flatten(whole, quad)
-                seen = if (quad != null) glance(flat) else null
-                Taken(Bring.shot(flat), Bitmap.createScaledBitmap(flat, maxOf(1, 220 * flat.width / flat.height), 220, true).asImageBitmap())
+                try {
+                    val pending = Bring.prepare(whole)
+                    val quad = Bring.corners(whole)
+                    seen = if (quad != null) { val f = Bring.flatten(whole, quad, 320); try { glance(f) } finally { f.recycle() } } else null
+                    pending
+                } finally { whole.recycle() }
             }
-            taken += one
-            list.animateScrollToItem(taken.lastIndex)
+            val slot = retakeAt
+            if (slot != null && slot in taken.indices) {
+                taken[slot] = one
+                retakeAt = null
+                list.animateScrollToItem(slot)
+            } else {
+                taken += one
+                list.animateScrollToItem(taken.lastIndex)
+            }
         } catch (e: OutOfMemoryError) { Overlay.say(t("bring.bad")) } finally { busy = false }
     }
     LaunchedEffect(allowed) {
@@ -97,14 +106,14 @@ fun ScanScreen(into: String?) {
         var wait = 0L
         while (isActive) {
             delay(110)
-            if (busy) continue
+            if (busy || Overlay.sheet != null) continue
             val (now, small) = withContext(Dispatchers.Default) { camera.look()?.let { Bring.corners(it) to it } } ?: continue
             val before = last
             val moved = if (now != null && before != null) (0..3).maxOf { hypot(now[it * 2] - before[it * 2], now[it * 2 + 1] - before[it * 2 + 1]) } else 1f
             still = if (moved < .018f) still + 1 else 0
             last = now; sheet = now
             if (auto && still >= 6 && now != null && SystemClock.uptimeMillis() > wait) {
-                if (differs(withContext(Dispatchers.Default) { glance(Bring.flatten(small, now, 320)) }, seen)) take()
+                if (differs(withContext(Dispatchers.Default) { val f = Bring.flatten(small, now, 320); try { glance(f) } finally { f.recycle() } }, seen)) take()
                 wait = SystemClock.uptimeMillis() + 1200; still = 0; last = null
             }
         }
@@ -131,9 +140,16 @@ fun ScanScreen(into: String?) {
             itemsIndexed(taken, { _, x -> System.identityHashCode(x) }) { i, x ->
                 val come = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { come.animateTo(1f, open(450)) }
-                Box(Modifier.animateItem().graphicsLayer { alpha = come.value; translationY = (1 - come.value) * -60.dp.toPx(); val s = 1.6f - .6f * come.value; scaleX = s; scaleY = s }.press(label = t("scan.remove", "n" to i + 1)) { taken.remove(x) }.height(76.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = t("scan.remove", "n" to i + 1) }) {
-                    Image(x.face, null, Modifier.fillMaxHeight(), contentScale = ContentScale.FillHeight)
-                    Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color(0xFF0B0C10)), Alignment.Center) { Icon("close", Color.White, 14.dp) }
+                Box(Modifier.animateItem().graphicsLayer { alpha = come.value; translationY = (1 - come.value) * -60.dp.toPx(); val s = 1.6f - .6f * come.value; scaleX = s; scaleY = s }.press(label = t("scan.review.page", "n" to i + 1)) {
+                    openReviewSheet(
+                        items = taken,
+                        startIndex = i,
+                        isImport = false,
+                        onRetake = { slot, close -> retakeAt = slot; close() },
+                        onDone = { close -> close() },
+                    )
+                }.height(76.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = t("scan.review.page", "n" to i + 1) }) {
+                    Image(x.thumb, null, Modifier.fillMaxHeight(), contentScale = ContentScale.FillHeight)
                 }
             }
         }
@@ -144,7 +160,7 @@ fun ScanScreen(into: String?) {
                 if (taken.isNotEmpty()) Button(t("scan.done", "n" to taken.size), look = Look.gold, enabled = !busy) {
                     busy = true
                     scope.launch {
-                        val shots = taken.map { it.shot }
+                        val shots = withContext(Dispatchers.Default) { taken.map { if (it.dirty) Bring.reflatten(it).shot else it.shot } }
                         val doc = into?.let(Docs::find)
                         if (doc != null) { val from = doc.pages.size; Docs.addPages(doc, shots.map { Page(it.w, it.h) }, shots.map { it.picture }); Nav.go(Route.Pages); Nav.go(Route.Read(doc.id, from)) }
                         else { val fresh = Bring.shots(shots); Nav.swap(Route.Read(fresh.id)) }

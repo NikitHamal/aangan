@@ -1,6 +1,7 @@
 // A page: read it, hear it, see it in the other language, look up its words, and read it back.
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
+import { rotateBlob } from '../scan.js';
 import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
@@ -183,6 +184,22 @@ export default async function page({ id, extra, go, back }) {
   };
   const drawText2 = () => { const at = text.scrollTop; picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation(); text.scrollTop = at; };
   const turn = way => { if (n + way < 0 || n + way >= doc.pages.length) return; n += way; history.replaceState(history.state, '', `#/page/${doc.id}/${n + 1}`); draw(); if (!calm()) move(text, [{ opacity: 0, transform: `translateX(${way * 30}px)` }, { opacity: 1, transform: 'none' }], 350); };
+  const rotateCurrent = async () => {
+    const mine = n, p = doc.pages[mine];
+    const current = await docs.picture(doc.id, mine);
+    if (!current || over) return;
+    stop(); recorder?.stop(); recorder = null;
+    try {
+      const { blob, w, h } = await rotateBlob(current, 1);
+      if (over) return;
+      await docs.setPicture(doc.id, mine, blob);
+      p.w = w; p.h = h;
+      p.paras = [];
+      p.state = 'new';
+      await docs.save(doc);
+      if (mine === n && !over) draw();
+    } catch (e) { console.error(e); say(t('bring.bad')); }
+  };
   const more = () => {
     const out = () => doc.pages.map(p => (p.paras || []).map(x => x.t + (state.both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
     const work = (label, i, make) => el('button', { type: 'button', onclick: async () => { box.close(); if (doc.from !== 'pdf' && doc.pages.some(p => p.state !== 'read') && !await need('eye', true)) return; if (!await make()) say(t('job.nothing')); } }, icon(i), t(label));
@@ -192,6 +209,7 @@ export default async function page({ id, extra, go, back }) {
       doc.pages.length > 1 && work('page.translateall', 'translate', async () => await canTranslate(langOf(docs.textOf(doc.pages.find(p => p.paras?.length) || {})), true) ? jobs.translateAll(doc) : true),
       el('button', { type: 'button', onclick: () => { box.close(); const input = el('input', { type: 'text', value: doc.title, maxLength: 80, 'aria-label': t('page.rename') }), b = sheet(t('page.rename'), el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); doc.title = input.value.trim(); await docs.save(doc); title.textContent = bring.nameOf(doc); b.close(); } }, input, el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('save'))))); input.focus(); } }, icon('write'), t('page.rename')),
       doc.from === 'scan' && el('button', { type: 'button', onclick: () => { box.close(); go('scan/' + doc.id); } }, icon('camera'), t('page.more')),
+      doc.from === 'scan' && el('button', { type: 'button', onclick: async () => { box.close(); await rotateCurrent(); } }, icon('again'), t('page.rotate')),
       el('button', { type: 'button', onclick: async () => { await navigator.clipboard?.writeText(out()).then(() => say(t('page.copied')), () => {}); box.close(); } }, icon('copy'), t('page.copy')),
       el('button', { type: 'button', onclick: () => { saveFile(new Blob([out()], { type: 'text/plain;charset=utf-8' }), bring.nameOf(doc).replace(/[\\/:*?"<>|\s]+/g, '-') + '.txt'); box.close(); } }, icon('share'), t('page.export')),
       doc.source && el('a', { href: doc.source, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), t('page.source')),

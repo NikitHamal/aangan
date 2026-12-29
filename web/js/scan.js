@@ -59,9 +59,9 @@ export function flatten(source, sw, sh, quad, most = 1700) {
     return canvas;
   }
   const q = quad.map(([x, y]) => [x * sw, y * sh]), len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  let w = Math.max(len(q[0], q[1]), len(q[3], q[2])), h = Math.max(len(q[0], q[3]), len(q[1], q[2]));
+  let w = Math.max(1, len(q[0], q[1]), len(q[3], q[2])), h = Math.max(1, len(q[0], q[3]), len(q[1], q[2]));
   const k = Math.min(1, most / Math.max(w, h));
-  w = Math.round(w * k); h = Math.round(h * k);
+  w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
   const [a, b, d, e, f, g, i, j] = solve([[0, 0], [w, 0], [w, h], [0, h]], q);
   const from = document.createElement('canvas'); from.width = sw; from.height = sh;
   const s = from.getContext('2d', { willReadFrequently: true }); s.drawImage(source, 0, 0, sw, sh);
@@ -76,3 +76,57 @@ export function flatten(source, sw, sh, quad, most = 1700) {
   return canvas;
 }
 export const jpeg = (canvas, quality = .82) => new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+export const fullQuad = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+/** Copies source onto a canvas bounded to at most `most` pixels on its long side. */
+export function bound(source, sw, sh, most = 1700) {
+  const k = Math.min(1, most / Math.max(sw, sh));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sw * k)); canvas.height = Math.max(1, Math.round(sh * k));
+  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/** Rotates a normalized 4-corner quad clockwise by `turns` 90-degree steps, keeping top-left at index 0. */
+export function rotateQuad(quad, turns = 1) {
+  let q = quad.map(([x, y]) => [x, y]);
+  for (let n = ((turns % 4) + 4) % 4; n > 0; n--) q = [3, 0, 1, 2].map(i => [1 - q[i][1], q[i][0]]);
+  return q;
+}
+
+/** Rotates a canvas or image clockwise by `turns` 90-degree steps. */
+export function rotateCanvas(source, sw, sh, turns = 1) {
+  const n = ((turns % 4) + 4) % 4, canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  canvas.width = n % 2 ? sh : sw; canvas.height = n % 2 ? sw : sh;
+  c.translate(canvas.width / 2, canvas.height / 2);
+  c.rotate(n * Math.PI / 2);
+  c.drawImage(source, -sw / 2, -sh / 2, sw, sh);
+  return canvas;
+}
+
+/** Decodes an image Blob or File without requiring modern-only APIs. */
+export async function decodeBlob(blob) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch {}
+    try { return await createImageBitmap(blob); } catch {}
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    return await new Promise((ok, bad) => {
+      const img = new Image();
+      img.onload = () => ok(img);
+      img.onerror = bad;
+      img.src = url;
+    });
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Rotates a JPEG blob 90 degrees clockwise and returns the new blob with updated dimensions. */
+export async function rotateBlob(blob, turns = 1) {
+  const img = await decodeBlob(blob);
+  try {
+    const sw = img.width || img.naturalWidth, sh = img.height || img.naturalHeight;
+    const rotated = rotateCanvas(img, sw, sh, turns);
+    return { blob: await jpeg(rotated), w: rotated.width, h: rotated.height };
+  } finally { img.close?.(); }
+}

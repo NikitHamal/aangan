@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
         if (files.isEmpty() && text.isEmpty()) return
         State.ready = true
         if (Nav.now == Route.Start) Nav.go(Route.Pages)
+        if (files.isNotEmpty() && Bring.isAllImages(this, files)) { openImportReview(this, lifecycleScope, files); return }
         lifecycleScope.launch { opening { if (files.isNotEmpty()) Bring.files(this@MainActivity, files) else Regex("https?://\\S+").find(text).let { link -> if (link != null && text.length - link.value.length < 200) Bring.link(this@MainActivity, link.value) else Bring.text("", text) } } }
     }
 }

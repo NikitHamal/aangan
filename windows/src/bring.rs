@@ -1,20 +1,117 @@
 //! The ways in: photos, a PDF, a link, or text. Each makes a document. Reading print waits until a page is opened.
 use crate::{app::App, docs::{Doc, Fresh, Page, Para}, net::{request, Ask}, pdf, task::{away, on}, tools::{self, ask}, ui::{image, parts::need}};
 use serde_json::{json, Value};
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::{Path, PathBuf}, rc::Rc, sync::Arc};
 
 /// What went wrong: bad, empty or nolink, which name the message for the reader. "" when they closed the question.
 pub type Wrong = &'static str;
 pub const MOST: usize = 1700;
 
+#[derive(Clone)]
 pub struct Shot { pub jpeg: Vec<u8>, pub w: usize, pub h: usize }
+
+/// A pending photo kept with its bounded pre-flatten frame (<=1700px) and editable 4-corner quad until confirmed.
+#[derive(Clone)]
+pub struct Pending {
+    pub raw_jpeg: Arc<Vec<u8>>,
+    pub raw_w: usize,
+    pub raw_h: usize,
+    pub quad: [f32; 8],
+    pub turns: u8,
+    pub dirty: bool,
+    pub shot: Shot,
+    pub rev: u64,
+}
+
+pub fn full_quad() -> [f32; 8] { [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0] }
+
+/// Rotates a normalized 4-corner quad 90 degrees clockwise, keeping top-left at index 0.
+pub fn rotate_quad(q: [f32; 8]) -> [f32; 8] {
+    let order = [3usize, 0, 1, 2];
+    let mut out = [0f32; 8];
+    for (i, &src) in order.iter().enumerate() {
+        out[i * 2] = 1.0 - q[src * 2 + 1];
+        out[i * 2 + 1] = q[src * 2];
+    }
+    out
+}
+
+/// Decodes a photo, bounds the pre-flatten frame to MOST px, detects corners, and flattens once.
+pub fn prepare_photo(d: &[u8]) -> Option<Pending> {
+    let pre = image::smaller(image::decode(d)?, MOST);
+    let detected = tools::corners(&pre.rgba, pre.w, pre.h);
+    let quad = detected.unwrap_or_else(full_quad);
+    let (px, w, h) = tools::flatten_with(&pre.rgba, pre.w, pre.h, detected, MOST);
+    let raw_jpeg = Arc::new(image::jpeg(&pre));
+    let shot = Shot { jpeg: image::jpeg(&image::Raw { w, h, rgba: px }), w, h };
+    Some(Pending { raw_jpeg, raw_w: pre.w, raw_h: pre.h, quad, turns: 0, dirty: false, shot, rev: 1 })
+}
+
+/// Produces the rotated pre-flatten JPEG bytes for previewing in the review sheet.
+pub fn preview_jpeg(raw_jpeg: &[u8], turns: u8) -> Option<Vec<u8>> {
+    if turns % 4 == 0 { return Some(raw_jpeg.to_vec()) }
+    let r = image::decode(raw_jpeg)?;
+    Some(image::jpeg(&image::rotate_cw(&r, turns)))
+}
+
+/// Re-flattens a pending photo from its bounded pre-flatten frame using its current rotation and quad.
+pub fn reflatten(p: &mut Pending) -> Option<()> {
+    if !p.dirty { return Some(()) }
+    let r = image::decode(&p.raw_jpeg)?;
+    let oriented = image::rotate_cw(&r, p.turns);
+    let (px, w, h) = tools::flatten_with(&oriented.rgba, oriented.w, oriented.h, Some(p.quad), MOST);
+    p.shot = Shot { jpeg: image::jpeg(&image::Raw { w, h, rgba: px }), w, h };
+    p.dirty = false;
+    Some(())
+}
+
 /// The paper in a photo, laid flat and turned the right way up.
 fn photo(d: &[u8]) -> Option<Shot> {
     let r = image::smaller(image::decode(d)?, 3600);
     let (px, w, h) = tools::flat(&r.rgba, r.w, r.h, MOST);
     Some(Shot { jpeg: image::jpeg(&image::Raw { w, h, rgba: px }), w, h })
 }
-fn is_picture(d: &[u8]) -> bool { d.starts_with(&[0xFF, 0xD8]) || d.starts_with(b"\x89PNG") || d.len() > 12 && d.starts_with(b"RIFF") && &d[8..12] == b"WEBP" }
+pub fn is_picture(d: &[u8]) -> bool { d.starts_with(&[0xFF, 0xD8]) || d.starts_with(b"\x89PNG") || d.len() > 12 && d.starts_with(b"RIFF") && &d[8..12] == b"WEBP" }
+pub fn is_picture_path(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).map(|s| matches!(s.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp")).unwrap_or(false)
+}
+
+pub async fn load_pictures(paths: Vec<PathBuf>) -> Result<Vec<Pending>, Wrong> {
+    let mut raw_files = vec![];
+    for p in paths.into_iter().take(60) {
+        let data = away(move || std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() < 300 << 20).and_then(|_| std::fs::read(&p).ok())).await.ok_or("bad")?;
+        if !is_picture(&data) { return Err("bad") }
+        raw_files.push(data);
+    }
+    if raw_files.is_empty() { return Err("bad") }
+    away(move || raw_files.iter().map(|d| prepare_photo(d)).collect::<Option<Vec<_>>>()).await.ok_or("bad")
+}
+
+pub fn commit_shots(shots: Vec<Shot>) -> Result<Rc<Doc>, Wrong> {
+    add(Fresh { from: "scan", pages: shots.iter().map(|s| Page::new(s.w, s.h)).collect(), pictures: shots.into_iter().map(|s| s.jpeg).collect(), ..Fresh::default() })
+}
+
+/// Rotates a saved scan page 90 degrees clockwise, clears OCR text/translations, resets state to new, and saves doc.json.
+pub async fn rotate_page(doc: &Rc<Doc>, n: usize) -> Result<(), Wrong> {
+    let path = on(|a| a.docs.picture(doc, n));
+    let path_read = path.clone();
+    let (jpeg, w, h) = away(move || {
+        let bytes = std::fs::read(&path_read).ok()?;
+        let raw = image::decode(&bytes)?;
+        let rotated = image::rotate_cw(&raw, 1);
+        let out = image::jpeg(&rotated);
+        crate::store::write(&path_read, &out).ok()?;
+        Some((out, rotated.w, rotated.h))
+    }).await.ok_or("bad")?;
+    let _ = jpeg;
+    let page = doc.at(n);
+    page.w.set(w);
+    page.h.set(h);
+    page.paras.borrow_mut().clear();
+    page.read.set(false);
+    on(|a| a.docs.save(doc));
+    Ok(())
+}
 
 /// A picture for the teacher: base64 JPEG, small enough to send.
 pub async fn small(d: Vec<u8>, most: usize) -> Option<String> { away(move || Some(crate::net::to_base64(&image::jpeg(&image::smaller(image::decode(&d)?, most))))).await }
@@ -143,5 +240,42 @@ fn decode(kind: &str, d: &[u8]) -> String {
     match find(&kind.to_lowercase()).or_else(|| find(&head)).as_deref() {
         Some("iso-8859-1" | "windows-1252" | "latin1") if std::str::from_utf8(d).is_err() => d.iter().map(|b| char::from(*b)).collect(),
         _ => String::from_utf8_lossy(d).into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotates_quad_and_reflatten_swaps_dimensions() {
+        let q = [0.1, 0.2, 0.8, 0.2, 0.8, 0.9, 0.1, 0.9];
+        let r = rotate_quad(q);
+        // Old bottom-left (0.1, 0.9) -> new top-left (1 - 0.9, 0.1) = (0.1, 0.1)
+        assert!((r[0] - 0.1).abs() < 1e-5 && (r[1] - 0.1).abs() < 1e-5);
+        // Old top-left (0.1, 0.2) -> new top-right (0.8, 0.1)
+        assert!((r[2] - 0.8).abs() < 1e-5 && (r[3] - 0.1).abs() < 1e-5);
+
+        let raw = image::Raw { w: 120, h: 80, rgba: vec![240u8; 120 * 80 * 4] };
+        let jpg = image::jpeg(&raw);
+        let mut pending = prepare_photo(&jpg).expect("prepare_photo");
+        assert_eq!((pending.raw_w, pending.raw_h), (120, 80));
+        let (w0, h0) = (pending.shot.w, pending.shot.h);
+        pending.turns = 1;
+        pending.quad = rotate_quad(pending.quad);
+        pending.dirty = true;
+        reflatten(&mut pending).expect("reflatten");
+        assert_eq!((pending.shot.w, pending.shot.h), (h0, w0));
+        assert!(pending.shot.h > pending.shot.w);
+    }
+
+    #[test]
+    fn rotate_cw_swaps_dimensions_and_pixels() {
+        // 2x1 image: left red, right blue -> rotated 90 CW becomes 1x2: top red, bottom blue
+        let raw = image::Raw { w: 2, h: 1, rgba: vec![255, 0, 0, 255, 0, 0, 255, 255] };
+        let rot = image::rotate_cw(&raw, 1);
+        assert_eq!((rot.w, rot.h), (1, 2));
+        assert_eq!(&rot.rgba[0..4], &[255, 0, 0, 255]);
+        assert_eq!(&rot.rgba[4..8], &[0, 0, 255, 255]);
     }
 }

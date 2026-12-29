@@ -45,6 +45,47 @@ fn turned(r: Raw, how: u32) -> Raw {
     Raw { w: nw, h: nh, rgba: out }
 }
 
+/// Rotates an RGBA image clockwise by `turns` 90-degree steps.
+pub fn rotate_cw(r: &Raw, turns: u8) -> Raw {
+    let (w, h) = (r.w, r.h);
+    match turns % 4 {
+        0 => Raw { w, h, rgba: r.rgba.clone() },
+        1 => {
+            let mut out = Vec::with_capacity(r.rgba.len());
+            for y in 0..w {
+                for x in 0..h {
+                    let sx = y;
+                    let sy = h - 1 - x;
+                    out.extend_from_slice(&r.rgba[(sy * w + sx) * 4..][..4]);
+                }
+            }
+            Raw { w: h, h: w, rgba: out }
+        }
+        2 => {
+            let mut out = Vec::with_capacity(r.rgba.len());
+            for y in 0..h {
+                for x in 0..w {
+                    let sx = w - 1 - x;
+                    let sy = h - 1 - y;
+                    out.extend_from_slice(&r.rgba[(sy * w + sx) * 4..][..4]);
+                }
+            }
+            Raw { w, h, rgba: out }
+        }
+        _ => {
+            let mut out = Vec::with_capacity(r.rgba.len());
+            for y in 0..w {
+                for x in 0..h {
+                    let sx = w - 1 - y;
+                    let sy = x;
+                    out.extend_from_slice(&r.rgba[(sy * w + sx) * 4..][..4]);
+                }
+            }
+            Raw { w: h, h: w, rgba: out }
+        }
+    }
+}
+
 /// Sized to fill the box (cut at the sides and below) or to fit inside it.
 pub fn sized(r: &Raw, w: usize, h: usize, crop: bool) -> Bitmap {
     let b = Bitmap::from_rgba(r.w, r.h, &r.rgba);

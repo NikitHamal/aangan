@@ -88,7 +88,15 @@ impl App {
     pub fn close_only(&mut self, serial: u64) { if serial != 0 && self.sheet() == serial { self.close() } }
 
     /// Opens files that were dropped on the window or handed over by the system.
-    pub fn open_files(&mut self, all: Vec<PathBuf>) { if !all.is_empty() { self.state.ready = true; self.state.save(); self.tasks.start(async move { pages::opening(crate::bring::files(all)).await; }); } }
+    pub fn open_files(&mut self, all: Vec<PathBuf>) {
+        if all.is_empty() { return }
+        self.state.ready = true; self.state.save();
+        if all.iter().all(|p| crate::bring::is_picture_path(p)) {
+            pages::review_pictures(self, all);
+        } else {
+            self.tasks.start(async move { pages::opening(crate::bring::files(all)).await; });
+        }
+    }
 
     /// Takes in finished work. `now` is in milliseconds. True when there was some.
     pub fn work(&mut self, now: f64) -> bool {

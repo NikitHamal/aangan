@@ -115,7 +115,9 @@ const DO = {
     await own('eye');
     const seen = await hands.picture(), files = seen ? [seen] : await choose(t('ask.photo'), 'image/*', true);
     if (!files.length) return 'The reader chose no photo.';
-    const d = await bring.photos(files), p = await bring.read(d, 0);
+    const d = await bring.photos(files, { review: !seen });
+    if (!d) return 'The reader chose no photo.';
+    const p = await bring.read(d, 0);
     if (!p.paras.length) { await docs.remove(d.id); throw new Sorry('No print could be read in the picture. Ask them to come closer, hold still and use more light.'); }
     // While the camera is on the call stays on the screen, or the camera would close
     if (!(seen && hands.live)) app.go('page/' + d.id); else opened(d, 0);
@@ -125,6 +127,7 @@ const DO = {
     const files = await choose(t('ask.file'), 'application/pdf,image/*,text/plain,.txt,.md', true);
     if (!files.length) return 'The reader chose nothing.';
     let d; try { d = await bring.files(files); } catch (e) { console.warn(e); throw new Sorry('This file could not be read.'); }
+    if (!d) return 'The reader chose nothing.';
     app.go('page/' + d.id);
     return { ...about(d, 0), ...(d.pages[0].state === 'read' ? { paragraphs: numbered(d.pages[0], 4000) } : { note: 'It is open. read_page gives its text.' }) };
   },

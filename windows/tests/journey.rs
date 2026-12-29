@@ -120,9 +120,28 @@ fn engines() {
     k.app.go(View::Pages);
     fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/art/sample.jpg"), k.dir.join("photo.jpg")).unwrap();
     k.app.state.ready = true;
-    k.tap(&t("bring.scan")); k.wait("the photo read", |a| a.page().is_some_and(|p| p.settled())); k.shot("photo");
+    k.tap(&t("bring.scan"));
+    k.wait("the review sheet", |a| a.ui.act_of(&tf("scan.done", &[("n", number(1))])).is_some());
+    k.tap(&tf("scan.done", &[("n", number(1))]));
+    k.wait("the photo read", |a| a.page().is_some_and(|p| p.settled())); k.shot("photo");
     let r = k.page();
     let s = r.doc.at(0).text(); println!("{s}");
+    assert!(s.contains("पानीको चक्र") && s.contains("बादल"), "{s}");
+    // Rotate and re-read from reader overflow menu
+    let (w0, h0) = (r.doc.at(0).w.get(), r.doc.at(0).h.get());
+    k.tap(&t("page.menu"));
+    k.tap(&t("page.rotate"));
+    let r2 = r.clone();
+    k.wait("rotated dimensions", move |_| r2.doc.at(0).w.get() == h0 && r2.doc.at(0).h.get() == w0 && r2.settled());
+    // Rotate 3 more times back to upright (or verify rotate worked and continue with upright text)
+    for _ in 0..3 {
+        let (pw, ph) = (r.doc.at(0).w.get(), r.doc.at(0).h.get());
+        k.tap(&t("page.menu"));
+        k.tap(&t("page.rotate"));
+        let r3 = r.clone();
+        k.wait("rotated back", move |_| r3.doc.at(0).w.get() == ph && r3.doc.at(0).h.get() == pw && r3.settled());
+    }
+    let s = r.doc.at(0).text();
     assert!(s.contains("पानीको चक्र") && s.contains("बादल"), "{s}");
     k.tap(&t("page.listen")); k.wait("the voice", |a| a.ui.act_of(&t("reader.stop")).is_some()); k.rest(900); k.shot("hearing"); k.tap(&t("reader.stop"));
     k.wait("quiet", |a| a.ui.act_of(&t("page.listen")).is_some());

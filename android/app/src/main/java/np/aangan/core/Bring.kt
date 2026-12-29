@@ -9,6 +9,8 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,6 +28,17 @@ import java.net.URLDecoder
 /** kind is bad, empty or nolink, and names the message for the reader. */
 class BringError(val kind: String, cause: Throwable? = null) : Exception(kind, cause)
 class Shot(val picture: ByteArray, val w: Int, val h: Int)
+/** A pending scan or imported photo keeping a memory-bounded (<=1700px) pre-flatten JPEG alongside its editable 4-corner quad. */
+class PendingPage(
+    val raw: ByteArray,
+    val rawW: Int,
+    val rawH: Int,
+    val quad: FloatArray,
+    val turns: Int = 0,
+    val dirty: Boolean = false,
+    val shot: Shot,
+    val thumb: ImageBitmap,
+)
 
 /** The ways in: photos, a PDF, a link, or text. Each makes a document. Reading print waits until a page is opened. */
 object Bring {
@@ -34,10 +47,120 @@ object Bring {
     /** The sheet of paper in a picture, laid flat. Without corners the picture is only made smaller. */
     fun flatten(from: Bitmap, corners: FloatArray?, most: Int = MOST): Bitmap {
         val (w, h) = Native.paperSize(from.width, from.height, corners, most)
-        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Native.paperFlatten(from, corners, it) }
+        return Bitmap.createBitmap(maxOf(1, w), maxOf(1, h), Bitmap.Config.ARGB_8888).also { Native.paperFlatten(from, corners, it) }
     }
     fun corners(picture: Bitmap) = Native.paperCorners(picture)
     fun shot(flat: Bitmap) = Shot(ByteArrayOutputStream().also { flat.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray(), flat.width, flat.height)
+    fun fullQuad() = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
+
+    /** Rotates a normalized 4-corner quad 90 degrees clockwise, keeping top-left at index 0. */
+    fun rotateQuad(q: FloatArray, turns: Int = 1): FloatArray {
+        var cur = q.copyOf()
+        repeat(((turns % 4) + 4) % 4) {
+            val next = FloatArray(8)
+            val order = intArrayOf(3, 0, 1, 2)
+            for (i in 0..3) {
+                val src = order[i]
+                next[i * 2] = 1f - cur[src * 2 + 1]
+                next[i * 2 + 1] = cur[src * 2]
+            }
+            cur = next
+        }
+        return cur
+    }
+
+    /** Scales a bitmap so its long side is at most `most` pixels. Returns a new bitmap or the original if already small enough. */
+    fun bound(from: Bitmap, most: Int = MOST): Bitmap {
+        val longSide = maxOf(from.width, from.height)
+        if (longSide <= most) return from
+        val k = most / longSide.toFloat()
+        return Bitmap.createScaledBitmap(from, maxOf(1, (from.width * k).toInt()), maxOf(1, (from.height * k).toInt()), true)
+    }
+
+    /** Rotates a bitmap clockwise by `turns` 90-degree steps. */
+    fun rotateBitmap(from: Bitmap, turns: Int): Bitmap {
+        val n = ((turns % 4) + 4) % 4
+        if (n == 0) return from
+        return Bitmap.createBitmap(from, 0, 0, from.width, from.height, Matrix().apply { postRotate(n * 90f) }, true)
+    }
+
+    private fun thumbOf(flat: Bitmap): ImageBitmap {
+        val s = Bitmap.createScaledBitmap(flat, maxOf(1, 220 * flat.width / maxOf(1, flat.height)), 220, true)
+        return s.asImageBitmap()
+    }
+
+    /** Prepares a pending page from a captured or decoded bitmap, bounding the pre-flatten frame to MOST px. */
+    fun prepare(source: Bitmap): PendingPage {
+        val pre = bound(source, MOST)
+        val detected = corners(pre)
+        val quad = detected?.copyOf() ?: fullQuad()
+        val flat = flatten(pre, detected, MOST)
+        val rawBytes = ByteArrayOutputStream().also { pre.compress(Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray()
+        val rawW = pre.width
+        val rawH = pre.height
+        val shot = shot(flat)
+        val thumb = thumbOf(flat)
+        flat.recycle()
+        if (pre !== source) pre.recycle()
+        return PendingPage(rawBytes, rawW, rawH, quad, 0, false, shot, thumb)
+    }
+
+    /** Re-flattens a pending page from its bounded pre-flatten JPEG using its current rotation and 4-corner quad. */
+    fun reflatten(page: PendingPage): PendingPage {
+        if (!page.dirty) return page
+        val decoded = BitmapFactory.decodeByteArray(page.raw, 0, page.raw.size) ?: return page
+        val oriented = rotateBitmap(decoded, page.turns)
+        val flat = flatten(oriented, page.quad, MOST)
+        val shot = shot(flat)
+        val thumb = thumbOf(flat)
+        flat.recycle()
+        if (oriented !== decoded) oriented.recycle()
+        decoded.recycle()
+        return PendingPage(page.raw, page.rawW, page.rawH, page.quad.copyOf(), page.turns, false, shot, thumb)
+    }
+
+    /** True when every URI is an image file that should pass through the pre-save review sheet. */
+    fun isAllImages(context: Context, uris: List<Uri>): Boolean =
+        uris.isNotEmpty() && uris.all { (context.contentResolver.getType(it) ?: "").startsWith("image/") }
+
+    /** Loads image URIs into memory-bounded PendingPage items for the pre-save review sheet. */
+    suspend fun prepareFiles(context: Context, uris: List<Uri>): List<PendingPage> = try {
+        withContext(Dispatchers.Default) {
+            uris.map { uri ->
+                copy(context, uri, "photo").let { f ->
+                    try {
+                        val map = open({ BitmapFactory.decodeFile(f.path, it) }, turned(f))
+                        try { prepare(map) } finally { map.recycle() }
+                    } finally { f.delete() }
+                }
+            }
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: BringError) { throw e } catch (e: Exception) { throw BringError("bad", e) } catch (e: OutOfMemoryError) { throw BringError("bad", e) }
+
+    /** Rotates a saved scan page 90 degrees clockwise, clears stale OCR text/translations, resets state to new, and saves doc.json. */
+    suspend fun rotateSavedPage(doc: Doc, n: Int): Boolean {
+        val file = Docs.picture(doc, n)
+        if (!file.exists()) return false
+        val dims = withContext(Dispatchers.IO) {
+            val decoded = open({ BitmapFactory.decodeFile(file.path, it) }, 0)
+            val rotated = rotateBitmap(decoded, 1)
+            try {
+                val out = shot(rotated)
+                file.writeBytes(out.picture)
+                out.w to out.h
+            } finally {
+                if (rotated !== decoded) rotated.recycle()
+                decoded.recycle()
+            }
+        }
+        val page = doc.pages[n]
+        page.w = dims.first
+        page.h = dims.second
+        page.paras = emptyList()
+        page.read = false
+        Docs.save(doc)
+        return true
+    }
 
     /** Opens a picture at a size that old devices have memory for, turned the right way up. */
     fun open(read: (BitmapFactory.Options) -> Bitmap?, turn: Int): Bitmap {

@@ -5,18 +5,43 @@ import * as tools from './tools.js';
 import { chunks, langOf, paragraphs, short, titleOf, typed } from '../engine/shared/page.js';
 import { article } from '../engine/shared/article.js';
 import { front } from '../engine/shared/online.js';
-import { corners, flatten, jpeg } from './scan.js';
+import { decodeBlob, flatten, jpeg } from './scan.js';
+import { makeItem, reflattenItem, releaseItem, reviewSheet } from './review.js';
+import { pickFile } from './ui.js';
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-export async function photos(files) {
-  const pictures = [], pages = [];
-  for (const f of files) {
-    const map = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(f));
-    const flat = flatten(map, map.width, map.height, corners(map, map.width, map.height));
-    pictures.push(await jpeg(flat)); pages.push({ w: flat.width, h: flat.height, state: 'new' });
+async function photoItem(file) {
+  const img = await decodeBlob(file);
+  try {
+    return await makeItem(img, img.width || img.naturalWidth, img.height || img.naturalHeight);
+  } finally { img.close?.(); }
+}
+
+export async function photos(files, { review = true } = {}) {
+  const items = [];
+  try {
+    for (const f of files) items.push(await photoItem(f));
+    if (!items.length) return null;
+    if (review) {
+      const ok = await reviewSheet({
+        items,
+        index: 0,
+        mode: 'import',
+        onRetake: async () => {
+          const replacement = await pickFile('image/*');
+          return replacement ? photoItem(replacement) : null;
+        },
+      });
+      if (!ok || !items.length) return null;
+    }
+    for (const item of items) await reflattenItem(item);
+    const pages = items.map(({ w, h }) => ({ w, h, state: 'new' }));
+    const pictures = items.map(x => x.picture);
+    return docs.add({ title: '', from: 'scan', pages, pictures });
+  } finally {
+    items.forEach(releaseItem);
   }
-  return pages.length ? docs.add({ title: '', from: 'scan', pages, pictures }) : null;
 }
 export const text = (title, body) => docs.add({ title: title || short(typed(body)[0]?.t || ''), from: 'text', pages: chunks(typed(body)).map(paras => ({ paras, state: 'read' })) });
 

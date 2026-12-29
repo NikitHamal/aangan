@@ -226,6 +226,25 @@ impl Reading {
             if d.count() > 1 && d.pages().iter().any(|p| !p.read.get()) { let r = m(); l.push(a.menu("text", t("page.readall"), ink, move |a| { a.close(); r.long(a, false) })) }
             if d.count() > 1 { let r = m(); l.push(a.menu("translate", t("page.translateall"), ink, move |a| { a.close(); r.long(a, true) })) }
             let r = m(); l.push(a.menu("write", t("page.rename"), ink, move |a| r.rename(a)));
+            if d.from == "scan" {
+                let r = m();
+                l.push(a.menu("again", t("page.rotate"), ink, move |a| {
+                    a.close();
+                    r.quiet(a);
+                    let me = r.clone();
+                    let n = me.n();
+                    a.go_on(async move {
+                        match bring::rotate_page(&me.doc, n).await {
+                            Ok(()) => on(|a| {
+                                me.seen.set(me.seen.get() + 1);
+                                if me.n() == n { me.open(a); }
+                                a.ui.live = true;
+                            }),
+                            Err(_) => on(|a| a.say(t("bring.bad"))),
+                        }
+                    });
+                }));
+            }
             let r = m(); l.push(a.menu("copy", t("page.copy"), ink, move |a| { let s = r.out(a.state.both); (a.ui.clip_set)(&s); a.close(); a.say(t("page.copied")) }));
             let r = m(); l.push(a.menu("share", t("page.export"), ink, move |a| {
                 a.close();
@@ -308,7 +327,7 @@ fn photo(app: &mut App, r: &Rc<Reading>) -> El {
     let (w, h) = (page.w.get() as f32, page.h.get() as f32);
     let ratio = if w > 0.0 && h > 0.0 { w / h } else { 0.72 };
     let sweep = (r.stage.get() == Stage::Reading && !app.ui.still).then(|| { let t = (app.ui.now % 3600.0 / 1800.0) as f32; ease(if t > 1.0 { 2.0 - t } else { t }) });
-    let pic = Pic { key: format!("doc/{}/{}/{}", r.doc.id, r.n(), r.seen.get().min(1)), read: Arc::new(move || std::fs::read(&file).ok()), crop: false };
+    let pic = Pic { key: format!("doc/{}/{}/{}", r.doc.id, r.n(), r.seen.get()), read: Arc::new(move || std::fs::read(&file).ok()), crop: false };
     let me = r.clone();
     let mut e = draw(move |d, r| {
         let (x, pw, ph) = fit(r.w, r.h, ratio);

@@ -32,7 +32,7 @@ fun PagesScreen() {
         item("bring", { GridItemSpan(maxLineSpan) }) {
             val scan: @Composable (Modifier) -> Unit = { m -> Door("camera", t("bring.scan"), Action, Color.White, m.border(1.5.dp, Gold, RoundedCornerShape(26.dp)), big = true) { Nav.go(Route.Scan()) } }
             val others: @Composable RowScope.(Modifier) -> Unit = { m ->
-                Door("file", t("bring.file"), palette.recognition.fill, palette.recognition.ink, m.weight(1f)) { scope.launch { val files = Ask.files(); if (files.isNotEmpty()) opening { Bring.files(context, files) } } }
+                Door("file", t("bring.file"), palette.recognition.fill, palette.recognition.ink, m.weight(1f)) { scope.launch { val files = Ask.files(); if (files.isNotEmpty()) { if (Bring.isAllImages(context, files)) openImportReview(context, scope, files) else opening { Bring.files(context, files) } } } }
                 Door("link", t("bring.link"), palette.indigo.fill, palette.indigo.ink, m.weight(1f)) { askLink() }
                 Door("write", t("bring.text"), palette.translit.fill, palette.translit.ink, m.weight(1f)) { askText() }
             }

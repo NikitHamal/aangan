@@ -36,18 +36,32 @@ pub struct Heard { pub words: Vec<u8>, pub text: String }
 fn c(s: &str) -> CString { CString::new(s.replace('\0', " ")).unwrap() }
 unsafe fn text(p: *const c_char) -> Option<String> { (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned()) }
 
-/// The sheet of paper in a picture, laid flat, at most `most` pixels long. Without a sheet the picture is only made smaller.
-pub fn flat(rgba: &[u8], w: usize, h: usize, most: usize) -> (Vec<u8>, usize, usize) {
+/// Finds the four corners of a sheet of paper in a picture (0 to 1, clockwise from top left), or None.
+pub fn corners(rgba: &[u8], w: usize, h: usize) -> Option<[f32; 8]> {
     assert!(rgba.len() >= w * h * 4 && w > 0 && h > 0);
     let mut q = [0f32; 8];
+    let found = unsafe { an_paper_corners(rgba.as_ptr(), w as c_int, h as c_int, q.as_mut_ptr()) };
+    if found != 0 { Some(q) } else { None }
+}
+
+/// Flattens a sheet of paper given optional normalized 4-corner coordinates, bounded to `most` pixels on its long side.
+pub fn flatten_with(rgba: &[u8], w: usize, h: usize, quad: Option<[f32; 8]>, most: usize) -> (Vec<u8>, usize, usize) {
+    assert!(rgba.len() >= w * h * 4 && w > 0 && h > 0);
     unsafe {
-        let q = if an_paper_corners(rgba.as_ptr(), w as c_int, h as c_int, q.as_mut_ptr()) != 0 { q.as_ptr() } else { std::ptr::null() };
+        let ptr = match &quad { Some(q) => q.as_ptr(), None => std::ptr::null() };
         let (mut ow, mut oh) = (0, 0);
-        an_paper_size(w as c_int, h as c_int, q, most as c_int, &mut ow, &mut oh);
+        an_paper_size(w as c_int, h as c_int, ptr, most as c_int, &mut ow, &mut oh);
+        let (ow, oh) = (ow.max(1), oh.max(1));
         let mut out = vec![0u8; ow as usize * oh as usize * 4];
-        an_paper_flatten(rgba.as_ptr(), w as c_int, h as c_int, q, out.as_mut_ptr(), ow, oh);
+        an_paper_flatten(rgba.as_ptr(), w as c_int, h as c_int, ptr, out.as_mut_ptr(), ow, oh);
         (out, ow as usize, oh as usize)
     }
+}
+
+/// The sheet of paper in a picture, laid flat, at most `most` pixels long. Without a sheet the picture is only made smaller.
+pub fn flat(rgba: &[u8], w: usize, h: usize, most: usize) -> (Vec<u8>, usize, usize) {
+    let q = corners(rgba, w, h);
+    flatten_with(rgba, w, h, q, most)
 }
 
 /// An open engine. Stays on the thread that opened it.

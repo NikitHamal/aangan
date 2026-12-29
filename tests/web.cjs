@@ -67,6 +67,7 @@ const tests = {
     const p = await open(b, 'photo');
     await step('a photo is read', async () => {
       const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(path.join(root, 'web/art/sample.jpg'));
+      await p.waitForSelector('.review-sheet .gold'); await p.click('.review-sheet .gold');
       await p.click('.sheet .gold'); await p.waitForSelector('.para', { timeout: 40000 });
       const got = await text(p), want = JSON.parse(fs.readFileSync(path.join(root, 'web/data/sample.json'))).paras.flatMap(x => x.t.split(/\s+/));
       const right = want.filter(w => got.includes(w)).length / want.length;

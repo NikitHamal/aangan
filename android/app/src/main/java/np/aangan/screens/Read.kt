@@ -218,6 +218,20 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             if (doc.pages.size > 1) MenuRow("translate", t("page.translateall")) { close(); long(true) }
             MenuRow("write", t("page.rename")) { close(); Overlay.show(t("page.rename")) { done -> var name by remember { mutableStateOf(doc.title) }; Field(null, name, name = t("page.rename")) { name = it.take(80) }; Button(t("save"), look = Look.gold) { doc.title = name.trim(); scope.launch { Docs.save(doc) }; done() } } }
             if (doc.from == "scan") MenuRow("camera", t("page.more")) { Nav.go(Route.Scan(doc.id)) }
+            if (doc.from == "scan") MenuRow("again", t("page.rotate")) {
+                close()
+                stop()
+                val mine = n
+                scope.launch {
+                    try {
+                        if (Bring.rotateSavedPage(doc, mine)) {
+                            Pictures.remove(Docs.picture(doc, mine).path)
+                            seen++
+                            if (n == mine) open()
+                        }
+                    } catch (e: CancellationException) { throw e } catch (_: Throwable) { Overlay.say(t("bring.bad")) }
+                }
+            }
             MenuRow("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) }
             MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } } } } } }
             doc.source?.let { MenuRow("link", t("page.source")) { close(); runCatching { uri.openUri(it) } } }
