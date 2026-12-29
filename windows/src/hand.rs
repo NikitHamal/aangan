@@ -136,14 +136,12 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
         }
         "rename_page" => { on(|a| { let (d, _) = which(a, o)?; *d.title.borrow_mut() = text(o, "title").chars().take(80).collect(); a.docs.save(&d); a.ui.live = true; Ok::<(), Sorry>(()) })?; said("Renamed.") }
         "delete_page" => { let (d, _) = on(|a| which(a, o))?; said(if delete(&d).await { "Deleted." } else { "The reader kept it." }) }
-        "board" => {
-            let was = if let Some(c) = &hands.call { c.board.borrow().clone() } else { hands.reply.as_ref().and_then(|m| m.board.borrow().clone()) };
-            let b = tools::own("talk", "board", json!([was.map(|b| b.raw.clone()), o])).await;
-            if !b.is_object() { return Err("It did not work.".into()) }
-            let b = Some(Rc::new(Board::of(b)));
-            if let Some(c) = &hands.call { *c.board.borrow_mut() = b } else if let Some(m) = &hands.reply { *m.board.borrow_mut() = b }
+        "board" | "draw" => {
+            let b = if let Some(c) = &hands.call { c.board.clone() } else if let Some(m) = &hands.reply { let new = Board::new(on(|a| (a.ui.w - 96.0).min(560.0))); m.board.borrow_mut().get_or_insert(new).clone() } else { return Err("It did not work.".into()) };
+            let r = b.change(name, o.clone()).await;
+            if let Some(c) = &hands.call { c.open.set(true) }
             on(|a| a.ui.live = true);
-            said("On the board.")
+            Ok((r, String::new()))
         }
         "end_call" => {
             if let Some(c) = hands.call.clone() { on(|a| { a.tasks.start(async move {

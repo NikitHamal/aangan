@@ -1,7 +1,7 @@
 // Habre in the web app: the key, the conversation, the call and the written answers. All of it lives here and not in a
 // screen, so a call goes on while the reader looks around. core/js/teacher.js decides what is said and when.
 import { count, failure, frame, LIVE, makeAnswer, makeCall, MODELS, SOCKET, sound } from '../engine/shared/teacher.js';
-import { newBoard, write } from '../engine/shared/board.js';
+import { makeBoard, photo } from './board.js';
 import { openCamera, openSound } from './call-sound.js';
 import { act, now } from './hands.js';
 import { kept } from './net.js';
@@ -21,7 +21,7 @@ let soon = 0;
 export const tell = () => { soon ||= setTimeout(() => { soon = 0; watchers.forEach(f => f()); }, 40); };
 
 export async function load() {
-  key = (await read('teacher/key.json'))?.key || ''; used = await read('teacher/used.json'); thread = (await read('teacher/thread.json')) || [];
+  key = (await read('teacher/key.json'))?.key || ''; used = await read('teacher/used.json'); thread = ((await read('teacher/thread.json')) || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
 }
 const keep = () => { clearTimeout(saving); saving = setTimeout(() => kept.put('teacher/thread.json', JSON.stringify(thread.slice(-120))), 400); };
 export const ready = () => !!key;
@@ -49,7 +49,7 @@ export const time = () => clock(call ? Math.floor((Date.now() - call.from) / 100
 export async function startCall() {
   if (call || !key) return !!call;
   answer?.stop();
-  const me = { from: Date.now(), muted: false, held: 0, board: newBoard(), camera: null, view: null, audio: null };
+  const me = { from: Date.now(), muted: false, held: 0, board: makeBoard(null, innerWidth >= 900 ? innerWidth * .6 - 110 : innerWidth - 72), camera: null, view: null, audio: null };
   call = me;  // taken before the first wait, so that two taps make one call
   try { me.audio = await openSound({ onPiece: b => { if (me.ready()) me.ws.send(sound(b)); }, onSounding: on => run(me.machine.sounding(on)) }); }
   catch (e) { console.warn(e); if (call === me) call = null; say(t('call.nomic')); tell(); return false; }
@@ -90,7 +90,7 @@ export async function startCall() {
     const s = Math.round((Date.now() - me.from) / 1000);
     spend({ model: LIVE, seconds: s, requests: 1, full: why === 'limit' });
     thread.push(...me.view.lines.filter(l => l.text.trim()).map(l => ({ who: l.who, text: l.text.trim(), spoken: true })));
-    if (me.board.items.length) thread.push({ who: 'teacher', text: '', board: me.board, spoken: true });
+    if (me.board.had) thread.push({ who: 'teacher', text: '', board: me.board, spoken: true });
     keep(); say(why ? t('teacher.error.' + why) : t('call.ended', { time: clock(s) })); tell();
   }
   me.run = run;
@@ -110,9 +110,14 @@ export async function camera(on, facing) {
   if (on) try { const c = await openCamera(b => { if (me.machine.ready() && me.ws?.readyState === 1) me.ws.send(frame(b)); }, facing); if (call !== me) return c.close(); me.camera = c; } catch { say(t('camera.denied')); }
   tell();
 }
+/** Shows Habre the board as it is, and asks what he thinks of it if ask is set. */
+export async function showBoard(ask) {
+  const me = call; if (!me?.board.had) return;
+  const c = await photo(me.board, 1024); if (call === me) me.run(me.machine.seen(c.toDataURL('image/jpeg', .85).split(',')[1], ask));
+}
 /** What the tools may do to the conversation they are used in. */
 const hands = me => ({
-  board: x => { me.board = write(me.board, x); tell(); },
+  board: (what, x) => me.board.change(what, x).then(said => { me.open = true; tell(); return said; }),
   /** The app's own voice speaks: the microphone waits, or the teacher would hear it. */
   hold: async f => { me.held++; try { return await f(); } finally { me.held--; } },
   end: () => setTimeout(() => { const wait = setInterval(() => { if (call !== me) clearInterval(wait); else if (me.view.state !== 'speaking') { clearInterval(wait); hangUp(); } }, 300); }, 600),
@@ -131,7 +136,8 @@ export async function ask(text, photo = '') {
   thread.push(mine, reply); keep();
   const machine = makeAnswer({ model: state.model, app: state.app, now: now(), before, ask: mine.text, image: photo }), stopper = new AbortController();
   const me = answer = { view: machine.view, reply, stop: () => run(machine.stop()) };
-  const mine2 = { board: x => { reply.board = write(reply.board || newBoard(), x); tell(); }, hold: f => f(), end: () => {}, live: false };
+  const slate = makeBoard(null, Math.min(innerWidth - 96, 560));  // one for the whole answer, also when he writes and draws at once
+  const mine2 = { board: async (what, x) => { const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: f => f(), end: () => {}, live: false };
   function run(list) {
     for (const x of list) {
       if (x.fetch) send(x.fetch);

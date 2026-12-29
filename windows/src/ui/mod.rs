@@ -44,6 +44,7 @@ pub enum Kind {
     Edit { style: Type, color: Color, multi: bool, hide: bool, hint: String },
 }
 
+pub type Pen = Rc<dyn Fn(&mut App, u8, f32, f32)>;
 pub struct El {
     pub kind: Kind, pub kids: Vec<El>,
     pub id: Id, pub act: Option<Act>, pub name: Option<String>, pub off: bool, pub swipe: Option<Rc<dyn Fn(&mut App, f32)>>, pub modal: bool,
@@ -51,13 +52,13 @@ pub struct El {
     pub pad: [f32; 4], pub gap: f32, pub align: Side, pub justify: Side,
     pub fill: Color, pub line: (f32, Color), pub radius: [f32; 2],
     pub alpha: f32, pub shift: (f32, f32), pub scale: f32, pub clip: bool, /** moves from where it stood before: its id and its letter size */ pub flip: Option<(Id, f32)>, pub flip_root: bool,
-    /** how much of it is uncovered, from the left */ pub wipe: f32, /** text that scrolls into view when the first number changes */ pub seek: Option<(u64, usize, usize)>, /** told where it was pressed: place, and its own size */ pub point: Option<Rc<dyn Fn(&mut App, [f32; 4])>>,
+    /** how much of it is uncovered, from the left */ pub wipe: f32, /** text that scrolls into view when the first number changes */ pub seek: Option<(u64, usize, usize)>, /** told where it was pressed: place, and its own size */ pub point: Option<Rc<dyn Fn(&mut App, [f32; 4])>>, /** told of a pen on it: 0 down, 1 moved, 2 lifted, and the place */ pub pen: Option<Pen>,
     size: (f32, f32), at: (f32, f32),
 }
 
 pub fn el(kind: Kind, kids: Vec<El>) -> El {
     El { kind, kids, id: 0, act: None, name: None, off: false, swipe: None, modal: false, w: None, h: None, min_w: 0.0, max_w: f32::MAX, min_h: 0.0, max_h: f32::MAX, full: false, tall: false, grow: 0.0, pad: [0.0; 4], gap: 0.0, align: Side::Start, justify: Side::Start,
-        fill: CLEAR, line: (0.0, CLEAR), radius: [0.0; 2], alpha: 1.0, shift: (0.0, 0.0), scale: 1.0, clip: false, flip: None, flip_root: false, wipe: 1.0, seek: None, point: None, size: (0.0, 0.0), at: (0.0, 0.0) }
+        fill: CLEAR, line: (0.0, CLEAR), radius: [0.0; 2], alpha: 1.0, shift: (0.0, 0.0), scale: 1.0, clip: false, flip: None, flip_root: false, wipe: 1.0, seek: None, point: None, pen: None, size: (0.0, 0.0), at: (0.0, 0.0) }
 }
 pub fn col(gap: f32, kids: Vec<El>) -> El { let mut e = el(Kind::Col, kids); e.gap = gap; e }
 pub fn row(gap: f32, kids: Vec<El>) -> El { let mut e = el(Kind::Row, kids); e.gap = gap; e.align = Side::Mid; e }
@@ -228,7 +229,7 @@ impl Edit {
 #[derive(Clone)] pub enum Event { Down(f32, f32, bool), Move(f32, f32), Up(f32, f32), Wheel(f32, bool), Key(Key, Mods), Char(char), Leave }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Cursor { Arrow, Hand, Text }
 
-enum Touch { Act(Act), Point(Rc<dyn Fn(&mut App, [f32; 4])>, (f32, f32), (f32, f32)), Words(Rc<Para>, (f32, f32), Vec<usize>, Rc<dyn Fn(&mut App, usize)>), Edit(Rc<Para>, (f32, f32), bool), Scroll(bool), Swipe(Rc<dyn Fn(&mut App, f32)>), Block }
+enum Touch { Act(Act), Point(Rc<dyn Fn(&mut App, [f32; 4])>, (f32, f32), (f32, f32)), Words(Rc<Para>, (f32, f32), Vec<usize>, Rc<dyn Fn(&mut App, usize)>), Edit(Rc<Para>, (f32, f32), bool), Scroll(bool), Swipe(Rc<dyn Fn(&mut App, f32)>), Pen(Pen, (f32, f32)), Block }
 struct Hit { id: Id, rect: Rect, off: bool, name: Option<String>, touch: Touch }
 
 /// Called after a change by typing, with the id of the field.
@@ -240,7 +241,7 @@ pub struct Ui {
     pub live: bool,
     fonts: Fonts, icons: HashMap<&'static str, Vec<Vec<(f32, f32)>>>, icon_masks: HashMap<(&'static str, u32), Rc<Mask>>, pub dark: bool, pub pics: Pics,
     frame: u64, moves: HashMap<Id, Move>, flips: HashMap<Id, Flip>, pub rolls: HashMap<Id, Roll>, pub edits: HashMap<Id, Edit>, pub typed: HashMap<Id, Typed>, /** what Enter does in a field */ pub enters: HashMap<Id, Act>, sought: u64, widths: HashMap<Id, f32>,
-    hits: Vec<Hit>, modal: usize, pub pressed: Option<Id>, down: Option<(f32, f32)>, last: (f32, f32), last_time: f64, speed: (f32, f32), dragging: Option<Id>, selecting: Option<Id>, touch: bool,
+    hits: Vec<Hit>, modal: usize, pub pressed: Option<Id>, down: Option<(f32, f32)>, last: (f32, f32), last_time: f64, speed: (f32, f32), dragging: Option<Id>, selecting: Option<Id>, /** a pen that is down, and the place it counts from */ pen: Option<(Pen, (f32, f32))>, touch: bool,
     pub focus: Option<Id>, pub ring: bool, pub cursor: Cursor,
     /// Where the caret is, so that the shell can place the keyboard's own window.
     pub caret: Option<Rect>,
@@ -252,7 +253,7 @@ impl Ui {
         let kept = Rc::new(RefCell::new(String::new()));
         let k = kept.clone();
         Ui { now: 0.0, w: 0.0, h: 0.0, scale: 1.0, still: false, live: false, fonts: Fonts::new(), icons: icons(), icon_masks: HashMap::new(), dark: false, pics: Pics::new(jobs), frame: 1, moves: HashMap::new(), flips: HashMap::new(), rolls: HashMap::new(), edits: HashMap::new(), typed: HashMap::new(), enters: HashMap::new(), sought: 0, widths: HashMap::new(),
-            hits: vec![], modal: 0, pressed: None, down: None, last: (0.0, 0.0), last_time: 0.0, speed: (0.0, 0.0), dragging: None, selecting: None, touch: false, focus: None, ring: false, cursor: Cursor::Arrow, caret: None,
+            hits: vec![], modal: 0, pressed: None, down: None, last: (0.0, 0.0), last_time: 0.0, speed: (0.0, 0.0), dragging: None, selecting: None, pen: None, touch: false, focus: None, ring: false, cursor: Cursor::Arrow, caret: None,
             clip_get: Box::new(move || Some(kept.borrow().clone())), clip_set: Box::new(move |s| *k.borrow_mut() = s.into()) }
     }
     /// How wide something was when it was last drawn, for heights that follow from it.
@@ -322,6 +323,7 @@ pub fn event(app: &mut App, e: Event) {
             let (dx, dy) = (x - ui.last.0, y - ui.last.1);
             let dt = (ui.now - ui.last_time).max(1.0) as f32;
             ui.speed = (dx / dt, dy / dt); ui.last = (x, y); ui.last_time = ui.now;
+            if let Some((f, o)) = ui.pen.clone() { return f(app, 1, x - o.0, y - o.1) }
             if let Some(name) = ui.selecting {
                 let to = ui.hits.iter().find_map(|h| match &h.touch { Touch::Edit(p, at, _) if h.id == name => Some(p.at(x - at.0, y - at.1)), _ => None });
                 if let (Some(to), Some(e)) = (to, ui.edits.get_mut(&name)) { e.caret = to.min(e.text.len()); ui.live = true }
@@ -341,12 +343,14 @@ pub fn event(app: &mut App, e: Event) {
             ui.last = (x, y); ui.last_time = ui.now; ui.speed = (0.0, 0.0); ui.touch = touch; ui.down = Some((x, y)); ui.ring = false; ui.live = true;
             let hit = ui.hits.iter().rev().find(|h| h.rect.has(x, y) && !matches!(h.touch, Touch::Scroll(_)));
             ui.focus = None;
+            if let Some(Touch::Pen(f, o)) = hit.map(|h| &h.touch) { let (f, o) = (f.clone(), *o); ui.down = None; ui.pen = Some((f.clone(), o)); return f(app, 0, x - o.0, y - o.1) }
             if let Some(h) = hit { if !h.off {
                 ui.pressed = Some(h.id);
                 if let Touch::Edit(p, at, _) = &h.touch { let to = p.at(x - at.0, y - at.1); let name = h.id; ui.focus = Some(name); ui.selecting = Some(name); let now = ui.now; if let Some(e) = ui.edits.get_mut(&name) { e.caret = to.min(e.text.len()); e.anchor = e.caret; e.blink = now } }
             } }
         }
         Event::Up(x, y) => {
+            if let Some((f, o)) = ui.pen.take() { return f(app, 2, x - o.0, y - o.1) }
             let (down, pressed, drag) = (ui.down.take(), ui.pressed.take(), ui.dragging.take());
             ui.selecting = None; ui.live = true;
             if let Some(a) = drag { let v = if ui.now - ui.last_time < 60.0 { ui.speed } else { (0.0, 0.0) }; let flat = ui.hits.iter().any(|h| h.id == a && matches!(h.touch, Touch::Scroll(true))); ui.roll(a, -(if flat { v.0 } else { v.1 }) * 320.0); return }
@@ -522,6 +526,7 @@ impl Painter<'_> {
             if e.clip { self.c.clip = clip.meet(&at.snap()) }
             if let Some(f) = &e.act { self.hit(e, r, Touch::Act(f.clone())) } else if e.modal { self.hit(e, r, Touch::Block) }
             if let Some(f) = &e.point { let k = 1.0 / self.ui.scale; self.hit(e, r, Touch::Point(f.clone(), (at.x * k, at.y * k), (at.w * k, at.h * k))) }
+            if let Some(f) = &e.pen { let k = 1.0 / self.ui.scale; self.hit(e, r, Touch::Pen(f.clone(), (at.x * k, at.y * k))) }
             if let Some(f) = &e.swipe { self.hit(e, r, Touch::Swipe(f.clone())) }
             self.kind(e, r, at);
             for k in &e.kids { if !matches!(e.kind, Kind::Scroll { .. }) { self.el(k) } }

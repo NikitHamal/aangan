@@ -65,6 +65,13 @@ pub fn smaller(r: Raw, most: usize) -> Raw {
     let b = sized(&r, most, most, false);
     Raw { w: b.w, h: b.h, rgba: b.px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect() }
 }
+pub fn png(r: &Raw) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut e = png::Encoder::new(&mut out, r.w as u32, r.h as u32);
+    e.set_color(png::ColorType::Rgba);
+    if let Ok(mut w) = e.write_header() { let _ = w.write_image_data(&r.rgba); }
+    out
+}
 pub fn jpeg(r: &Raw) -> Vec<u8> {
     let mut out = Vec::new();
     let _ = jpeg_encoder::Encoder::new(&mut out, 80).encode(&r.rgba, r.w as u16, r.h as u16, jpeg_encoder::ColorType::Rgba);

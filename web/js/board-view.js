@@ -1,42 +1,102 @@
-// The teacher's board. New lines and strokes are drawn in one after the other; what is there stays still.
-import { calm, el, icon, move } from './ui.js';
+// The board on the screen: the teacher's drawings come in stroke by stroke, and the reader can draw on them, zoom and keep them.
+import { calm, el, iconButton, move, sheet, button } from './ui.js';
 import { langOf } from '../engine/shared/page.js';
-const NS = 'http://www.w3.org/2000/svg';
+import { photo } from './board.js';
+import { t } from './state.js';
+const NS = 'http://www.w3.org/2000/svg', COLOURS = ['', 'red', 'blue', 'green'];
 const svg = (tag, props) => { const n = document.createElementNS(NS, tag); for (const k in props) n.setAttribute(k, props[k]); return n; };
+const path = d => d.map(s => `M${s[0]} ${s[1]}C${s.slice(2).join(' ')}`).join('');
+const reach = d => { let n = 0; for (let i = 2; i + 5 < d.length; i += 6) n += Math.hypot(d[i] - d[i - 2], d[i + 1] - d[i - 1]) + Math.hypot(d[i + 2] - d[i], d[i + 3] - d[i + 1]) + Math.hypot(d[i + 4] - d[i + 2], d[i + 5] - d[i + 3]); return n; };
 
-function drawing({ shapes, h }, live) {
-  const s = svg('svg', { viewBox: `-2 -2 104 ${h + 4}`, class: 'drawn' });
-  let wait = 0;
-  for (const x of shapes) {
-    const tone = x.colour ? ' ' + x.colour : '';
-    for (const d of x.d) {
-      const p = svg('path', { d: `M${d[0]} ${d[1]}C${d.slice(2).join(' ')}`, class: (x.full ? 'full' : x.dash ? 'dash' : '') + tone });
-      s.append(p);
-      if (live && !calm()) {
-        const long = x.dash || x.full ? 0 : Math.max(1, p.getTotalLength?.() || 60), ms = Math.min(700, 160 + long * 5);
-        if (long) { p.style.strokeDasharray = long; const a = p.animate([{ strokeDashoffset: long }, { strokeDashoffset: 0 }], { duration: ms, delay: wait, fill: 'backwards', easing: 'ease-in-out' }); a.onfinish = () => { p.style.strokeDasharray = ''; }; } else move(p, [{ opacity: 0 }, { opacity: 1 }], 250, { delay: wait, fill: 'backwards' });
-        wait += ms * .8;
-      }
-    }
-    if (x.text) { const w = svg('text', { x: x.x, y: x.y, class: tone.trim() }); w.textContent = x.text; s.append(w); if (live) move(w, [{ opacity: 0 }, { opacity: 1 }], 300, { delay: wait, fill: 'backwards' }); wait += 90; }
+function draw(m, live) {
+  const tone = m.c ? ' c-' + m.c : '';
+  if (m.k === 'words') {
+    const n = svg('text', { x: m.x, y: m.y, 'font-size': m.size, 'text-anchor': m.al ? (m.al === 1 ? 'end' : 'middle') : 'start', class: 'b-words' + tone, lang: langOf(m.text) }); n.textContent = m.text;
+    if (live) move(n, [{ opacity: 0, clipPath: 'inset(-30% 100% -30% -10%)' }, { opacity: 1, clipPath: 'inset(-30% -10% -30% -10%)' }], m.ms, { delay: m.at, fill: 'backwards', easing: 'linear' });
+    return n;
   }
-  return s;
+  const n = svg('path', { d: path(m.d), class: (m.k === 'fill' ? (m.tone ? 'b-tone' : 'b-full') : 'b-line') + tone, ...(m.w && { 'stroke-width': m.w }), ...(m.dash && { 'stroke-dasharray': '5 6' }) });
+  if (!live) return n;
+  if (m.k === 'fill' || m.dash) { if (m.ms) move(n, [{ opacity: 0 }, { opacity: 1 }], m.ms, { delay: m.at, fill: 'backwards' }); return n; }
+  const long = Math.ceil(Math.max(...m.d.map(reach))) + 2;  // the strokes of one thing are drawn at the same time
+  n.style.strokeDasharray = `${long} ${long}`;
+  const done = () => { n.style.strokeDasharray = ''; }, a = move(n, [{ strokeDashoffset: long, opacity: 0, offset: 0 }, { opacity: 1, offset: .01 }, { strokeDashoffset: 0, opacity: 1, offset: 1 }], m.ms, { delay: m.at, fill: 'backwards', easing: 'ease-in-out' });
+  a.finished.then(done, done); return n;
 }
-export function boardView() {
-  const title = el('h2'), list = el('div', { class: 'lines' }), view = el('div', { class: 'board' }, title, list);
-  let had = null, count = 0;
-  /** Shows the board as it is now. live is false for one that was written earlier. */
-  view.show = (board, live = true) => {
-    if (board === had) return;
-    if (!had || board.turn !== had.turn || board.items.length < count) { list.replaceChildren(); count = 0; }
-    title.textContent = board.title; title.hidden = !board.title; if (board.title) title.lang = langOf(board.title);
-    board.items.slice(count).forEach((x, i) => {
-      const row = x.kind === 'drawing' ? drawing(x, live) : el('p', { class: 'line on-' + x.kind, lang: langOf(x.text) }, x.kind === 'step' ? el('b', {}, x.n) : x.kind === 'answer' ? icon('check') : null, el('span', {}, x.text));
-      list.append(row);
-      if (live && x.kind !== 'drawing') move(row, [{ opacity: 0, transform: 'translateY(12px)', clipPath: 'inset(0 100% 0 0)' }, { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0)' }], 620, { delay: i * 260, fill: 'backwards' });
-    });
-    count = board.items.length; had = board;
-    if (live) requestAnimationFrame(() => view.scrollTo?.({ top: view.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }));
+/**
+ * The board. hands: { drawn(), look(), big() } are given in a call, where the reader may draw. drawn is told when they paused,
+ * look asks the teacher to look, and big() makes the board fill the screen or not.
+ */
+export function boardView(board, hands = null) {
+  const title = el('h2'), art = svg('svg', { class: 'b-art', role: 'img' }), sheetOf = el('div', { class: 'b-sheet' }, art), scroll = el('div', { class: 'b-scroll', tabindex: '0' }, sheetOf), bar = el('div', { class: 'b-bar' }), view = el('div', { class: 'board' }, el('header', {}, title, bar), scroll);
+  let zoom = 1, tool = '', ink = '', most = 0, pause = 0, big = false;
+  // As large as its place allows, all of it in sight if that needs no shrinking. It keeps its size while the pen is out.
+  let kept = 1;
+  const base = () => {
+    const across = (scroll.clientWidth ? scroll.clientWidth - 18 : board.w) / board.w;
+    if (!tool || kept > across) kept = Math.max(.4, Math.min(hands ? 1.7 : 1.35, across, hands && scroll.clientHeight ? Math.max(1, (scroll.clientHeight - 12) / (board.h + 6)) : 9));
+    return kept;
+  }, scale = () => base() * zoom;
+  const size = () => {
+    const k = scale(), room = tool ? Math.max(board.h + 160, scroll.clientHeight / k - 2) : board.h + 6; most = Math.max(tool ? most : 0, room);
+    art.setAttribute('viewBox', `0 0 ${board.w} ${most}`); art.style.width = board.w * k + 'px'; art.style.height = most * k + 'px';
   };
+  const watch = new ResizeObserver(size); watch.observe(scroll);
+  const show = r => {
+    const live = !r.old && !calm(), name = board.data?.title || '';
+    if (title.textContent !== name) { title.textContent = name; if (name) title.lang = langOf(name); }
+    if (r.gone === 'all') { art.replaceChildren(); most = 0; } else for (const id of r.gone || []) art.querySelectorAll(`[data-e="${id}"]`).forEach(n => n.remove());
+    for (const m of r.add) { const n = draw(m, live); n.dataset.e = m.e; art.append(n); }
+    view.classList.toggle('empty', !board.had); art.setAttribute('aria-label', board.spoken); size();
+    const mine = r.add[0]?.mine;
+    if (live && r.add.length && !mine) requestAnimationFrame(() => { const y = Math.min(...r.add.map(m => (m.k === 'words' ? m.y - m.size : Math.min(...m.d.map(d => d[1]))))) * scale(); const end = board.h * scale() - scroll.clientHeight + 10; scroll.scrollTo?.({ top: Math.max(0, Math.min(end, y - 12)), left: 0, behavior: 'smooth' }); });
+  };
+  const paused = () => { clearTimeout(pause); pause = setTimeout(() => hands?.drawn(), 1200); };
+
+  // The pen. Two fingers zoom and move the board, also while the pen is out.
+  const at = e => { const b = art.getBoundingClientRect(), k = scale(); return [Math.round((e.clientX - b.left) / k * 10) / 10, Math.round((e.clientY - b.top) / k * 10) / 10]; };
+  let stroke = null, wet = null, fingers = new Map(), pinch = null;
+  const drop = () => { wet?.remove(); stroke = wet = null; };
+  scroll.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') { fingers.set(e.pointerId, e); if (fingers.size === 2) { drop(); const [a, b] = [...fingers.values()], r = scroll.getBoundingClientRect(), x = (a.clientX + b.clientX) / 2 - r.left, y = (a.clientY + b.clientY) / 2 - r.top; pinch = { far: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom, x: (scroll.scrollLeft + x) / scale(), y: (scroll.scrollTop + y) / scale() }; return; } }
+    const kind = tool || (hands && e.pointerType === 'pen' && 'pen'); if (!kind || e.button || pinch) return;
+    e.preventDefault(); if (!tool) choose('pen'); try { scroll.setPointerCapture(e.pointerId); } catch { /* it went already */ }
+    stroke = { id: e.pointerId, p: at(e), rub: kind === 'rub' };
+    if (stroke.rub) board.change('rub', { x: stroke.p[0], y: stroke.p[1], r: 12 / scale() }); else { wet = svg('polyline', { class: 'b-line' + (ink ? ' c-' + ink : ''), 'stroke-width': 3.6, points: stroke.p.join(' ') }); art.append(wet); }
+  });
+  scroll.addEventListener('pointermove', e => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
+    if (pinch && fingers.size > 1) { const [a, b] = [...fingers.values()], r = scroll.getBoundingClientRect(); zoom = Math.max(1, Math.min(5, pinch.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.far)); size(); scroll.scrollLeft = pinch.x * scale() - (a.clientX + b.clientX) / 2 + r.left; scroll.scrollTop = pinch.y * scale() - (a.clientY + b.clientY) / 2 + r.top; return; }
+    if (stroke?.id !== e.pointerId) return;
+    for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const [a, b] = at(x), p = stroke.p, n = p.length; if (Math.hypot(a - p[n - 2], b - p[n - 1]) < 1.2) continue; p.push(a, b); if (stroke.rub) board.change('rub', { x: a, y: b, r: 12 / scale() }); }
+    wet?.setAttribute('points', stroke.p.join(' '));
+  });
+  const up = e => {
+    fingers.delete(e.pointerId); if (!fingers.size) pinch = null;
+    if (stroke?.id !== e.pointerId) return;
+    const { p, rub } = stroke, was = wet; stroke = wet = null;
+    if (e.type === 'pointercancel') was?.remove(); else { if (!rub) board.change('ink', { p, ink, w: 3.4 }).then(() => was.remove(), () => was.remove()); paused(); }
+  };
+  scroll.addEventListener('pointerup', up); scroll.addEventListener('pointercancel', up);
+  scroll.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const r = scroll.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, was = scale(), px = (scroll.scrollLeft + x) / was, py = (scroll.scrollTop + y) / was; zoom = Math.max(1, Math.min(5, zoom * Math.exp(-e.deltaY / 300))); size(); scroll.scrollLeft = px * scale() - x; scroll.scrollTop = py * scale() - y; }, { passive: false });
+  if (hands) scroll.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); board.change('undo'); paused(); } });
+
+  const give = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  const keep = () => {
+    const name = (board.data?.title || t('call.board')).replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    const box = sheet(t('board.save'), el('div', { class: 'form' },
+      button(t('board.picture'), async () => { box.close(); (await photo(board, 2400)).toBlob(b => give(b, name + '.png'), 'image/png'); }, { icon: 'image' }),
+      button(t('board.file'), async () => { box.close(); give(new Blob([await board.file()], { type: 'application/json' }), name + '.excalidraw'); }, { icon: 'shapes' })));
+  };
+  const choose = to => { tool = to; view.dataset.tool = to; if (!to) most = 0; size(); bars(); };
+  const bars = () => {
+    const pick = (i, key, f, on) => iconButton(i, t(key), f, on === undefined ? {} : { 'aria-pressed': on });
+    bar.replaceChildren(...(!hands ? [pick('download', 'board.save', keep)] : !tool ? [pick('pen', 'board.pen', () => choose('pen')), ...(board.had ? [pick('eye', 'board.look', () => hands.look()), pick('download', 'board.save', keep)] : []), pick(big ? 'smaller' : 'bigger', big ? 'board.smaller' : 'board.bigger', () => { big = !big; hands.big(big); bars(); })]
+      : [...COLOURS.map(c => el('button', { type: 'button', class: 'b-dot' + (c ? ' c-' + c : ''), 'aria-label': t('board.ink.' + (c || 'dark')), 'aria-pressed': tool === 'pen' && ink === c, onclick: () => { ink = c; choose('pen'); } }, el('i'))), pick('rub', 'board.rub', () => choose('rub'), tool === 'rub'), pick('undo', 'board.undo', () => { board.change('undo'); paused(); }), pick('check', 'board.done', () => choose(''))]));
+  };
+  let had = null;
+  const unwatch = board.watch(r => { show(r); if (had !== board.had) { had = board.had; if (!tool) bars(); } });
+  show({ add: board.marks, gone: 'all', old: true }); if (!board.marks.length) board.ready().catch(() => {}); bars();
+  view.pen = () => choose('pen'); view.close = () => { unwatch(); watch.disconnect(); clearTimeout(pause); };
   return view;
 }

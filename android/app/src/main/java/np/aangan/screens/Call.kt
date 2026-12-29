@@ -41,7 +41,9 @@ fun CallScreen() {
     LaunchedEffect(call == null) { if (call == null && Nav.now == Route.Call) Nav.go(Route.Teacher) }
     if (call == null) return
     DisposableEffect(call) { onDispose { Teacher.camera(0) } }
-    val board = call.board?.takeIf { it.items.isNotEmpty() }
+    val board = call.board.takeIf { call.open }
+    var isBig by remember { mutableStateOf(false) }
+    val hands = remember(call) { BoardHands({ Teacher.showBoard(false) }, { Teacher.showBoard(true) }) { isBig = it } }
     val wide = wide() && LocalSpace.current.width >= 900
     val space = LocalSpace.current
     val side = gutter()
@@ -56,18 +58,20 @@ fun CallScreen() {
         }
         val big = min(320.dp, min((space.width * .74f).dp, (space.height * .44f).dp))
         val face by animateDpAsState(if (board != null && !wide) 104.dp else if (board != null) min(big, (space.width * .28f).dp) else big, open(500))
-        if (board != null && wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(28.dp)) {
-            BoardView(board, Modifier.weight(1.5f).fillMaxHeight().padding(bottom = 12.dp))
+        if (board != null && isBig) BoardView(board, Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).padding(bottom = 12.dp), hands, true)
+        else if (board != null && wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(28.dp)) {
+            BoardView(board, Modifier.weight(1.5f).fillMaxHeight().padding(bottom = 12.dp), hands)
             Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Who(call, face); Captions(call, true, Modifier) }
         } else if (board != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Who(call, face); Captions(call, false, Modifier.weight(1f).heightIn(max = 104.dp)) }
-            BoardView(board, Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).padding(bottom = 12.dp))
+            BoardView(board, Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).padding(bottom = 12.dp), hands)
         } else Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Who(call, face); Captions(call, true, Modifier.weight(1f, false)) }
         val scope = rememberCoroutineScope()
         Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 14.dp), Arrangement.SpaceAround) {
             Act(if (call.muted) "mic-off" else "mic", "call.mic", call.muted) { Teacher.mute(!call.muted) }
             Act("camera", "call.camera", call.camera != 0) { scope.launch { if (call.camera != 0) Teacher.camera(0) else if (Ask.allow(android.Manifest.permission.CAMERA)) Teacher.camera(1) else Overlay.say(t("camera.denied")) } }
             Act("write", "call.write") { Overlay.show(t("teacher.write")) { close -> var text by remember { mutableStateOf("") }; Writing("", t("teacher.write")) { text = it }; Button(t("teacher.send"), look = Look.gold, icon = "send", enabled = text.isNotBlank()) { Teacher.write(text.trim()); close() } } }
+            Act("board", "call.board", call.open) { call.open = !call.open }
             Act("phone-end", "call.end", end = true) { Teacher.hangUp() }
         }
     }

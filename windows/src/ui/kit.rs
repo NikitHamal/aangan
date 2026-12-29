@@ -36,10 +36,10 @@ impl App {
 
     pub fn button(&mut self, name: Id, label: impl Into<String>, look: Btn, mark: Option<&'static str>, f: impl Fn(&mut App) + 'static) -> El {
         let p = self.p;
-        let (fill, ink) = match look { Btn::Plain => (p.surface2, p.ink), Btn::Gold => (ACTION, WHITE), Btn::Quiet => (CLEAR, p.second), Btn::Danger => (p.accent, p.ground), Btn::Bare => (p.ground, p.ink), Btn::Voice => (p.voice.ink, p.ground) };
+        let (fill, ink) = match look { Btn::Plain => (p.surface2, p.ink), Btn::Gold => (ACTION, WHITE), Btn::Quiet => (CLEAR, p.second), Btn::Danger => (p.accent, p.ground), Btn::Bare => (p.ground, p.ink), Btn::Voice => (p.voice.fill, p.voice.ink) };
         let mut kids: Vec<El> = mark.map(|m| icon(m, ink, 24.0)).into_iter().collect();
         kids.push(text(label, NAME, ink));
-        let b = row(10.0, kids).justify(Side::Mid).least(0.0, 48.0).pad(if look == Btn::Quiet { 12.0 } else { 20.0 }, 10.0).fill(fill, 12.0);
+        let b = row(10.0, kids).justify(Side::Mid).least(0.0, 48.0).pad(if look == Btn::Quiet { 12.0 } else { 20.0 }, 10.0).fill(fill, if look == Btn::Voice { 24.0 } else { 12.0 });
         if look == Btn::Gold { b.border(1.5, GOLD) } else { b }.on(&mut self.ui, name, f)
     }
     pub fn round(&mut self, name: Id, mark: &'static str, label: impl Into<String>, size: f32, look: Option<Btn>, f: impl Fn(&mut App) + 'static) -> El {

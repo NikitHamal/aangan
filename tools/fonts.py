@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Builds the Aangan Sans fonts: Poppins, with the digits a Nepali child learns.
+"""Builds the fonts: Aangan Sans from Poppins, and Aangan Hand, the writing on the board, from Kalam.
 
 Poppins draws १२३ in the shapes of 123. This takes the Devanagari digits, in their Nepali forms, from Noto Sans
-Devanagari and puts them in. Both fonts are under the SIL Open Font License, and so is the result.
+Devanagari and puts them in. Signs of mathematics that a font lacks come from Playpen Sans and Noto Sans Math, and small
+raised and lowered digits are made from the font's own. All of these are under the SIL Open Font License, and so is the result.
+It also writes core/js/hand.js, how wide each letter of the hand is, so that the board is laid out the same everywhere.
 
-    npm pack @expo-google-fonts/poppins @expo-google-fonts/noto-sans-devanagari   (unpack both)
-    tools/fonts.py <folder with both>        needs: pip install fonttools brotli
+    npm pack @expo-google-fonts/{poppins,kalam,playpen-sans,noto-sans-devanagari,noto-sans-math}   (unpack each into a folder of its own)
+    tools/fonts.py <folder with them>        needs: pip install fonttools brotli
 """
-import glob, pathlib, shutil, sys
+import glob, json, pathlib, sys
 from fontTools import subset
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.transformPen import TransformPen
@@ -16,6 +18,9 @@ from fontTools.ttLib import TTFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LATIN = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x2BC, *range(0x2010, 0x2027), 0x2032, 0x2033, 0x20AC, 0x2122, 0x2212]
+MATHS = [ord(c) for c in "√π≤≥≠∞∠△∴∵→←↑↓⇒⇔↔≈∈∪∩⊥∥αβγδθλμρσφωΔΣΩ∫∂∑∆"]
+SMALL = {**{ord(c): (d, 1) for c, d in zip("⁰⁴⁵⁶⁷⁸⁹⁺⁻ⁿ", "0456789+-n")}, **{ord(c): (d, 0) for c, d in zip("₀₁₂₃₄₅₆₇₈₉₊₋ₙ", "0123456789+-n")}}
+LATIN += [*MATHS, *SMALL]
 NAGARI = [*range(0x900, 0x980), 0x200C, 0x200D, 0x25CC]
 
 
@@ -34,7 +39,42 @@ def nepali(font):
     return swaps
 
 
-def make(source, digits):
+def add(font, code, draw, width):
+    """Puts a new glyph into a font, for a sign it did not have."""
+    name, pen = f"uni{code:04X}", TTGlyphPen(None)
+    draw(pen)
+    glyph = pen.glyph()
+    font.setGlyphOrder([*font.getGlyphOrder(), name]) if name not in font.getGlyphOrder() else None
+    font["glyf"].glyphs[name] = glyph
+    glyph.recalcBounds(font["glyf"])
+    font["hmtx"][name] = (round(width), getattr(glyph, "xMin", 0))
+    for table in font["cmap"].tables:
+        if table.isUnicode():
+            table.cmap[code] = name
+
+
+def signs(font, others):
+    """The signs of mathematics that are missing."""
+    have, unit = font.getBestCmap(), font["head"].unitsPerEm
+    for code in MATHS:
+        other = next((o for o in others if code in o.getBestCmap()), None)
+        if code in have or not other:
+            continue
+        glyphs, k = other.getGlyphSet(), unit / other["head"].unitsPerEm
+        glyph, record = glyphs[other.getBestCmap()[code]], DecomposingRecordingPen(glyphs)
+        glyph.draw(record)
+        add(font, code, lambda pen: record.replay(TransformPen(pen, (k, 0, 0, k, 0, 0))), glyph.width * k)
+    glyphs = font.getGlyphSet()
+    for code, (letter, up) in SMALL.items():
+        if code in have:
+            continue
+        glyph, record = glyphs[have[ord(letter)]], DecomposingRecordingPen(glyphs)
+        glyph.draw(record)
+        add(font, code, lambda pen: record.replay(TransformPen(pen, (.6, 0, 0, .6, 0, unit * (.33 if up else -.12)))), glyph.width * .62)
+    return font
+
+
+def make(source, digits, called="Poppins", ours_called="Aangan Sans"):
     font, other = TTFont(source), TTFont(digits)
     swaps, glyphs, theirs = nepali(other), other.getGlyphSet(), other.getBestCmap()
     ours = font.getBestCmap()
@@ -51,10 +91,10 @@ def make(source, digits):
         font["hmtx"][ours[code]] = (round(glyphs[name].width * scale), glyph.xMin)
     for record in font["name"].names:
         if record.nameID in (1, 3, 4, 6, 16):
-            record.string = str(record).replace("Poppins", "AanganSans" if record.nameID == 6 else "Aangan Sans")
+            record.string = str(record).replace(called, ours_called.replace(" ", "") if record.nameID == 6 else ours_called)
         if record.nameID == 0:
             record.string = str(record) + ". Digits: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)"
-    return font
+    return signs(font, maths)
 
 
 def save(font, codes, path, flavor=None):
@@ -70,15 +110,25 @@ def save(font, codes, path, flavor=None):
 source = pathlib.Path(sys.argv[1]).resolve()
 native, web = ROOT / "spec/fonts", ROOT / "web/fonts"
 native.mkdir(exist_ok=True)
+find = lambda k, folder: glob.glob(f"{source}/*{k}/package/{folder}/*[a-z].ttf")[0]
+maths = [TTFont(find("playpen-sans", "400Regular")), TTFont(find("noto-sans-math", "400Regular"))]
 css = ["/* Written by tools/fonts.py */"]
+SPANS = (("nagari", NAGARI, "U+900-97F,U+200C-200D,U+25CC"), ("latin", LATIN, "U+20-7E,U+A0-17F,U+2BC,U+370-3FF,U+2010-20FF,U+2122,U+2190-22FF,U+25B3"))
 for name, weight, folder in (("light", 300, "300Light"), ("regular", 400, "400Regular"), ("medium", 500, "500Medium")):
-    poppins, noto = (glob.glob(f"{source}/*{k}*/package/{folder}/*[a-z].ttf")[0] for k in ("poppins", "noto"))
+    poppins, noto = (find(k, folder) for k in ("poppins", "noto-sans-devanagari"))
     save(make(poppins, noto), LATIN + NAGARI, native / f"aangan_{name}.ttf")
-    for part, codes, span in (("nagari", NAGARI, "U+900-97F,U+200C-200D,U+25CC"), ("latin", LATIN, "U+20-7E,U+A0-17F,U+2BC,U+2010-2026,U+2032-2033,U+20AC,U+2122,U+2212")):
+    for part, codes, span in SPANS:
         save(make(poppins, noto), codes, web / f"aangan-{name}-{part}.woff2", "woff2")
         css.append(f"@font-face {{ font-family:'Aangan Sans'; font-weight:{weight}; font-display:swap; src:url('../fonts/aangan-{name}-{part}.woff2') format('woff2'); unicode-range:{span}; }}")
+hand = lambda: make(find("kalam", "400Regular"), find("noto-sans-devanagari", "400Regular"), "Kalam", "Aangan Hand")
+save(hand(), LATIN + NAGARI, native / "aangan_hand.ttf")
+for part, codes, span in SPANS:
+    save(hand(), codes, web / f"aangan-hand-{part}.woff2", "woff2")
+    css.append(f"@font-face {{ font-family:'Aangan Hand'; font-display:swap; src:url('../fonts/aangan-hand-{part}.woff2') format('woff2'); unicode-range:{span}; }}")
+widths = TTFont(native / "aangan_hand.ttf")
+(ROOT / "core/js/hand.js").write_text("// Written by tools/fonts.py: how wide the letters of Aangan Hand are, in thousandths of its size.\nexport default " + json.dumps({chr(c): widths["hmtx"][n][0] for c, n in sorted(widths.getBestCmap().items())}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 (ROOT / "web/css/fonts.css").write_text("\n".join(css) + "\n")
 licence = pathlib.Path(glob.glob(f"{source}/*poppins*/package/LICENSE_FONT")[0]).read_text()
 first, rest = licence.split("\n", 1)
 for folder in (native, web):
-    (folder / "OFL.txt").write_text(first + "\nCopyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari), for the Devanagari digits\n" + rest)
+    (folder / "OFL.txt").write_text(first + "\nCopyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari), for the Devanagari digits and some signs\nCopyright 2014 Indian Type Foundry, for Aangan Hand (Kalam)\nCopyright 2023 The Playpen Sans Project Authors, for some signs of mathematics\n" + rest)

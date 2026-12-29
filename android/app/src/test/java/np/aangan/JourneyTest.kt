@@ -109,15 +109,21 @@ class JourneyTest {
             val asked = seen().getJSONArray("chats"); assertEquals(2, asked.length()); assertTrue("c2ln" in asked.getString(1))
             tap(t("teacher.call")); wait("the call") { Nav.now == Route.Call && Teacher.call!!.state == "thinking" }
             tell("hear", "How does rain form?"); tell("speak", "Good question. Rain begins as water that the sun warms.", 1); wait("the words") { there("Good question", true) }; shot("$tag-24-call")
-            tell("use", "board", obj("title" to "Rain", "lines" to "1. The sun warms water\n2. Vapour cools\n= 100 °C\n! It falls as rain\n? What is vapour?", "drawing" to "gold circle 15 12 8\ndash 15 25 40 45\nblue oval 65 15 20 8\nblue line 58 28 55 38\nblue line 68 28 65 38\ntext 55 50 rain"), "b1")
-            wait("the board") { Teacher.call?.board?.items?.size == 6 }; Thread.sleep(300); shot("$tag-25-board")
+            tell("use", "board", obj("title" to "Rain", "lines" to "1. The sun warms water\n= 100/2 = 50\n! It falls as rain\n? What is vapour?"), "b1")
+            tell("use", "draw", obj("kind" to "cycle", "rows" to "(sun) Sun -> (water) Vapour -> (cloud) Cloud -> (rain) Rain"), "b2")
+            wait("the board") { "Vapour" in Teacher.call!!.board.spoken && there("What is vapour?", true).let { true } }; Thread.sleep(300); shot("$tag-25-board")
+            val before = seen().getInt("pictures"); press(t("board.pen")); press(t("board.ink.red"))
+            rule.onNode(hasContentDescription(Teacher.call!!.board.spoken)).performTouchInput { down(Offset(60f, 60f)); for (n in 1..20) moveTo(Offset(60f + n * width / 40f, 60f + 30 * kotlin.math.sin(n / 3f))); up() }
+            wait("the stroke") { Teacher.call!!.board.marks.any { it.mine } }; shot("$tag-25-pen"); wait("he sees it") { seen().getInt("pictures") > before }
+            press(t("board.undo")); wait("it is gone") { Teacher.call!!.board.marks.none { it.mine } }; press(t("board.done")); press(t("board.bigger")); shot("$tag-25-big"); press(t("board.smaller"))
+            press(t("board.save")); assertTrue(there(t("board.file"))); rule.runOnUiThread { Overlay.clear() }; assertTrue("excalidraw" in runBlocking { Teacher.call!!.board.file() })
             tell("use", "new_page", obj("title" to "Rain", "text" to "Water rises as vapour.\n\nIt cools and falls as rain."), "p1"); wait("the page") { Nav.now is Route.Read && there("Water rises as vapour.") }
             tell("use", "show", obj("paragraph" to 2, "words" to "cools and falls"), "s1"); tell("use", "note", obj("text" to "Ask about hail"), "n1"); wait("the note") { there("Ask about hail") }; shot("$tag-26-page")
             tell("use", "save_word", obj("word" to "vapour", "meaning" to "बाफ"), "w1"); wait("the word") { Words.has("vapour") }
             tell("use", "delete_page", obj(), "d1"); wait("the question") { Overlay.sheet?.title == t("page.delete") }; assertEquals(1, Docs.list.size); tap(t("cancel"))
-            wait("the answers") { seen().getJSONArray("tools").length() == 6 }
+            wait("the answers") { seen().getJSONArray("tools").length() == 7 }
             val said = seen(); val done = said.getJSONArray("tools").toString()
-            for (w in listOf("On the board.", "Marked.", "Written.", "Saved.", "The reader kept it.")) assertTrue("$w in $done", w in done)
+            for (w in listOf("On the board.", "a cycle of 4", "Marked.", "Written.", "Saved.", "The reader kept it.")) assertTrue("$w in $done", w in done)
             assertTrue("sound", said.getInt("sound") > 0)
             tell("drop"); wait("a new connection") { seen().getJSONArray("setups").length() == 2 && Teacher.call!!.state != "again" }
             assertEquals("h1", seen().getJSONArray("setups").getJSONObject(1).getJSONObject("sessionResumption").getString("handle"))

@@ -191,7 +191,7 @@ private fun Said(m: Message, now: Teacher.Answer?) {
             }
         }
         if (m.error.isNotEmpty()) Text(t("teacher.error.${m.error}"), color = palette.accent)
-        m.board?.let { if (it.items.isNotEmpty()) BoardView(it, Modifier.fillMaxWidth(), now != null, false) }
+        m.board?.let { BoardView(it, Modifier.fillMaxWidth()) }
         if (now?.state == "working") Text(t("did.${now.doing}"), Type.compact, palette.third)
         if (now == null && m.text.isNotEmpty()) {
             val plain = m.text.replace("**", "")

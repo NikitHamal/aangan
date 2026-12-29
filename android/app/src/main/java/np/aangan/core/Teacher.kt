@@ -23,18 +23,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** A thing on the board: kind is text, step, sum, answer, ask or drawing. */
-class Chalk(val kind: String, val n: String, val text: String, val shapes: List<Shape>, val h: Float)
-class Shape(val colour: String, val strokes: List<FloatArray>, val dash: Boolean, val full: Boolean, val text: String, val x: Float, val y: Float)
-class Board(val raw: JSONObject) {
-    val title: String = raw.optString("title")
-    val turn = raw.optInt("turn")
-    val items = raw.getJSONArray("items").objects().map { o ->
-        Chalk(o.getString("kind"), o.optString("n"), o.optString("text"), o.optJSONArray("shapes")?.objects().orEmpty().map { s ->
-            Shape(s.optString("colour"), s.getJSONArray("d").let { d -> List(d.length()) { i -> d.getJSONArray(i).let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } } }, s.optBoolean("dash"), s.optBoolean("full"), s.optString("text"), s.optDouble("x", .0).toFloat(), s.optDouble("y", .0).toFloat())
-        }, o.optDouble("h", 60.0).toFloat())
-    }
-}
 /** One message of the conversation. who is me or teacher. */
 class Message(val who: String, text: String, val photo: Boolean = false, board: Board? = null, error: String = "") {
     var text by mutableStateOf(text)
@@ -43,7 +31,7 @@ class Message(val who: String, text: String, val photo: Boolean = false, board: 
 }
 class Line(val who: String, val text: String)
 /** What a tool may do to the conversation it is used in. */
-interface Hands { fun board(given: JSONObject); suspend fun <T> hold(work: suspend () -> T): T; fun end() }
+interface Hands { suspend fun board(what: String, given: JSONObject): Any; suspend fun <T> hold(work: suspend () -> T): T; fun end() }
 
 /**
  * Habre: the key, the conversation, the call and the written answers. All of it lives here and not in a screen, so a call goes on
@@ -78,7 +66,7 @@ object Teacher {
         liveModel = about.getString("live")
         withContext(Dispatchers.IO) { Triple(read("key"), read("thread"), read("used")) }.let { (k, all, u) ->
             key = k?.optString("key").orEmpty()
-            thread += all?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let(::Board), it.optString("error")) }
+            thread += all?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let { b -> Board(b) }, it.optString("error")) }
             used = u ?: JSONObject()
         }
         count()
@@ -130,7 +118,9 @@ object Teacher {
         var lines by mutableStateOf(emptyList<Line>()); internal set
         var busy by mutableStateOf(""); internal set
         var muted by mutableStateOf(false); internal set
-        var board by mutableStateOf<Board?>(null); internal set
+        val board = Board(wide = app.resources.displayMetrics.let { it.widthPixels / it.density }.let { if (it >= 900) it * .6f - 110 else it - 72 }.toInt())
+        /** Whether the board is on the screen. */
+        var open by mutableStateOf(false)
         var camera by mutableStateOf(0); internal set  // 0 off, 1 the back, 2 the front
         var glad by mutableStateOf(false); internal set
         internal var held = 0
@@ -187,7 +177,7 @@ object Teacher {
             }
         }
         private val hands = object : Hands {
-            override fun board(given: JSONObject) { scope.launch { me.board = Board(own("board", me.board?.raw ?: JSONObject.NULL, given) as JSONObject) } }
+            override suspend fun board(what: String, given: JSONObject): Any { val said = me.board.change(what, given); me.open = true; return said }
             // The app's own voice speaks: the microphone waits, or the teacher would hear it
             override suspend fun <T> hold(work: suspend () -> T): T { me.held++; try { return work() } finally { me.held-- } }
             override fun end() { scope.launch { delay(900); while (call === me && me.state == "speaking") delay(300); if (call === me) hangUp() } }
@@ -202,7 +192,7 @@ object Teacher {
             val s = me.seconds()
             spend("model" to liveModel, "seconds" to s, "requests" to 1, "full" to (why == "limit"))
             thread += me.lines.filter { it.text.isNotBlank() }.map { Message(it.who, it.text.trim()) }
-            me.board?.let { if (it.items.isNotEmpty()) thread += Message("teacher", "", board = it) }
+            if (me.board.marks.isNotEmpty()) thread += Message("teacher", "", board = me.board)
             keep()
             say(if (why.isEmpty()) t("call.ended", "time" to clock(s)) else t("teacher.error.$why"))
         }
@@ -223,6 +213,12 @@ object Teacher {
     fun hangUp() { call?.talk?.run?.step("end") }
     fun mute(on: Boolean) { call?.let { it.muted = on; it.sound.mute(on) } }
     fun write(text: String) { call?.talk?.run?.step("write", text) }
+    /** Shows Habre the board as it is, and asks what he thinks of it if ask is set. */
+    fun showBoard(ask: Boolean) {
+        val me = call ?: return
+        if (me.board.marks.isEmpty()) return
+        scope.launch { val b64 = withContext(Dispatchers.Default) { Hand.jpeg(Chalk(app).photo(me.board, 1024), 1024) }; if (call === me) me.talk.run.step("seen", b64, ask) }
+    }
     fun camera(which: Int) { call?.camera = which }
 
     /** The app is out of sight: nothing is heard or seen, and after a moment the call ends. */
@@ -250,7 +246,9 @@ object Teacher {
         val me = Answer(reply)
         answer = me
         val hands = object : Hands {
-            override fun board(given: JSONObject) { scope.launch { reply.board = Board(own("board", reply.board?.raw ?: JSONObject.NULL, given) as JSONObject) } }
+            // One for the whole answer, also when he writes and draws at once
+            private val slate = Board(wide = app.resources.displayMetrics.let { it.widthPixels / it.density - 96 }.coerceAtMost(560f).toInt())
+            override suspend fun board(what: String, given: JSONObject): Any { val said = slate.change(what, given); if (slate.marks.isNotEmpty()) reply.board = slate; return said }
             override suspend fun <T> hold(work: suspend () -> T) = work()
             override fun end() = Unit
         }

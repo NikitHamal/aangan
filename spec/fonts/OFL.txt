@@ -1,5 +1,7 @@
 Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
-Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari), for the Devanagari digits
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari), for the Devanagari digits and some signs
+Copyright 2014 Indian Type Foundry, for Aangan Hand (Kalam)
+Copyright 2023 The Playpen Sans Project Authors, for some signs of mathematics
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

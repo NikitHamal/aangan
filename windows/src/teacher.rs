@@ -21,7 +21,7 @@ impl Teach {
     pub fn load(dir: &Path) -> Teach {
         let folder = dir.join("teacher");
         let key = fs::read(folder.join("key.bin")).ok().and_then(|b| locked(&b, false)).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-        let thread = read(&folder, "thread.json")["all"].as_array().into_iter().flatten().map(|m| Rc::new(Message { who: if m["who"] == "me" { "me" } else { "teacher" }, text: RefCell::new(m["text"].as_str().unwrap_or("").into()), photo: m["photo"] == true, error: RefCell::new(m["error"].as_str().unwrap_or("").into()), board: RefCell::new((!m["board"].is_null()).then(|| Rc::new(Board::of(m["board"].clone())))), ..Message::default() })).collect();
+        let thread = read(&folder, "thread.json")["all"].as_array().into_iter().flatten().map(|m| Rc::new(Message { who: if m["who"] == "me" { "me" } else { "teacher" }, text: RefCell::new(m["text"].as_str().unwrap_or("").into()), photo: m["photo"] == true, error: RefCell::new(m["error"].as_str().unwrap_or("").into()), board: RefCell::new((!m["board"].is_null()).then(|| Board::of(m["board"].clone()))), ..Message::default() })).collect();
         let used = match read(&folder, "used.json") { Value::Null => json!({}), v => v };
         Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, thread, used, call: None, answer: None, away: Task::default(), live: None, chat: None, folder }
     }
@@ -34,7 +34,7 @@ impl Teach {
     pub fn models(&self) -> Vec<(String, String)> { self.about["models"].as_array().into_iter().flatten().map(|m| (m["id"].as_str().unwrap_or("").into(), m["name"].as_str().unwrap_or("").into())).collect() }
     fn live_model(&self) -> String { self.about["live"].as_str().unwrap_or("").into() }
     fn keep(&self) {
-        let all: Vec<Value> = self.thread.iter().skip(self.thread.len().saturating_sub(120)).map(|m| json!({"who": m.who, "text": *m.text.borrow(), "photo": m.photo, "error": *m.error.borrow(), "board": m.board.borrow().as_ref().map(|b| b.raw.clone())})).collect();
+        let all: Vec<Value> = self.thread.iter().skip(self.thread.len().saturating_sub(120)).map(|m| json!({"who": m.who, "text": *m.text.borrow(), "photo": m.photo, "error": *m.error.borrow(), "board": m.board.borrow().as_ref().map(|b| b.raw())})).collect();
         let _ = write(&self.folder.join("thread.json"), json!({"all": all}).to_string().as_bytes());
     }
     pub fn keep_key(&mut self, k: &str) { self.key = k.into(); if let Some(b) = locked(k.as_bytes(), true) { let _ = write(&self.folder.join("key.bin"), &b); } }
@@ -115,7 +115,7 @@ async fn next(take: &mut Take<Step>) -> Option<Value> { let s = take.next().awai
 fn settings(a: &App, most: usize) -> Value { let all = &a.teacher.thread; json!({"app": if english() { "en" } else { "ne" }, "now": hand::now(a), "before": all.iter().skip(all.len().saturating_sub(most)).map(|m| json!({"who": m.who, "text": *m.text.borrow()})).collect::<Vec<_>>()}) }
 
 pub struct Call {
-    from: u64, pub state: RefCell<String>, pub lines: RefCell<Vec<(String, String)>>, pub busy: RefCell<String>, pub muted: Cell<bool>, pub board: RefCell<Option<Rc<Board>>>, pub camera: Cell<bool>, glad: Cell<bool>, smiled: Cell<bool>,
+    from: u64, pub state: RefCell<String>, pub lines: RefCell<Vec<(String, String)>>, pub busy: RefCell<String>, pub muted: Cell<bool>, pub board: Rc<Board>, /** the board is on the screen, and fills it */ pub open: Cell<bool>, pub big: Cell<bool>, pub camera: Cell<bool>, glad: Cell<bool>, smiled: Cell<bool>,
     pub held: Cell<u32>, ready: Cell<bool>, sound: CallSound, socket: RefCell<Option<(u64, Socket)>>, sockets: Cell<u64>, talk: Talk, tokens: Cell<u64>, frame: Vec<String>, piece: Vec<String>, /** the last pictures of the camera, to show them */ pub eye: RefCell<Vec<(u64, std::sync::Arc<Vec<u8>>)>>,
 }
 impl Call {
@@ -138,7 +138,7 @@ pub async fn start_call() -> bool {
     let Some(sound) = away(move || CallSound::open(move |p| pieces.send(p), move |s| { tell.send(s); })).await else { on(|a| a.say(t("call.nomic"))); return false };
     let me = on(|a| {
         let two = |k: &str| { let l = list(&a.teacher.about[k]); if l.len() == 2 { l } else { vec![String::new(); 2] } };
-        let me = Rc::new(Call { from: now(), state: RefCell::new("connecting".into()), lines: RefCell::default(), busy: RefCell::default(), muted: Cell::new(false), board: RefCell::default(), camera: Cell::new(false), glad: Cell::new(false), smiled: Cell::new(false), held: Cell::new(0), ready: Cell::new(false), sound, socket: RefCell::default(), sockets: Cell::new(0), talk: Talk { n: Cell::new(0), steps: RefCell::default() }, tokens: Cell::new(0), frame: two("frame"), piece: two("sound"), eye: RefCell::default() });
+        let me = Rc::new(Call { from: now(), state: RefCell::new("connecting".into()), lines: RefCell::default(), busy: RefCell::default(), muted: Cell::new(false), board: Board::new(if a.ui.w >= 900.0 { a.ui.w * 0.6 - 110.0 } else { a.ui.w - 72.0 }), open: Cell::new(false), big: Cell::new(false), camera: Cell::new(false), glad: Cell::new(false), smiled: Cell::new(false), held: Cell::new(0), ready: Cell::new(false), sound, socket: RefCell::default(), sockets: Cell::new(0), talk: Talk { n: Cell::new(0), steps: RefCell::default() }, tokens: Cell::new(0), frame: two("frame"), piece: two("sound"), eye: RefCell::default() });
         a.teacher.call = Some(me.clone());
         me
     });
@@ -209,13 +209,19 @@ fn finish(a: &mut App, me: &Rc<Call>, why: &str) {
     let model = a.teacher.live_model();
     spend(a, json!({"model": model, "seconds": s, "requests": 1, "full": why == "limit"}));
     for (who, text) in me.lines.borrow().iter() { if !text.trim().is_empty() { a.teacher.thread.push(Message::of(who, text.trim())) } }
-    if let Some(b) = me.board.borrow().clone().filter(|b| !b.items.is_empty()) { let m = Message::of("teacher", ""); *m.board.borrow_mut() = Some(b); a.teacher.thread.push(m) }
+    if me.board.some() { let m = Message::of("teacher", ""); *m.board.borrow_mut() = Some(me.board.clone()); a.teacher.thread.push(m) }
     a.teacher.keep();
     a.say(if why.is_empty() { tf("call.ended", &[("time", clock(s))]) } else { t(&format!("teacher.error.{why}")) });
     if matches!(&*a.view(), View::Call) { a.go(View::Teacher) }
 }
 pub fn hang_up(a: &mut App) { if let Some(c) = a.teacher.call.clone() { c.talk.step(a, "end", vec![]) } }
 pub fn mute(a: &mut App, on: bool) { if let Some(c) = &a.teacher.call { c.muted.set(on); c.sound.mute(on) } a.ui.live = true }
+/// Shows Habre the board as it is, and asks what he thinks of it if `ask` is set.
+pub fn show_board(a: &mut App, ask: bool) {
+    let Some(c) = a.teacher.call.clone().filter(|c| c.board.some()) else { return };
+    let r = c.board.photo(&mut a.ui, 1024.0);
+    a.tasks.start(async move { let s = away(move || net::to_base64(&crate::ui::image::jpeg(&r))).await; on(|a| if going(a, &c) { c.talk.step(a, "seen", vec![json!(s), json!(ask)]) }) });
+}
 pub fn write_to(a: &mut App, s: &str) { if let Some(c) = a.teacher.call.clone() { c.talk.step(a, "write", vec![json!(s)]) } }
 
 // Written answers
@@ -289,7 +295,7 @@ fn answer_act(a: &mut App, me: &Rc<Answer>, d: &Value) {
         let model = a.state.model.clone();
         spend(a, json!({"model": model, "requests": me.requests.get(), "tokens": me.tokens.get(), "full": why == "limit"}));
         *me.reply.error.borrow_mut() = why.into();
-        if me.reply.text.borrow().is_empty() && why.is_empty() && me.reply.board.borrow().is_none() { a.teacher.thread.retain(|m| !Rc::ptr_eq(m, &me.reply)) }
+        if me.reply.text.borrow().is_empty() && why.is_empty() && !me.reply.board.borrow().as_ref().is_some_and(|b| b.some()) { a.teacher.thread.retain(|m| !Rc::ptr_eq(m, &me.reply)) }
         a.teacher.keep();
         a.ui.live = true;
     }

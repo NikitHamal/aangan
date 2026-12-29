@@ -58,9 +58,11 @@ static JSModuleDef* load_module(JSContext* ctx, const char* name, void*) {
     static const struct { const char *name, *begin, *end; } known[] = {
         {"tlm.js", an_js_tlm, an_js_tlm_end}, {"keys.js", an_js_keys, an_js_keys_end}, {"page.js", an_js_page, an_js_page_end},
         {"phrase.js", an_js_phrase, an_js_phrase_end}, {"article.js", an_js_article, an_js_article_end}, {"meaning.js", an_js_meaning, an_js_meaning_end},
-        {"teacher.js", an_js_teacher, an_js_teacher_end}, {"board.js", an_js_board, an_js_board_end}, {"avatar.js", an_js_avatar, an_js_avatar_end}};
+        {"teacher.js", an_js_teacher, an_js_teacher_end}, {"board.js", an_js_board, an_js_board_end}, {"avatar.js", an_js_avatar, an_js_avatar_end},
+        {"draw.js", an_js_draw, an_js_draw_end}, {"chalk.js", an_js_chalk, an_js_chalk_end}, {"hand.js", an_js_hand, an_js_hand_end},
+        {"pictures.js", an_js_pictures, an_js_pictures_end}, {"how.js", an_js_how, an_js_how_end}, {"rough.js", an_js_rough, an_js_rough_end}, {"dagre.js", an_js_dagre, an_js_dagre_end}, {"freehand.js", an_js_freehand, an_js_freehand_end}};
     const char *begin = nullptr, *end = nullptr;
-    for (const auto& k : known) if (std::strstr(name, k.name)) { begin = k.begin; end = k.end - 1; }
+    for (const auto& k : known) if (std::strcmp(name + (std::strncmp(name, "./", 2) ? 0 : 2), k.name) == 0) { begin = k.begin; end = k.end - 1; }
     if (!begin) { JS_ThrowReferenceError(ctx, "no module %s", name); return nullptr; }
     JSValue f = JS_Eval(ctx, begin, size_t(end - begin), name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
     if (JS_IsException(f)) return nullptr;

@@ -98,13 +98,13 @@ object Ask {
     private var answer: CompletableDeferred<Any?>? = null
     private var permission: ActivityResultLauncher<String>? = null
     private var files: ActivityResultLauncher<Array<String>>? = null
-    private var place: ActivityResultLauncher<String>? = null
+    private var places = emptyMap<String, ActivityResultLauncher<String>>()
     private lateinit var allowed: (String) -> Boolean
     fun join(a: ComponentActivity) {
         allowed = { Build.VERSION.SDK_INT < 23 || a.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         permission = a.registerForActivityResult(ActivityResultContracts.RequestPermission()) { answer?.complete(it) }
         files = a.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { answer?.complete(it) }
-        place = a.registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { answer?.complete(it) }
+        places = listOf("text/plain", "image/png", "application/octet-stream").associateWith { kind -> a.registerForActivityResult(ActivityResultContracts.CreateDocument(kind)) { answer?.complete(it) } }
     }
     private suspend fun wait(start: () -> Unit): Any? { answer?.complete(null); val a = CompletableDeferred<Any?>(); answer = a; try { start() } catch (_: android.content.ActivityNotFoundException) { return null }; return a.await() }
     suspend fun allow(name: String) = allowed(name) || wait { permission?.launch(name) } == true
@@ -113,7 +113,7 @@ object Ask {
     /** Android 13 and later ask before an app may show notifications. */
     suspend fun notify() = Build.VERSION.SDK_INT < 33 || allow("android.permission.POST_NOTIFICATIONS")
     suspend fun picture(): Uri? = (wait { files?.launch(arrayOf("image/*")) } as? List<*>)?.firstOrNull() as? Uri
-    suspend fun saveAs(name: String) = wait { place?.launch(name) } as? Uri
+    suspend fun saveAs(name: String, kind: String) = wait { places[kind]?.launch(name) } as? Uri
 }
 
 class MainActivity : ComponentActivity() {

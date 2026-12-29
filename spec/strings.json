@@ -273,7 +273,22 @@
 "teacher.adults": "For people aged 18 or older. That is Google's rule for its keys.",
 "job.channel": "Long work",
 "tool.pdf": "PDF files",
-"tool.pdf.text": "Shows the pages of a PDF."
+"tool.pdf.text": "Shows the pages of a PDF.",
+"did.draw": "Drawing on the board",
+"board.pen": "Draw",
+"board.rub": "Rubber",
+"board.undo": "Undo",
+"board.done": "Finish drawing",
+"board.look": "Ask Habre to look",
+"board.save": "Save the board",
+"board.picture": "As a picture",
+"board.file": "As an Excalidraw file",
+"board.bigger": "Bigger",
+"board.smaller": "Smaller",
+"board.ink.dark": "Black",
+"board.ink.red": "Red",
+"board.ink.blue": "Blue",
+"board.ink.green": "Green"
 },
 "ne": {
 "app": "आँगन",
@@ -548,6 +563,21 @@
 "teacher.adults": "१८ वर्ष वा माथिका लागि। गुगलले की चलाउन राखेको नियम यही हो।",
 "job.channel": "लामो काम",
 "tool.pdf": "PDF फाइल",
-"tool.pdf.text": "PDF का पाना देखाउँछ।"
+"tool.pdf.text": "PDF का पाना देखाउँछ।",
+"did.draw": "बोर्डमा चित्र बनाउँदै",
+"board.pen": "कोर्नुहोस्",
+"board.rub": "इरेजर",
+"board.undo": "अघिल्लो अवस्थामा फर्काउनुहोस्",
+"board.done": "कोर्न सकियो",
+"board.look": "हाब्रेलाई हेर्न भन्नुहोस्",
+"board.save": "बोर्ड राख्नुहोस्",
+"board.picture": "तस्बिरका रूपमा",
+"board.file": "Excalidraw फाइलका रूपमा",
+"board.bigger": "ठूलो बनाउनुहोस्",
+"board.smaller": "सानो बनाउनुहोस्",
+"board.ink.dark": "कालो",
+"board.ink.red": "रातो",
+"board.ink.blue": "निलो",
+"board.ink.green": "हरियो"
 }
 }

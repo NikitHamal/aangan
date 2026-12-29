@@ -9,4 +9,5 @@ First version, for the UDAAN Provincial Hackathon.
 - Everything runs on the device after one download. Translation over the internet is a choice.
 - Whole documents are read and translated in the background, with pause and cancel.
 - Habre, an optional teacher to call or write to, with your own Gemini key.
+- A hand-drawn board that Habre and you draw on together: flow charts, cycles, graphs, shapes, tables and more. Save it as a picture or as an Excalidraw file.
 - Web, Android 5 and later, Windows 7 and later, and a school server for classrooms without internet.

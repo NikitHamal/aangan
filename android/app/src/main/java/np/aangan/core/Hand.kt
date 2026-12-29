@@ -165,7 +165,7 @@ object Hand {
             Overlay.show(t("page.delete"), { yes.complete(false) }) { close -> Lead(d.name); androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(10f))) { Button(t("delete"), look = Look.danger) { yes.complete(true); close() }; Button(t("cancel"), onClick = close) } }
             if (!yes.await()) "The reader kept it." else { if (page?.doc === d) Nav.go(Route.Pages); if (last?.first == d.id) last = null; Docs.remove(d); "Deleted." }
         }
-        "board" -> { hands.board(o); "On the board." }
+        "board", "draw" -> hands.board(name, o)
         "end_call" -> { hands.end(); "Say goodbye." }
         else -> throw Sorry("There is no such tool.")
     }

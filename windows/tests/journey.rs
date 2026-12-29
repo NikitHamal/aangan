@@ -26,7 +26,7 @@ struct Desk { dir: PathBuf, told: Rc<RefCell<Vec<String>>> }
 impl Shell for Desk {
     fn open_link(&self, _: &str) {}
     fn pick(&self, photo: bool) -> Vec<PathBuf> { let f = self.dir.join(if photo { "photo.jpg" } else { "paper.pdf" }); if f.exists() { vec![f] } else { vec![] } }
-    fn save_as(&self, name: &str) -> Option<PathBuf> { assert!(name.ends_with(".txt") && !name.contains(' ')); Some(self.dir.join("saved.txt")) }
+    fn save_as(&self, name: &str) -> Option<PathBuf> { let kind = name.rsplit('.').next().unwrap(); assert!(["txt", "png", "excalidraw"].contains(&kind) && (kind != "txt" || !name.contains(' '))); Some(self.dir.join(format!("saved.{kind}"))) }
     fn notify(&self, s: &str) { self.told.borrow_mut().push(s.into()) }
 }
 
@@ -200,14 +200,26 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.app.ui.focus = Some(id("key")); event(&mut k.app, Event::Key(Key::Letter('A'), Mods { ctrl: true, shift: false })); k.write("AIza-not-a-real-key-0000000"); k.key(Key::Enter); k.wait("the key", |a| a.teacher.ready()); k.shot("3-hello");
     // In writing: it looks, draws on the board and answers
     k.tap(&t("teacher.ask1")); k.wait("the answer", |a| a.teacher.answer.is_none() && a.teacher.thread.len() == 2); k.shot("4-chat");
-    let last = k.app.teacher.thread[1].clone(); assert!(last.text.borrow().contains("vapour") && last.board.borrow().as_ref().unwrap().items.len() >= 4, "{}", last.text.borrow());
+    let last = k.app.teacher.thread[1].clone(); assert!(last.text.borrow().contains("vapour") && last.board.borrow().as_ref().unwrap().some(), "{}", last.text.borrow());
     let turn = k.app.ui.edits.keys().next().copied(); k.app.ui.focus = turn; k.write("And hail?"); k.key(Key::Enter); k.wait("the second answer", |a| a.teacher.answer.is_none() && a.teacher.thread.len() == 4);
     k.tap(&t("teacher.options")); k.rest(300); k.shot("5-options"); k.key(Key::Escape);
     // A call
     k.tap(&t("teacher.call")); k.wait("the call", |a| a.teacher.call.as_ref().is_some_and(|c| *c.state.borrow() == "thinking"));
     g.say("[\"speak\",\"Hello. What are you reading today?\",2]"); k.wait("its voice", |a| a.teacher.call.as_ref().is_some_and(|c| c.voice() > 0.1)); k.shot("6-call");
-    g.say(r#"["use","board",{"title":"The water cycle","lines":"1. The sun warms the sea\n2. Vapour rises\n! Rain falls","drawing":"arrow 5 50 95 50\nblue curve 20 10 50 100 80 10\nred dot 68 50\ntext 70 47 rain"}]"#);
-    k.wait("the board", |a| a.teacher.call.as_ref().is_some_and(|c| c.board.borrow().is_some())); k.rest(2500); k.shot("7-board");
+    // Two tools at once write on one board
+    g.say(r#"["use","board",{"title":"The water cycle","lines":"1. The sun warms the sea\n= 100/2 = 50\n! Rain falls"}]"#); g.say(r#"["use","draw",{"kind":"cycle","rows":"(sun) Sun -> (water) Vapour -> (cloud) Cloud -> (rain) Rain"}]"#);
+    k.wait("the board", |a| a.teacher.call.as_ref().is_some_and(|c| { let s = c.board.spoken(); s.contains("Rain falls") && s.contains("Vapour") })); k.rest(4700); k.shot("7-board");
+    // The reader draws, Habre sees it, and it can be taken back
+    let before = g.seen()["pictures"].as_u64().unwrap();
+    k.tap(&t("board.pen")); k.tap(&t("board.ink.red")); k.rest(300);
+    let spoken = k.app.teacher.call.as_ref().unwrap().board.spoken(); let r = k.app.ui.names().into_iter().find(|n| n.0 == spoken).unwrap().1;
+    event(&mut k.app, Event::Down(r.x + 60.0, r.y + 60.0, false)); for n in 1..20 { event(&mut k.app, Event::Move(r.x + 60.0 + n as f32 * r.w / 40.0, r.y + 60.0 + 30.0 * (n as f32 / 3.0).sin())); k.frame() } event(&mut k.app, Event::Up(r.x + 60.0 + r.w / 2.0, r.y + 60.0));
+    k.wait("the stroke", |a| a.teacher.call.as_ref().unwrap().board.mine() == 1); k.shot("7-pen"); assert!(g.seen()["pictures"].as_u64().unwrap() > before);
+    k.tap(&t("board.undo")); k.wait("it is gone", |a| a.teacher.call.as_ref().unwrap().board.mine() == 0); k.tap(&t("board.done")); k.tap(&t("board.bigger")); k.shot("7-big"); k.tap(&t("board.smaller"));
+    k.tap(&t("board.save")); k.rest(300); k.tap(&t("board.picture")); assert!(fs::read(k.dir.join("saved.png")).unwrap().len() > 9000);
+    if let Some(to) = std::env::var_os("AANGAN_SHOTS") { let _ = fs::copy(k.dir.join("saved.png"), Path::new(&to).join(format!("{}-saved.png", k.tag))); }
+    k.tap(&t("board.save")); k.rest(300); k.tap(&t("board.file")); let f = k.dir.join("saved.excalidraw"); k.wait("the file", |_| f.exists()); k.rest(200); assert!(fs::read_to_string(&f).unwrap().contains("excalidraw"));
+    k.tap(&t("board.look")); k.rest(500); assert!(g.seen()["texts"].as_array().unwrap().iter().any(|t| t.as_str().unwrap().contains("board")));
     k.tap(&t("call.camera")); k.wait("the camera", |a| a.teacher.call.as_ref().is_some_and(|c| !c.eye.borrow().is_empty())); k.rest(1500); k.shot("8-camera"); k.tap(&t("call.camera"));
     // It uses the app while the reader looks on, and the call goes on beside every screen
     let id = k.app.docs.list()[0].id.clone(); g.say(&format!(r#"["use","open_page",{{"id":"{id}"}}]"#)); k.wait("the page", |a| a.page().is_some_and(|p| p.settled())); assert!(k.app.teacher.call.is_some());

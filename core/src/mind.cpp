@@ -1,6 +1,7 @@
 // The scripts that the web app runs in the browser, for the native apps.
 #include "core.hpp"
 
+#include <cstring>
 #include <stdexcept>
 
 using namespace aangan;
@@ -10,6 +11,7 @@ struct Mind final : an_handle {
     std::unique_ptr<Script> js;
     JSValue mind = JS_UNDEFINED;
     std::string out;
+    bool board = false;
     ~Mind() override { if (js) { js->enter(); JS_FreeValue(js->ctx, mind); } }
 };
 }  // namespace
@@ -28,6 +30,10 @@ const char* an_mind_ask(an_handle* h, const char* name, const char* given) {
     auto* m = static_cast<Mind*>(h);
     try {
         m->js->enter();
+        if (!m->board && !std::strncmp(name, "board.", 6)) {
+            m->js->run_module("import * as board from './board.js'; globalThis.board = board;", "load.js");
+            m->board = true;
+        }
         JSContext* c = m->js->ctx;
         JSValue r = m->js->call(m->mind, "ask", {JS_NewString(c, name), JS_NewString(c, given)});
         m->out = m->js->str(r);

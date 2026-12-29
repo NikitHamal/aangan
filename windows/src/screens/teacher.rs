@@ -121,7 +121,7 @@ fn chat(app: &mut App) -> El {
     } else {
         // Follows what is new, unless nothing is
         let last = all.last().unwrap();
-        let tail = id((all.len(), last.text.borrow().len() / 40, last.board.borrow().as_ref().map_or(0, |b| b.items.len()), last.error.borrow().len(), answer.is_none()));
+        let tail = id((all.len(), last.text.borrow().len() / 40, last.board.borrow().as_ref().map_or(0, |b| usize::from(b.some())), last.error.borrow().len(), answer.is_none()));
         // What is written comes a moment after the message itself
         if tail != app.chat.tail || app.ui.since(id("chat seen")) < 1.0 { app.chat.tail = tail; app.chat.until = app.ui.now + 700.0 }
         if app.ui.now < app.chat.until { app.ui.live = true; app.ui.rolls.entry(id("chat")).or_default().to = f32::MAX }
@@ -183,7 +183,7 @@ fn said(app: &mut App, m: &Rc<Message>, now: Option<Rc<Answer>>, i: usize) -> El
     }
     if !m.error.borrow().is_empty() { kids.push(text(t(&format!("teacher.error.{}", m.error.borrow())), BODY, p.accent)) }
     let board = m.board.borrow().clone();
-    if let Some(b) = board.filter(|b| !b.items.is_empty()) { kids.push(app.board(id(("said", i)), &b, now.is_some(), false)) }
+    if let Some(b) = board { kids.push(app.board(id(("said", Rc::as_ptr(&b) as usize)), &b, None)) }
     match now {
         Some(a) => if *a.state.borrow() == "working" { kids.push(app.fine(t(&format!("did.{}", a.doing.borrow())))) },
         None if !s.is_empty() => {

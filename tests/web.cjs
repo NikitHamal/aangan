@@ -128,7 +128,7 @@ const tests = {
       const last = ask.contents[ask.contents.length - 1].parts;
       if (last[0].text === 'too much') return { status: 429, message: 'quota' };
       if (last[0].functionResponse) return [{ text: 'It is about **rain**.\n\n- clouds\n- rivers' }];
-      return [{ text: 'Let me look. ' }, { functionCall: { name: 'list_pages', args: { search: 'cloud' } }, thoughtSignature: 'S' }, { functionCall: { name: 'board', args: { title: 'Rain', lines: '1. The sun warms the sea\n2. Clouds form\n! Rain falls', drawing: 'gold circle 20 14 8\nblue curve 0 50 25 40 50 50\narrow 40 44 60 20\ntext 60 14 cloud' } } }];
+      return [{ text: 'Let me look. ' }, { functionCall: { name: 'list_pages', args: { search: 'cloud' } }, thoughtSignature: 'S' }, { functionCall: { name: 'board', args: { title: 'Rain', lines: '1. The sun warms the sea\n2. Clouds form\n! Rain falls', drawing: 'gold circle 20 14 8\nblue curve 0 50 25 40 50 50\narrow 40 44 60 20\ntext 60 14 cloud' } } }, { functionCall: { name: 'draw', args: { kind: 'cycle', rows: '(sun) Sun warms the sea -> (water) Vapour rises -> (cloud) Clouds form -> (rain) Rain falls' } } }];
     } });
     const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
     const p = await open(b, 'teacher', ready, { permissions: ['microphone', 'camera', 'clipboard-write'], viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1 }), shot = async n => { if (shots) { await wait(700); await p.screenshot({ path: `${shots}/${n}.png` }); } };
@@ -147,7 +147,7 @@ const tests = {
       await shot('t3-hello');
       await step('a written question, with tools and the board', async () => {
         await p.fill('.composer textarea', 'What is my page about?'); await p.click('.composer .send');
-        await p.waitForSelector('.msg.teacher .li'); await p.waitForSelector('.msg .board .on-answer');
+        await p.waitForSelector('.msg.teacher .li'); await p.waitForSelector('.msg .board .b-words'); assert.match(await p.getAttribute('.msg .b-art', 'aria-label'), /^Rain\. .*Rain falls.*cloud.*Vapour/);
         assert.match(await p.innerText('.msg.teacher'), /It is about rain/); assert.equal(g.seen.chats.length, 2); assert.equal(g.seen.chats[0].key.slice(0, 4), 'AIza');
         const back = g.seen.chats[1].contents.slice(-1)[0].parts[0].functionResponse; assert.equal(back.response.result.total, 1); assert.match(back.response.result.documents[0].starts, /Clouds carry/);
         await p.fill('.composer textarea', 'too much'); await p.click('.composer .send'); await p.waitForSelector('.msg .wrong');
@@ -158,8 +158,16 @@ const tests = {
         await p.click('.button.ring'); await p.waitForSelector('.call-view'); for (let i = 0; i < 50 && !g.seen.texts.length; i++) await wait(100);
         assert.equal(g.seen.setups.length, 1); await wait(600); assert(g.seen.sound > 3, 'the microphone is sent');
         g.say.speak('Hello! What are you working on today?', 2); await p.waitForFunction(() => /working on/.test(document.querySelector('.theirs').textContent)); await wait(500); await shot('t5-call');
-        assert.equal(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', drawing: 'blue circle 50 30 22\nred line 50 30 72 30\ndot 50 30\nred text 57 27 r = 5' }), 'On the board.');
-        await p.waitForSelector('.board .on-answer'); await wait(1800); g.say.hear('So I multiply five by five first?'); g.say.speak('Exactly. Five times five is twenty five. Now multiply it by pi.', 2); await wait(400); await shot('t6-board'); if (shots) { await p.setViewportSize({ width: 1280, height: 800 }); await shot('t6-wide'); await p.setViewportSize({ width: 390, height: 844 }); }
+        assert.equal(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', }), 'On the board.');
+        assert.match(await did('draw', { kind: 'shape', rows: 'circle O\nradius = 5 cm' }), /a circle O/); assert.match((await did('draw', { kind: 'graph', rows: '???' })).error, /Nothing was drawn/);
+        await p.waitForSelector('.board .b-full.c-red'); await wait(1800); g.say.hear('So I multiply five by five first?'); g.say.speak('Exactly. Five times five is twenty five. Now multiply it by pi.', 2); await wait(400); await shot('t6-board'); if (shots) { await p.setViewportSize({ width: 1280, height: 800 }); await shot('t6-wide'); await p.setViewportSize({ width: 390, height: 844 }); }
+        const seen = g.seen.pictures; await p.click('.b-bar button >> nth=0'); await p.click('.b-dot.c-red'); const box = await p.locator('.b-scroll').boundingBox();
+        await p.mouse.move(box.x + 60, box.y + 60); await p.mouse.down(); for (let i = 0; i < 30; i++) await p.mouse.move(box.x + 60 + i * 5, box.y + 60 + 25 * Math.sin(i / 4)); await p.mouse.up();
+        const mine = '.b-art [data-e].b-full.c-red >> nth=-1'; await p.waitForSelector(mine); await shot('t6-pen'); for (let i = 0; i < 40 && g.seen.pictures === seen; i++) await wait(100); assert(g.seen.pictures > seen, 'he sees what was drawn');
+        const all = await p.locator('.b-art [data-e]').count(); await p.click('.b-bar button >> nth=5'); await p.waitForFunction(n => document.querySelectorAll('.b-art [data-e]').length === n - 1, all); await p.click('.b-bar button >> nth=6');
+        await p.click('.b-bar button >> nth=1'); for (let i = 0; i < 40 && !g.seen.texts.some(x => /asks you to look/.test(x)); i++) await wait(100); assert(g.seen.texts.some(x => /asks you to look/.test(x)));
+        await p.click('.b-bar button >> nth=2'); let file = p.waitForEvent('download'); await p.click('.sheet .form .button >> nth=1'); file = await file; assert.equal(file.suggestedFilename(), 'Area of a circle.excalidraw'); assert(JSON.parse(fs.readFileSync(await file.path(), 'utf8')).elements.length > 8);
+        await p.click('.b-bar button >> nth=3'); await wait(200); assert(!await p.isVisible('.stage-of')); await shot('t6-big'); await p.click('.b-bar button >> nth=3');
         await p.click('.act >> nth=1'); for (let i = 0; i < 40 && !g.seen.pictures; i++) await wait(100); assert(g.seen.pictures > 0, 'the camera is sent'); await p.click('.act >> nth=1');
       });
       await step('Habre uses the app while the call goes on', async () => {

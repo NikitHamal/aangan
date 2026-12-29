@@ -31,7 +31,7 @@ mod window {
     impl Shell for Desk {
         fn open_link(&self, url: &str) { if url.starts_with("https://") || url.starts_with("http://") { unsafe { ShellExecuteW(0, wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), SW_SHOWNORMAL); } } }
         fn pick(&self, photo: bool) -> Vec<PathBuf> { dialog(if photo { "*.jpg;*.jpeg;*.png;*.webp" } else { "*.pdf;*.jpg;*.jpeg;*.png;*.webp;*.txt;*.md;*.html;*.htm" }, "", false) }
-        fn save_as(&self, name: &str) -> Option<PathBuf> { dialog("*.txt", name, true).pop() }
+        fn save_as(&self, name: &str) -> Option<PathBuf> { dialog(&format!("*.{}", name.rsplit('.').next().unwrap_or("txt")), name, true).pop() }
         /// A balloon beside the clock, when the window is not the one in front.
         fn notify(&self, s: &str) {
             unsafe {
@@ -81,7 +81,7 @@ mod window {
         let filter = wide(&format!("{kinds}\0{kinds}\0"));
         let mut file = vec![0u16; 1 << 15];
         for (d, s) in file.iter_mut().take(200).zip(name.encode_utf16()) { *d = s }
-        let ext = wide("txt");
+        let ext = wide(if save { name.rsplit('.').next().unwrap_or("txt") } else { "txt" });
         unsafe {
             let mut o: OPENFILENAMEW = zeroed();
             o.lStructSize = size_of::<OPENFILENAMEW>() as u32; o.hwndOwner = WINDOW.load(Relaxed);

@@ -76,12 +76,12 @@ impl Para {
     }
 }
 
-thread_local! { static SPACE: std::cell::Cell<[f32; 3]> = const { std::cell::Cell::new([0.25; 3]) } }
+thread_local! { static SPACE: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.25; 4]) } }
 
 struct Font { face: Face<'static>, unit: f32, up: f32, down: f32 }
 type GlyphKey = (u8, u16, u32, u8);
 
-pub struct Fonts { fonts: [Font; 3], words: HashMap<(u8, String), Rc<Word>>, glyphs: HashMap<GlyphKey, Rc<Mask>>, paras: HashMap<(String, [u32; 5], usize, Vec<(usize, usize)>), Rc<Para>> }
+pub struct Fonts { fonts: [Font; 4], words: HashMap<(u8, String), Rc<Word>>, glyphs: HashMap<GlyphKey, Rc<Mask>>, paras: HashMap<(String, [u32; 5], usize, Vec<(usize, usize)>), Rc<Para>> }
 
 struct Pen<'a> { r: &'a mut Rasterizer, k: f32, x: f32, y: f32, at: Point, first: Point }
 impl Pen<'_> { fn p(&self, x: f32, y: f32) -> Point { point(self.x + x * self.k, self.y - y * self.k) } }
@@ -99,13 +99,16 @@ impl Fonts {
     pub fn new() -> Fonts {
         let open = |d: &'static [u8]| { let face = Face::from_slice(d, 0).expect("font"); let unit = face.units_per_em() as f32; Font { up: f32::from(face.ascender()) / unit, down: -f32::from(face.descender()) / unit, unit, face } };
         let mut f = Fonts {
-            fonts: [open(include_bytes!("../../../spec/fonts/aangan_light.ttf")), open(include_bytes!("../../../spec/fonts/aangan_regular.ttf")), open(include_bytes!("../../../spec/fonts/aangan_medium.ttf"))],
+            fonts: [open(include_bytes!("../../../spec/fonts/aangan_light.ttf")), open(include_bytes!("../../../spec/fonts/aangan_regular.ttf")), open(include_bytes!("../../../spec/fonts/aangan_medium.ttf")), open(include_bytes!("../../../spec/fonts/aangan_hand.ttf"))],
             words: HashMap::new(), glyphs: HashMap::new(), paras: HashMap::new(),
         };
-        let s = [0, 1, 2].map(|w| f.word(w, " ").wide);
+        let s = [0, 1, 2, 3].map(|w| f.word(w, " ").wide);
         SPACE.with(|c| c.set(s));
         f
     }
+
+    /// How far below its top a line of letters stands.
+    pub fn base(&self, s: Type) -> f32 { let f = &self.fonts[s.weight as usize]; (s.size * s.line - (f.up + f.down) * s.size) / 2.0 + f.up * s.size }
 
     fn word(&mut self, weight: u8, text: &str) -> Rc<Word> {
         let key = (weight, text.to_string());

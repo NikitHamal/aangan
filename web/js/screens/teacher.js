@@ -49,14 +49,14 @@ export default async function screen({ go }) {
   const nodes = new Map(), list = el('div', { class: 'talked', 'aria-live': 'polite' });
   let photo = '', text = '';
   const message = m => {
-    const node = el('div', { class: 'msg ' + m.who }), words = el('div', { class: 'said' }), used = el('p', { class: 'fine did' }), extra = el('div');
+    const node = el('div', { class: 'msg ' + m.who }), words = el('div', { class: 'said' }), used = el('p', { class: 'fine did' }), extra = el('div', { class: 'drawn' });
     let had = null, board = null;
     node.append(words, extra, used);
     node.draw = () => {
-      const busy = teacher.answer?.reply === m, key = [m.text, m.error, m.used?.length, busy, m.board?.items.length].join('\n');
+      const busy = teacher.answer?.reply === m, key = [m.text, m.error, m.used?.length, busy, !!m.board].join('\n');
       if (key === had) return; had = key;
       words.replaceChildren(...(m.who === 'me' ? [m.photo ? icon('image') : '', el('span', { lang: langOf(m.text) }, m.text)] : blocks(m.text)));
-      if (m.board?.items.length) { if (!board) extra.append(board = boardView()); board.show(m.board, busy); }
+      if (m.board && !board) { extra.append(board = boardView(m.board)); node.close = board.close; }
       used.textContent = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : ''; used.hidden = !used.textContent;
       node.querySelector('.wrong')?.remove(); if (m.error) words.after(el('p', { class: 'wrong' }, t('teacher.error.' + m.error)));
       if (m.who === 'teacher' && !busy && m.text && !node.querySelector('.tools')) node.append(el('div', { class: 'tools' },
@@ -69,7 +69,7 @@ export default async function screen({ go }) {
   const hello = el('div', { class: 'hello' }, avatar(190, () => 'idle'), el('h2', {}, t('teacher.hello')), el('p', { class: 'lead' }, t('teacher.hello.text')), el('div', { class: 'chips wrap' }, [1, 2, 3].map(n => el('button', { type: 'button', onclick: () => teacher.ask(t('teacher.ask' + n)) }, t('teacher.ask' + n)))));
   let count = -1, wasBusy = null;
   const draw = () => {
-    for (const [m, n] of nodes) if (!teacher.thread.includes(m)) { n.remove(); nodes.delete(m); }
+    for (const [m, n] of nodes) if (!teacher.thread.includes(m)) { n.close?.(); n.remove(); nodes.delete(m); }
     for (const m of teacher.thread) { let n = nodes.get(m); if (!n) { nodes.set(m, n = message(m)); list.append(n); if (count >= 0) move(n, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 380, { fill: 'backwards' }); } n.draw(); }
     hello.hidden = teacher.thread.length > 0;
     const busy = !!teacher.answer;
@@ -97,5 +97,5 @@ export default async function screen({ go }) {
   const view = el('div', { class: 'page narrow teach' }, el('header', { class: 'top' }, el('h1', {}, t('teacher.name')), el('div', { class: 'actions' }, call, iconButton('settings', t('teacher.options'), () => options(again)))), hello, list, composer, back);
   const unwatch = teacher.watch(draw);
   draw();
-  return { view, title: t('nav.teacher'), shown: () => scrollTo(0, teacher.thread.length ? 1e7 : 0), close() { unwatch(); field.close(); } };
+  return { view, title: t('nav.teacher'), shown: () => scrollTo(0, teacher.thread.length ? 1e7 : 0), close() { unwatch(); nodes.forEach(n => n.close?.()); field.close(); } };
 }

@@ -1,13 +1,15 @@
 //! A call with Habre: the face, the board, what is being said, and the few things a call needs.
 use super::*;
-use crate::{app::*, camera::Camera, store::*, task::*, teacher::{hang_up, mute, write_to, Call}, ui::{canvas::*, kit::*, parts::Box1, text::*}};
+use crate::{app::*, camera::Camera, store::*, task::*, teacher::{hang_up, mute, show_board, write_to, Call}, ui::{board::Hands, canvas::*, kit::*, parts::Box1, text::*}};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 pub fn view(app: &mut App) -> El {
     let Some(c) = app.teacher.call.clone() else { return stack(vec![]).full().tall() };
     let p = app.p;
     let (w, h, g) = (app.ui.w, app.ui.h, app.ui.gutter());
-    let board = c.board.borrow().clone().filter(|b| !b.items.is_empty());
+    let board = c.open.get().then(|| c.board.clone());
+    let (x, is_big) = (c.clone(), c.big.get());
+    let hands = Some(Hands { drawn: act(|a| show_board(a, false)), look: act(|a| show_board(a, true)), big: act(move |a| { x.big.set(!x.big.get()); a.ui.live = true }), is_big });
     let wide = w >= 900.0;
     let mood = app.teacher.mood();
     let state = if c.busy.borrow().is_empty() { t(&format!("state.{}", if mood == "happy" { c.state.borrow().clone() } else { mood.clone() })) } else { t(&format!("did.{}", c.busy.borrow())) };
@@ -17,8 +19,9 @@ pub fn view(app: &mut App) -> El {
     let who = who(app, &c, size, &mood);
     let name = id(("board", Rc::as_ptr(&c) as usize));
     let body = match board {
-        Some(b) if wide => { let (b, s) = (app.board(name, &b, true, true), captions(app, &c, true)); row(28.0, vec![stack(vec![b]).full().tall().pads([0.0, 0.0, 0.0, 12.0]).share(1.5), col(20.0, vec![who, s]).mid().full().tall().share(1.0)]).align(Side::Start).full().pad(g, 0.0) }
-        Some(b) => { let (b, s) = (app.board(name, &b, true, true), captions(app, &c, false)); col(10.0, vec![row(14.0, vec![who, s.grow()]).full(), b.grow()]).full().pads([g, 0.0, g, 12.0]) }
+        Some(b) if is_big => stack(vec![app.board(name, &b, hands)]).full().tall().pads([g, 0.0, g, 12.0]),
+        Some(b) if wide => { let (b, s) = (app.board(name, &b, hands), captions(app, &c, true)); row(28.0, vec![stack(vec![b]).full().tall().pads([0.0, 0.0, 0.0, 12.0]).share(1.5), col(20.0, vec![who, s]).mid().full().tall().share(1.0)]).align(Side::Start).full().pad(g, 0.0) }
+        Some(b) => { let (b, s) = (app.board(name, &b, hands), captions(app, &c, false)); col(10.0, vec![row(14.0, vec![who, s.grow()]).full(), b.grow()]).full().pads([g, 0.0, g, 12.0]) }
         None => { let s = captions(app, &c, true); col(20.0, vec![who, s]).mid().full().pad(g, 0.0) }
     };
     let (muted, eye) = (c.muted.get(), c.camera.get());
@@ -26,6 +29,7 @@ pub fn view(app: &mut App) -> El {
         deed(app, if muted { "mic-off" } else { "mic" }, "call.mic", muted, false, |a| { let on = a.teacher.call.as_ref().is_some_and(|c| c.muted.get()); mute(a, !on) }),
         deed(app, "camera", "call.camera", eye, false, camera),
         deed(app, "write", "call.write", false, false, write),
+        deed(app, "board", "call.board", c.open.get(), false, |a| { if let Some(c) = &a.teacher.call { c.open.set(!c.open.get()) } a.ui.live = true }),
         deed(app, "phone-end", "call.end", false, true, hang_up),
     ];
     let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pads([8.0, 10.0, 8.0, 14.0])]).align(Side::Mid).full();

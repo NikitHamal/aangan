@@ -18,6 +18,7 @@ jobs:
       - run: npm install --no-save playwright && npx playwright install --with-deps chromium
       - run: node tests/web.cjs
       - run: node tests/teacher.mjs
+      - run: node tests/board.mjs
   core:
     runs-on: ubuntu-24.04
     steps:

@@ -1,7 +1,6 @@
 // The rules of a call and of a written answer, without a network. Run: node tests/teacher.mjs
 import assert from 'node:assert/strict';
 import { count, failure, makeAnswer, makeCall, marks, pacific, TOOLS } from '../core/js/teacher.js';
-import { newBoard, write } from '../core/js/board.js';
 import { makeAvatar } from '../core/js/avatar.js';
 const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find(x => k in x);
 
@@ -57,12 +56,12 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
   let log = count(null, Date.UTC(2026, 11, 29, 12), { model: 'm', requests: 1, tokens: 5 }); log = count(log, Date.UTC(2026, 11, 29, 13), { model: 'm', requests: 2, full: true });
   assert.deepEqual(log.models.m, { requests: 3, tokens: 5, seconds: 0, full: true }); assert.deepEqual(count(log, Date.UTC(2026, 11, 30, 9)).models, {});
 }
-{ // Marks, the board and the face
+{ // A picture of the board, with and without a question
+  const c = makeCall(); c.start(); assert.deepEqual(c.seen('QQ==', true), []); c.opened(); c.message('{"setupComplete":{}}');
+  assert.equal(c.seen('QQ==', false).length, 1); assert.match(c.seen('QQ==', true)[1].send, /asks you to look/); assert.equal(c.view.state, 'thinking');
+}
+{ // Marks and the face
   assert.deepEqual(marks('One **two**\n\n- a\n2. b'), [{ kind: 'p', runs: [{ t: 'One ' }, { t: 'two', b: true }] }, { kind: 'li', n: '', runs: [{ t: 'a' }] }, { kind: 'li', n: '2', runs: [{ t: 'b' }] }]);
-  const b = write(newBoard(), { title: 'Area', lines: '1. Find r\n= A = πr²\n! 78.5', drawing: 'red circle 50 30 20\narrow 50 30 70 30\ntext 58 27 r = 5 cm\nnonsense 1 2\nline 1' });
-  assert.deepEqual(b.items.map(i => i.kind), ['step', 'sum', 'answer', 'drawing']); assert.equal(b.items[3].shapes.length, 3); assert.equal(b.items[3].shapes[2].text, 'r = 5 cm');
-  for (const s of b.items[3].shapes) for (const d of s.d) assert.equal((d.length - 2) % 6, 0);
-  assert.equal(write(b, { clear: true, lines: 'x' }).items.length, 1);
   for (const mood of ['connecting', 'listening', 'thinking', 'speaking', 'working', 'happy', 'nothing']) { const f = makeAvatar(); for (let i = 0; i < 90; i++) for (const s of f(.033, { mood, loud: Math.random() })) { assert.equal((s.length - 5) % 6, 0); assert(s.slice(3).every(v => v > -40 && v < 260), mood); } }
 }
 console.log('ok the teacher');

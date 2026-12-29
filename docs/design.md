@@ -8,6 +8,7 @@ Aangan uses the Consica Labs system. `web/css/tokens.css` is the source of colou
 - Gold marks the one main action on a screen, never two. Four quiet colours mean something: yellow for reading pages, rose for voice, green for words and writing, indigo for the other language.
 - Chosen things are filled and rounder. Colour is never the only sign.
 - One typeface, Aangan Sans: Poppins, with Nepali digits from Noto Sans Devanagari. The text of a page is the largest thing on its screen.
+- Only the board is written by hand: Aangan Hand is Kalam, cut down to the letters we need.
 - Controls are at least 44 pixels high.
 - Sentence case. A button says what it does. No sentence that only decorates.
 - Interface strings live in `spec/strings.json`, in Nepali and English. Add both.
