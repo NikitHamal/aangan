@@ -161,7 +161,10 @@ class JourneyTest {
         wait("the first words") { doc.pages[0].paras[0].tr != null }; rule.runOnUiThread { Jobs.list[0].pause() }; wait("the pause") { there(t("job.paused")) }; shot("phone-30-work")
         rule.runOnUiThread { Jobs.list[0].resume() }; wait("the end", 60000) { Jobs.list.isEmpty() }
         assertTrue(doc.pages.all { p -> p.paras.all { it.tr != null || "English" in it.text } }); assertTrue(there(t("job.done.translate", "name" to "Work")))
-        rule.runOnUiThread { Tools.remove("ne-en"); Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, false, listOf(Page()))) }; wait("nothing left") { Jobs.list.isEmpty() }
+        rule.runOnUiThread { Tools.remove("ne-en"); Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, false, listOf(Page()))) }
+        wait("failed job") { Jobs.list.firstOrNull()?.state == Work.Is.failed }
+        assertTrue(Jobs.active.isEmpty()); assertTrue(Jobs.list[0].reason.isNotEmpty())
+        rule.runOnUiThread { Jobs.list[0].dismiss() }; wait("nothing left") { Jobs.list.isEmpty() }
         run { Docs.remove(doc) }
     }
 
