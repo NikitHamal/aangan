@@ -15,6 +15,7 @@ CACHE, OUT = HERE / "cache", HERE.parent.parent / "web" / "content"
 API = "https://www.letsreadasia.org/api/v5/book/preview/language/{lang}/book/{id}"
 LANGS = {"thl": 4652254699192320, "thr": 5298500700995584, "ne": 6198363926036480, "en": 4846240843956224}
 LICENCES = {"CC-BY-4.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"}
+NOT_STORY = re.compile("फाउन्डेसन|फाउन्डेशन|फाउण्डेशन|प्रतिलिपि|थर्ड स्टोरी|प्रकाशकीय|स्मार्ट ?द्वारा|समर्थित|©|Author:|धन्यवाद! बिन्दीया")
 FIRST = "603230"  # Kailari: a Tharu story drawn in the style of Tharu wall painting
 
 # हाम्रो सेरोफेरो, classes 1 to 3 (Curriculum Development Centre, 2076)
@@ -47,23 +48,61 @@ def clean(text):
     return "\n".join(line for line in (re.sub(r"[ \t]+", " ", l).strip() for l in text.split("\n")) if line)
 
 
-def load(book_id):
-    """The four editions of a book, by language, with the longest text when a page number repeats."""
+def load(book_id, join=False):
+    """The openly licensed editions of a book: {language: (data, {picture address: text})}.
+
+    Page numbers cannot be used to line editions up: some count the cover and front matter and some
+    do not. Every edition of a book points at the same picture files, so the picture is the key.
+    With join, a page that has words but no picture is read with the page before it.
+    """
     editions = {}
-    for code, lang in LANGS.items():
+    for code in LANGS:
         path = CACHE / book_id / f"{code}.json"
-        if not path.exists():
+        data = json.loads(path.read_text()) if path.exists() else None
+        if not data or data["license"] not in LICENCES:
             continue
-        data = json.loads(path.read_text())
-        if not data:
-            continue
-        pages = {}
-        for p in data["pages"]:
-            text = clean(p.get("extractedLongContentValue"))
-            if p["pageNum"] not in pages or len(text) > len(pages[p["pageNum"]][0]):
-                pages[p["pageNum"]] = (text, p["imageServingUrl"] + "=w960" if p.get("imageServingUrl") else p["imageUrl"])
+        pages, last = {}, None
+        for p in sorted(data["pages"], key=lambda p: p["pageNum"]):
+            key, text = p.get("imageServingUrl") or p["imageUrl"], clean(p.get("extractedLongContentValue"))
+            if key:
+                if len(text) >= len(pages.get(key, "")):
+                    pages[key] = text
+                last = key
+            elif join and last:
+                pages[last] += "\n" + text
         editions[code] = (data, pages)
     return editions
+
+
+def align(editions):
+    """The languages worth keeping and the pictures that have words in all of them, or in none."""
+    langs = list(editions)
+    if "ne" not in langs or not {"thl", "thr"} & set(langs):
+        return [], []
+    order = list(editions["ne"][1])
+    def split():
+        keep = [k for k in order if len({bool(editions[c][1].get(k)) for c in langs}) == 1]
+        # Copyright, sponsor and publisher pages move to the credits; pictures after the last words go
+        keep = [k for k in keep if not NOT_STORY.search(editions["ne"][1][k])]
+        while keep and not editions["ne"][1][keep[-1]]:
+            keep.pop()
+        return keep
+    # An English edition that skips part of the story is left out
+    story = [k for k in order[2:-2] if len(editions["ne"][1][k]) >= 20 and any(editions[c][1].get(k) for c in langs if c in ("thl", "thr"))]
+    if "en" in langs and not all(editions["en"][1].get(k) for k in story):
+        langs.remove("en")
+    # One edition with many holes should not cost the others their pages
+    for c in ("thr", "en", "thl"):
+        words = [k for k in order if editions["ne"][1][k]]
+        if c in langs and sum(bool(editions[c][1].get(k)) for k in words) < 0.8 * len(words):
+            langs.remove(c)
+    if not {"thl", "thr"} & set(langs):
+        return [], []
+    return langs, split()
+
+
+def picture_file(book_id, address):
+    return CACHE / book_id / (hashlib.sha1(address.encode()).hexdigest()[:12] + ".img")
 
 
 def fetch():
@@ -81,8 +120,8 @@ def fetch():
         list(pool.map(texts, [(b, c, l) for b in books for c, l in LANGS.items()]))
         jobs = []
         for b in books:
-            editions = load(b["id"])
-            jobs += [(editions["ne"][1][n][1], CACHE / b["id"] / f"{n:02d}.img") for n in b["pages"] if n in editions["ne"][1]]
+            editions = load(b["id"], b.get("join"))
+            jobs += [(k + "=w960" if "googleusercontent" in k else k, picture_file(b["id"], k)) for k in align(editions)[1]]
             jobs.append((editions["ne"][0]["coverImageServingUrl"] + "=w960", CACHE / b["id"] / "cover.img"))
         list(pool.map(lambda j: get(*j), jobs))
 
@@ -103,41 +142,31 @@ def names(data, role):
 
 
 def pack(book):
-    # An edition that does not state an open licence is left out
-    editions = {c: e for c, e in load(book["id"]).items() if e[0]["license"] in LICENCES}
-    langs = [c for c in LANGS if c in editions]
-    if "ne" not in langs or not {"thl", "thr"} & set(langs):
+    editions = load(book["id"], book.get("join"))
+    langs, keys = align(editions)
+    if not langs:
         return None
-    main = editions["en"][0] if "en" in editions else editions["ne"][0]
-    licences = {editions[c][0]["license"] for c in langs}
-    licence = max(licences, key=len)  # the strictest name is also the longest
+    main = editions["en" if "en" in langs else "ne"][0]
+    licence = max({editions[c][0]["license"] for c in langs}, key=len)  # the strictest name is also the longest
     pages, files = [], []
-    for n in book["pages"]:
-        text = {c: editions[c][1][n][0] for c in langs if n in editions[c][1] and editions[c][1][n][0]}
-        if text and not ("ne" in text and text.keys() & {"thl", "thr"}):
-            continue
-        source = CACHE / book["id"] / f"{n:02d}.img"
-        if not source.exists():
-            continue
-        data, w, h = picture(source, 900, 60)
+    for key in keys:
+        data, w, h = picture(picture_file(book["id"], key), 900, 60)
         name = f"p{len(pages) + 1:02d}.webp"
         files.append((name, data))
-        pages.append({"image": name, "w": w, "h": h, "text": text})
-    # A language is offered only when every page with words has them
-    whole = [c for c in langs if all(c in p["text"] for p in pages if p["text"])]
+        pages.append({"image": name, "w": w, "h": h, "text": {c: editions[c][1][key] for c in langs if editions[c][1][key]}})
     short = book["id"][:8]
     manifest = {
         "format": 1, "kind": "book", "id": short,
-        "title": {c: clean(editions[c][0]["name"]) for c in whole},
-        "level": min(4, max(1, int(main["readingLevel"] or 1))), "theme": book["theme"], "langs": whole, "licence": licence,
+        "title": {c: clean(editions[c][0]["name"]) for c in langs},
+        "level": min(4, max(1, int(main["readingLevel"] or 1))), "theme": book["theme"], "langs": langs, "licence": licence,
         "source": f"https://www.letsreadasia.org/book/{book['id']}",
         "credits": {
             "authors": names(main, "AUTHOR"), "illustrators": names(main, "ILLUSTRATOR"),
             "publishers": names(main, "PUBLISHER"),
-            "translators": {c: [t.strip() for t in editions[c][0].get("contributingUsers") or []] for c in whole if c != "en"},
+            "translators": {c: [t.strip() for t in editions[c][0].get("contributingUsers") or []] for c in langs if c != "en"},
             "note": clean(main.get("notes")),
         },
-        "pages": [{**p, "text": {c: p["text"][c] for c in whole if c in p["text"]}} for p in pages],
+        "pages": pages,
     }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
