@@ -2,11 +2,11 @@
 import * as docs from './docs.js';
 import { place } from './net.js';
 import * as tools from './tools.js';
-import { langOf, paragraphs, typed } from './page.js';
+import { chunks, langOf, paragraphs, short, titleOf, typed } from '../engine/shared/page.js';
+import { article } from '../engine/shared/article.js';
 import { corners, flatten, jpeg } from './scan.js';
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const short = s => (s.length > 60 ? s.slice(0, 57).replace(/\s+\S*$/, '') + '…' : s);
 
 export async function photos(files) {
   const pictures = [], pages = [];
@@ -18,14 +18,6 @@ export async function photos(files) {
   return pages.length ? docs.add({ title: '', from: 'scan', pages, pictures }) : null;
 }
 export const text = (title, body) => docs.add({ title: title || short(typed(body)[0]?.t || ''), from: 'text', pages: chunks(typed(body)).map(paras => ({ paras, state: 'read' })) });
-
-/** Long articles are cut into pages that fit a sitting. */
-function chunks(paras) {
-  const out = [[]];
-  let size = 0;
-  for (const p of paras) { if (size > 1400) { out.push([]); size = 0; } out[out.length - 1].push(p); size += p.t.length; }
-  return out;
-}
 
 let pdf;
 const pdfjs = () => (pdf ??= import('../engine/pdf/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = new URL('../engine/pdf/pdf.worker.min.mjs', import.meta.url).href; return m; }));
@@ -75,7 +67,7 @@ export async function read(doc, n, onPicture = () => {}, onLines = () => {}) {
   }
   page.paras = paragraphs(lines);
   page.state = 'read';
-  if (!doc.title && page.paras.length) doc.title = short((page.paras.find(p => p.t.length > 8) || page.paras[0]).t);
+  if (!doc.title && page.paras.length) doc.title = titleOf(page.paras);
   await docs.save(doc);
   return page;
 }
@@ -89,16 +81,7 @@ export async function link(address) {
   const r = await fetch(ask);
   if (!r.ok) throw new Error('nolink');
   if (/pdf/.test(r.headers.get('Content-Type') || '')) return fromPdf(new File([await r.blob()], decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()) || 'file.pdf'));
-  const page = new DOMParser().parseFromString(await r.text(), 'text/html');
-  page.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,iframe,svg,button,figure,[role=navigation],[aria-hidden=true],.reference,.mw-editsection,.navbox,.infobox').forEach(n => n.remove());
-  const score = new Map();
-  for (const p of page.querySelectorAll('p')) { const size = p.textContent.trim().length; if (size > 40) for (let n = p.parentElement, k = 1; n && k > .2; n = n.parentElement, k /= 2.2) score.set(n, (score.get(n) || 0) + size * k); }
-  let main = [...score].sort((a, b) => b[1] - a[1])[0]?.[0];
-  // The article may be cut into sections: go up as long as that adds real text
-  const sum = n => [...n.querySelectorAll('p')].reduce((a, p) => a + p.textContent.trim().length, 0);
-  for (let n = main; n && n !== page.body && (n = n.parentElement);) if (sum(n) > sum(main) * 1.15) main = n;
-  const paras = main ? [...main.querySelectorAll('h2,h3,p,li,blockquote')].filter(n => !n.parentElement.closest('li,p')).map(n => n.textContent.replace(/\[\s*[\d०-९]+\s*\]/g, '').replace(/\s+/g, ' ').trim()).filter(t => t.length > 1) : [];
-  if (paras.join('').length < 80) throw new Error('empty');
-  const title = page.querySelector('meta[property="og:title"]')?.content || page.querySelector('h1')?.textContent || page.title;
-  return docs.add({ title: short(title.trim()), from: 'link', source: url, pages: chunks(paras.map(t => ({ t }))).map(paras => ({ paras, state: 'read' })) });
+  const found = article(await r.text());
+  if (!found) throw new Error('empty');
+  return docs.add({ title: short(found.title), from: 'link', source: url, pages: chunks(found.paras.map(t => ({ t }))).map(paras => ({ paras, state: 'read' })) });
 }

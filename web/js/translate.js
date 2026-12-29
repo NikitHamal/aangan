@@ -1,6 +1,6 @@
 // Nepali and English, both ways. On the device with IndicTrans2, or through MyMemory when the reader allows the network.
 import * as tools from './tools.js';
-import { sentences } from './page.js';
+import { digits, phrases, plain } from '../engine/shared/phrase.js';
 import { state } from './state.js';
 
 const known = new Map(), other = { ne: 'en', en: 'ne' };
@@ -19,14 +19,13 @@ async function online(text, from) {
 // The service takes 500 bytes at a time and Nepali letters are three bytes each
 const fits = text => { const out = []; let line = ''; for (const w of text.split(' ')) { if (new TextEncoder().encode(line + ' ' + w).length > 480) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } return line ? [...out, line] : out; };
 
-const digits = (s, to) => (to === 'ne' ? s.replace(/\d/g, d => '०१२३४५६७८९'[d]) : s);
 /** Translates one paragraph, sentence by sentence. A number in front such as (क) or 3. stays as it is. onPart gets what there is so far. */
 export async function translate(text, from, onPart = () => {}) {
   const by = await way(from);
   if (!by) throw new Error('choose');
   const out = [];
-  for (const whole of sentences(text)) {
-    const lead = whole.match(/^\(?\s*(?:[क-ह]|[०-९0-9]{1,3}|[a-zA-Z]|[ivx]{1,4})\s*[).।]\s*/)?.[0] || '', s = whole.slice(lead.length), key = by + from + s;
+  for (const [lead, whole] of phrases(text)) {
+    const s = plain(whole, from), key = by + from + s;
     if (!s) { out.push(lead); continue; }
     if (!known.has(key)) known.set(key, digits(by === 'device' ? await tools.translate(tool(from), s) : (await Promise.all(fits(s).map(p => online(p, from)))).join(' '), other[from]));
     out.push(digits(lead, other[from]) + known.get(key));

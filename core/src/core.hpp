@@ -73,4 +73,5 @@ template <typename T> std::vector<T> Script::copy(JSValueConst array) {
 #define AN_SCRIPT(symbol) extern "C" const char an_js_##symbol[], an_js_##symbol##_end[];
 AN_SCRIPT(host) AN_SCRIPT(voice) AN_SCRIPT(ear) AN_SCRIPT(keys) AN_SCRIPT(g2p) AN_SCRIPT(voca) AN_SCRIPT(prosody)
 AN_SCRIPT(mixed) AN_SCRIPT(tts) AN_SCRIPT(tlm) AN_SCRIPT(voice_config) AN_SCRIPT(tokenizer) AN_SCRIPT(cmvn) AN_SCRIPT(charset)
+AN_SCRIPT(mind) AN_SCRIPT(page) AN_SCRIPT(phrase) AN_SCRIPT(article) AN_SCRIPT(meaning)
 #define AN_RUN(script, symbol) (script).run(an_js_##symbol, size_t(an_js_##symbol##_end - an_js_##symbol) - 1, #symbol)

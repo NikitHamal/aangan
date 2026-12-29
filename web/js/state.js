@@ -26,7 +26,8 @@ export const loadTexts = async () => { texts = await (await fetch(new URL('data/
 const digits = s => String(s).replace(/\d/g, d => '०१२३४५६७८९'[d]);
 /** The text for a key in the app's language, with {blanks} filled. Unknown keys come back as they are, such as the name of an added language. */
 export function t(key, fill = {}) {
-  let s = (texts[state.app] || {})[key] ?? key;
+  const all = texts[state.app] || {};
+  let s = (fill.n === 1 && all[key + '.one']) || (all[key] ?? key);
   for (const k in fill) s = s.replace(`{${k}}`, state.app === 'ne' && typeof fill[k] === 'number' ? digits(fill[k]) : fill[k]);
   return s;
 }

@@ -50,3 +50,13 @@ export function words(text) {  // the space before a full stop never breaks a li
   for (const w of text.split(/\s+/)) if (w) LETTER.test(w) || !out.length ? out.push(w) : (out[out.length - 1] += '\u00a0' + w);
   return out;
 }
+export const short = s => (s.length > 60 ? s.slice(0, 57).replace(/\s+\S*$/, '') + '…' : s);
+/** Long texts are cut into pages that fit a sitting. */
+export function chunks(paras) {
+  const out = [[]];
+  let size = 0;
+  for (const p of paras) { if (size > 1400) { out.push([]); size = 0; } out[out.length - 1].push(p); size += p.t.length; }
+  return out;
+}
+/** A name for a page without one: its first line that says something. */
+export const titleOf = paras => (paras.length ? short((paras.find(p => p.t.length > 8) || paras[0]).t) : '');

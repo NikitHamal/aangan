@@ -44,6 +44,24 @@ const char *an_eye_read(an_handle *h, const uint8_t *rgba, int w, int h_px);
 const char *an_keys_convert(an_handle *h, const char *text);
 const char *an_keys_choices(an_handle *h, const char *word);
 
+/* Nepali to English or English to Nepali, one sentence at a time. The folder decides which. The first opening rewrites
+ * the downloaded weights once (weights.bin becomes fast.bin). */
+an_handle *an_translate_open(const char *dir, char *err, int err_len);
+const char *an_translate(an_handle *h, const char *sentence);
+
+/* The scripts that all three apps share: paragraphs, sentences, words, articles, the dictionary (core/js/mind.js).
+ * dir holds words.tsv, and may be "" when the dictionary is not used. arguments and result are JSON. */
+an_handle *an_mind_open(const char *dir, char *err, int err_len);
+const char *an_mind_ask(an_handle *h, const char *name, const char *arguments);
+
+/* Finds a sheet of paper in a camera picture. corners gets x and y of its four corners, 0 to 1, clockwise from the
+ * top left. Returns 0 when no sheet stands out. */
+int an_paper_corners(const uint8_t *rgba, int w, int h, float corners[8]);
+/* The size of the sheet when it is laid flat, at most `most` pixels on its long side, and the picture itself.
+ * corners may be NULL: then the picture is only made smaller. out holds *w * *h * 4 bytes. */
+void an_paper_size(int w, int h, const float *corners, int most, int *out_w, int *out_h);
+void an_paper_flatten(const uint8_t *rgba, int w, int h, const float *corners, uint8_t *out, int out_w, int out_h);
+
 #ifdef __cplusplus
 }
 #endif

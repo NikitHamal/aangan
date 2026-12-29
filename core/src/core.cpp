@@ -53,11 +53,13 @@ static JSValue js_text(JSContext* ctx, JSValueConst, int argc, JSValueConst* arg
     return JS_NewStringLen(ctx, reinterpret_cast<const char*>(data.data()), data.size());
 }
 
-// The only module a script may import is the transliteration engine that ships in the binary.
+// Scripts may only import each other, and all of them ship in the binary.
 static JSModuleDef* load_module(JSContext* ctx, const char* name, void*) {
+    static const struct { const char *name, *begin, *end; } known[] = {
+        {"tlm.js", an_js_tlm, an_js_tlm_end}, {"keys.js", an_js_keys, an_js_keys_end}, {"page.js", an_js_page, an_js_page_end},
+        {"phrase.js", an_js_phrase, an_js_phrase_end}, {"article.js", an_js_article, an_js_article_end}, {"meaning.js", an_js_meaning, an_js_meaning_end}};
     const char *begin = nullptr, *end = nullptr;
-    if (std::strstr(name, "tlm.js")) { begin = an_js_tlm; end = an_js_tlm_end - 1; }
-    else if (std::strstr(name, "keys.js")) { begin = an_js_keys; end = an_js_keys_end - 1; }
+    for (const auto& k : known) if (std::strstr(name, k.name)) { begin = k.begin; end = k.end - 1; }
     if (!begin) { JS_ThrowReferenceError(ctx, "no module %s", name); return nullptr; }
     JSValue f = JS_Eval(ctx, begin, size_t(end - begin), name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
     if (JS_IsException(f)) return nullptr;

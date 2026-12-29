@@ -1,5 +1,6 @@
 // Reading print: Glyph OCR's detector and recogniser, with the page work of the web version (shadows, line boxes, crops).
 #include "core.hpp"
+#include "pool.hpp"
 
 // Glyph's fast paths are written for WebAssembly SIMD. SIMDe maps them to NEON or SSE one to one.
 #include "engines/simd_from_wasm.h"
@@ -153,7 +154,10 @@ std::vector<Box> boxes(const std::vector<float>& map, int mh, int mw, int w, int
 
 struct Eye final : an_handle {
     glyph::GlyphDetModel finder;
-    glyph::GlyphCoreModel reader;
+    std::vector<glyph::GlyphCoreModel> readers;  // one for each core, because a reader has its own working memory
+    Pool pool{cores()};
+    std::mutex turn;
+    std::vector<glyph::GlyphCoreModel*> free;
     std::vector<char32_t> letters;
     double stretch = 1;
     int widest = 896;
@@ -212,15 +216,15 @@ Reading decode(const Eye& e, const std::vector<float>& d, int steps, int size) {
     return r;
 }
 
-Reading read_box(Eye& e, const Plane& page, int w, int h, const Box& b) {
-    const int high = e.reader.height;
+Reading read_box(const Eye& e, glyph::GlyphCoreModel& reader, const Plane& page, int w, int h, const Box& b) {
+    const int high = reader.height;
     auto once = [&](const Box& c) {
         const int width = std::max(16, std::min(e.widest, int(std::lround(c.w * high / std::max(1.0, c.h) * e.stretch))));
         std::vector<float> logits;
         const Plane in = crop(page, w, h, c, width, high);
-        const int steps = e.reader.forward(in.data(), width, logits);
+        const int steps = reader.forward(in.data(), width, logits);
         if (steps < 0) throw std::runtime_error("reading failed");
-        return decode(e, logits, steps, e.reader.num_classes);
+        return decode(e, logits, steps, reader.num_classes);
     };
     Reading r = once(b);
     if (r.sure < 0.94) {  // look again with more room around the line
@@ -232,7 +236,7 @@ Reading read_box(Eye& e, const Plane& page, int w, int h, const Box& b) {
 
 // A line too long for the reader is cut where a clear white column runs through it
 std::vector<Box> cut(const Eye& e, const Plane& page, int w, int h, const Box& b) {
-    const int most = int(b.h * e.widest / (e.reader.height * e.stretch));
+    const int most = int(b.h * e.widest / (e.readers[0].height * e.stretch));
     std::vector<Box> out;
     int left = int(std::max(0.0, b.x));
     const int end = int(std::min(double(w), b.x + b.w)), top = int(std::max(0.0, b.y)), bottom = int(std::min(double(h), b.y + b.h));
@@ -274,7 +278,7 @@ an_handle* an_eye_open(const char* dir, char* err, int err_len) {
         std::vector<uint8_t> data;
         const std::string folder = dir;
         if (!read_file(folder + "/det.f16.gguf", data) || !e->finder.load(data.data(), data.size()) ||
-            !read_file(folder + "/glyph-core.q8_0.gguf", data) || !e->reader.load(data.data(), data.size()))
+            !read_file(folder + "/glyph-core.q8_0.gguf", data) || (e->readers.resize(1), !e->readers[0].load(data.data(), data.size())))
             throw std::runtime_error("the reading files are missing or damaged");
         // charset.json: {"chars": "...", "geometry": {"wstretch": 1.25, "wmax": 1536, ...}}
         JSRuntime* rt = JS_NewRuntime();
@@ -296,7 +300,9 @@ an_handle* an_eye_open(const char* dir, char* err, int err_len) {
         for (JSValue v : {a, b, chars, geometry, root}) JS_FreeValue(ctx, v);
         JS_FreeContext(ctx);
         JS_FreeRuntime(rt);
-        if (int(e->letters.size()) + 1 != e->reader.num_classes) throw std::runtime_error("the reading files do not match this version");
+        if (int(e->letters.size()) + 1 != e->readers[0].num_classes) throw std::runtime_error("the reading files do not match this version");
+        e->readers.resize(size_t(cores()), e->readers[0]);
+        for (auto& r : e->readers) e->free.push_back(&r);
         return e.release();
     } catch (const std::exception& x) {
         fail(err, err_len, x.what());
@@ -332,22 +338,35 @@ const char* an_eye_read(an_handle* handle, const uint8_t* rgba, int w, int h) {
         if (!e->finder.forward(in.data(), mh, mw, map)) throw std::runtime_error("finding the text failed");
         const std::vector<Box> lines = boxes(map, mh, mw, w, h);
         const Plane page = flatten(rgba, w, h);
+        std::vector<Reading> read(lines.size());
+        std::vector<size_t> letters(lines.size(), 0);
+        std::atomic<bool> bad{false};
+        e->pool.share(int(lines.size()), 1, [&](int from, int to) {
+            glyph::GlyphCoreModel* reader;
+            { std::lock_guard<std::mutex> l(e->turn); reader = e->free.back(); e->free.pop_back(); }
+            try {
+                for (int i = from; i < to; i++) for (const Box& part : cut(*e, page, w, h, lines[size_t(i)])) {
+                    const Reading r = read_box(*e, *reader, page, w, h, part);
+                    if (r.text.empty()) continue;
+                    Reading& line = read[size_t(i)];
+                    if (!line.text.empty()) line.text += ' ';
+                    line.text += r.text;
+                    line.sure += r.sure * double(r.text.size());
+                    letters[size_t(i)] += r.text.size();
+                }
+            } catch (const std::exception&) { bad = true; }
+            std::lock_guard<std::mutex> l(e->turn);
+            e->free.push_back(reader);
+        });
+        if (bad) throw std::runtime_error("reading failed");
         e->out = "[";
-        for (const Box& b : lines) {
-            Reading line;
-            size_t letters = 0;
-            for (const Box& part : cut(*e, page, w, h, b)) {
-                Reading r = read_box(*e, page, w, h, part);
-                if (r.text.empty()) continue;
-                if (!line.text.empty()) line.text += ' ';
-                line.text += r.text;
-                line.sure += r.sure * double(r.text.size());
-                letters += r.text.size();
-            }
+        for (size_t i = 0; i < lines.size(); i++) {
+            const Box& b = lines[i];
+            const Reading& line = read[i];
             if (line.text.empty()) continue;
             if (e->out.size() > 1) e->out += ',';
             char rest[96];
-            std::snprintf(rest, sizeof rest, ",\"c\":%.3f,\"b\":[%d,%d,%d,%d]}", line.sure / double(std::max<size_t>(1, letters)), int(b.x), int(b.y), int(b.w), int(b.h));
+            std::snprintf(rest, sizeof rest, ",\"c\":%.3f,\"b\":[%d,%d,%d,%d]}", line.sure / double(std::max<size_t>(1, letters[i])), int(b.x), int(b.y), int(b.w), int(b.h));
             e->out += "{\"t\":";
             quote(e->out, line.text);
             e->out += rest;

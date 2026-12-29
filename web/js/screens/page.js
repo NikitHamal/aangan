@@ -4,7 +4,7 @@ import * as bring from '../bring.js';
 import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
-import { langOf, sentences, typed, words } from '../page.js';
+import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
 import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';

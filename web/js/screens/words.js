@@ -2,7 +2,7 @@
 import * as dict from '../dict.js';
 import * as saved from '../words.js';
 import { button, choice, el, icon, iconButton, move, say, stagger } from '../ui.js';
-import { langOf } from '../page.js';
+import { langOf } from '../../engine/shared/page.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { sayIt, meaning, wordCard } from '../word-card.js';
@@ -40,7 +40,8 @@ function practise(go) {
     const w = round[at];
     if (!w) { body.replaceChildren(el('h1', {}, t('words.over')), button(t('done'), () => go('words', true), { kind: 'gold' })); return; }
     [...dots.children].forEach((d, i) => d.toggleAttribute('data-on', i === at));
-    const answer = async right => { await saved.answer(w.word, right); dots.children[at].dataset.on = right ? 'yes' : 'later'; at++; show(); };
+    let answered = false;  // a quick second tap must not answer for the next word
+    const answer = async right => { if (answered) return; answered = true; await saved.answer(w.word, right); dots.children[at].dataset.on = right ? 'yes' : 'later'; at++; show(); };
     const back = el('div', { class: 'back', hidden: true }, el('p', { class: 'means' }, w.means), w.sentence && el('p', { class: 'lead', lang: w.lang }, w.sentence), el('div', { class: 'actions' }, button(t('words.no'), () => answer(false)), button(t('words.yes'), () => answer(true), { kind: 'gold' })));
     const turn = button(t('words.show'), () => { back.hidden = false; turn.hidden = true; move(back, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 350); }, { kind: 'gold' });
     body.replaceChildren(el('div', { class: 'big-word' }, el('h1', { lang: w.lang }, w.word), iconButton('speaker', t('reader.listen'), () => sayIt(w.word), { class: 'icon-button round' })), back, turn);

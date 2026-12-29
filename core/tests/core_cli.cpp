@@ -1,4 +1,4 @@
-// Drives the core from a terminal: aangan-core say|follow|read|type <model dir> ...
+// Drives the core from a terminal: aangan-core say|follow|read|type|translate|ask <model dir> ...
 #include "aangan.h"
 
 #include <chrono>
@@ -18,7 +18,7 @@ static std::vector<char> slurp(const char* path) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 4) return std::fputs("aangan-core say|follow|read|type <dir> ...\n", stderr), 2;
+    if (argc < 4) return std::fputs("aangan-core say|follow|read|type|translate|ask <dir> ...\n", stderr), 2;
     // "@name" stands for the text in that file, for terminals that cannot pass Devanagari on
     std::vector<std::string> texts(argc);
     for (int i = 3; i < argc; i++) if (argv[i][0] == '@') { const auto d = slurp(argv[i] + 1); texts[i].assign(d.begin(), d.end()); argv[i] = &texts[i][0]; }
@@ -26,7 +26,8 @@ int main(int argc, char** argv) {
     char err[512] = "";
     const double t0 = now();
     an_handle* h = what == "say" ? an_voice_open(argv[2], err, sizeof err) : what == "follow" ? an_ear_open(argv[2], err, sizeof err)
-        : what == "read" ? an_eye_open(argv[2], err, sizeof err) : an_keys_open(argv[2], err, sizeof err);
+        : what == "read" ? an_eye_open(argv[2], err, sizeof err) : what == "translate" ? an_translate_open(argv[2], err, sizeof err)
+        : what == "ask" ? an_mind_open(argv[2], err, sizeof err) : an_keys_open(argv[2], err, sizeof err);
     if (!h) return std::fprintf(stderr, "%s\n", err), 1;
     const double t1 = now();
     int bad = 0;
@@ -53,6 +54,10 @@ int main(int argc, char** argv) {
         const char* json = an_eye_read(h, reinterpret_cast<const uint8_t*>(raw.data()), std::atoi(argv[4]), std::atoi(argv[5]));
         bad = !json;
         if (json) std::puts(json);
+    } else if (what == "translate") {  // translate dir "sentence"...
+        for (int i = 3; i < argc && !bad; i++) { const double t = now(); const char* out = an_translate(h, argv[i]); bad = !out; if (out) std::puts(out); std::fprintf(stderr, "%.0f ms\n", now() - t); }
+    } else if (what == "ask") {  // ask dir name '[arguments]' ...
+        for (int i = 3; i + 1 < argc && !bad; i += 2) { const char* out = an_mind_ask(h, argv[i], argv[i + 1]); bad = !out; if (out) std::puts(out); }
     } else for (int i = 3; i < argc; i++) {
         const char* line = an_keys_convert(h, argv[i]);
         if (!line) { bad = 1; break; }

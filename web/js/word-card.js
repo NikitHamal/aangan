@@ -4,7 +4,7 @@ import * as saved from './words.js';
 import * as tools from './tools.js';
 import * as sound from './sound.js';
 import { translate, way } from './translate.js';
-import { langOf } from './page.js';
+import { langOf } from '../engine/shared/page.js';
 import { button, el, icon, iconButton, sheet } from './ui.js';
 import { need } from './tool-card.js';
 import { t } from './state.js';
