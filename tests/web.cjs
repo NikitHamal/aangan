@@ -194,9 +194,10 @@ const tests = {
       await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click(); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
       await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
       await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
-      await p.click('#dock .job .icon-button >> nth=0'); const paused = () => p.innerText('#dock .job'); assert.match(await paused(), /Paused/); await wait(2500);
-      const n = await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; }); await wait(1500);
-      assert.equal(await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; }), n, 'nothing moves while it is paused');
+      await p.click('#dock .job .icon-button >> nth=0'); await p.waitForFunction(() => /Paused/.test(document.querySelector('#dock .job')?.innerText));
+      const count = () => p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; });
+      const n = await count(); await wait(5000); const m = await count(); assert(m <= n + 1, `only the paragraph in hand is finished after a pause: ${n}, then ${m}`);
+      await wait(2500); assert.equal(await count(), m, 'nothing moves while it is paused');
       await p.click('#dock .job .icon-button >> nth=0'); await p.waitForSelector('#dock .job', { state: 'detached', timeout: 60000 });
       assert.equal(await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.every(x => x.paras.every(y => y.tr)); }), true);
     });
