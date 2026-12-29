@@ -7,7 +7,8 @@ import { translate, way } from './translate.js';
 import { langOf } from '../engine/shared/page.js';
 import { button, el, icon, iconButton, sheet } from './ui.js';
 import { need } from './tool-card.js';
-import { t } from './state.js';
+import { app } from './hands.js';
+import { site, t } from './state.js';
 
 export const sayIt = async text => { if (await need('voice')) await sound.playSpeech(await tools.say(text, langOf(text))); };
 export const meaning = row => el('li', {}, el('span', { lang: langOf(row.means[0]) }, row.means.slice(0, 5).join('; ')), el('small', {}, [row.part && t('part.' + row.part), row.kind === 'm' && t('dict.machine')].filter(Boolean).join(' · ')));
@@ -17,6 +18,7 @@ export function wordCard({ word, sentence, onclose, hear, aloud, edit }) {
   const box = sheet(plain || word, body, el('div', { class: 'menu' },
     hear && el('button', { type: 'button', onclick: () => { box.close(); hear(); } }, icon('play'), t('word.from')),
     aloud && el('button', { type: 'button', onclick: () => { box.close(); aloud(); } }, icon('mic'), t('word.aloud')),
+    site.teacher && sentence && el('button', { type: 'button', onclick: () => { box.close(); app.ask(t('ask.word', { word: plain || word, sentence })); } }, icon('teacher'), t('page.ask')),
     edit && el('button', { type: 'button', onclick: () => { box.close(); edit(); } }, icon('write'), t('page.correct'))));
   box.classList.add('word-sheet'); box.querySelector('h2').lang = lang;
   box.querySelector('header h2').after(iconButton('speaker', t('reader.listen'), () => sayIt(plain || word), { class: 'icon-button hear' }));

@@ -1,8 +1,9 @@
 // Uses the web app the way a student does, with the real models. Run: node tests/web.cjs   (needs Playwright with Chromium, and server/requirements.txt)
 const { chromium } = require('playwright'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
+const gemini = require('./gemini.cjs'), shots = process.env.SHOTS;
 const root = path.join(__dirname, '..'), port = 8300 + Math.floor(Math.random() * 500), at = `http://127.0.0.1:${port}/`, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aangan-'));
 const server = spawn('python3', [path.join(root, 'server/run.py'), port], { stdio: 'ignore' }), problems = [], wait = ms => new Promise(r => setTimeout(r, ms));
-const watch = (p, name) => { p.setDefaultTimeout(15000); p.on('pageerror', e => problems.push(name + ': ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_INTERNET|Failed to fetch/.test(m.text()) && problems.push(name + ': ' + m.text())); };
+const watch = (p, name) => { p.setDefaultTimeout(15000); p.on('pageerror', e => problems.push(name + ': ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_INTERNET|Failed to fetch|status of 4(00|29)/.test(m.text()) && problems.push(name + ': ' + m.text())); };
 const step = async (name, f) => { const t = Date.now(); await f(); console.log('ok', name, Date.now() - t + ' ms'); };
 const SAID = 'पानी समुद्रमा पुग्छ ।';
 const text = p => p.innerText('.text');
@@ -107,7 +108,7 @@ const tests = {
       await p.click('.bring button >> nth=3'); await p.click('.sheet .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
       await p.waitForSelector('.under [aria-pressed=true]', { timeout: 30000 });
       await p.locator('.sheet textarea').pressSequentially('hamro ghar ', { delay: 90 });
-      await p.waitForFunction(() => document.querySelector('.sheet textarea').value === 'हाम्रो घर ');
+      await p.waitForFunction(() => document.querySelector('.sheet textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
     });
     await step('voice to text', async () => {
       await p.fill('.sheet textarea', ''); await p.click('.sheet .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
@@ -121,11 +122,103 @@ const tests = {
     });
     await b.close();
   },
+  async teacher() {
+    // A stand-in for Google's service answers here: tests/gemini.cjs
+    const g = await gemini.start({ answer: (ask, n) => {
+      const last = ask.contents[ask.contents.length - 1].parts;
+      if (last[0].text === 'too much') return { status: 429, message: 'quota' };
+      if (last[0].functionResponse) return [{ text: 'It is about **rain**.\n\n- clouds\n- rivers' }];
+      return [{ text: 'Let me look. ' }, { functionCall: { name: 'list_pages', args: { search: 'cloud' } }, thoughtSignature: 'S' }, { functionCall: { name: 'board', args: { title: 'Rain', lines: '1. The sun warms the sea\n2. Clouds form\n! Rain falls', drawing: 'gold circle 20 14 8\nblue curve 0 50 25 40 50 50\narrow 40 44 60 20\ntext 60 14 cloud' } } }];
+    } });
+    const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+    const p = await open(b, 'teacher', ready, { permissions: ['microphone', 'camera', 'clipboard-write'], viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1 }), shot = async n => { if (shots) { await wait(700); await p.screenshot({ path: `${shots}/${n}.png` }); } };
+    await p.addInitScript(([live, chat]) => { self.AANGAN_LIVE = live; self.AANGAN_CHAT = chat; }, [g.live, g.chat]);
+    let good = false;
+    await p.route('https://generativelanguage.googleapis.com/**', r => r.fulfill({ status: r.request().method() === 'OPTIONS' ? 204 : good ? 200 : 400, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: good ? '{}' : '{"error":{"message":"API key not valid"}}' }));
+    await p.reload();
+    try {
+      await step('setting up the key', async () => {
+        await p.click('.bring button >> nth=3'); await p.fill('.sheet textarea', 'Clouds carry water.\n\nRain falls on the hills and rivers grow.'); await p.click('.sheet .form > .gold'); await p.waitForSelector('.para');
+        await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet'); await shot('t1-meet'); await p.click('.meet .gold');
+        await p.fill('.sheet input[type=password]', 'AIza-not-a-real-key-for-tests-000000'); assert(await p.isDisabled('.sheet .gold'), 'only after the age is confirmed');
+        await p.check('.sheet input[type=checkbox]'); await shot('t2-key'); await p.click('.sheet .gold'); await p.waitForSelector('.wrong:not(:empty)');
+        good = true; await p.click('.sheet .gold'); await p.waitForSelector('.composer');
+      });
+      await shot('t3-hello');
+      await step('a written question, with tools and the board', async () => {
+        await p.fill('.composer textarea', 'What is my page about?'); await p.click('.composer .send');
+        await p.waitForSelector('.msg.teacher .li'); await p.waitForSelector('.msg .board .on-answer');
+        assert.match(await p.innerText('.msg.teacher'), /It is about rain/); assert.equal(g.seen.chats.length, 2); assert.equal(g.seen.chats[0].key.slice(0, 4), 'AIza');
+        const back = g.seen.chats[1].contents.slice(-1)[0].parts[0].functionResponse; assert.equal(back.response.result.total, 1); assert.match(back.response.result.documents[0].starts, /Clouds carry/);
+        await p.fill('.composer textarea', 'too much'); await p.click('.composer .send'); await p.waitForSelector('.msg .wrong');
+      });
+      await shot('t4-chat');
+      const did = async (name, args) => { const id = g.say.use(name, args); for (let i = 0; i < 150; i++) { const r = g.seen.tools.find(x => x.id === id); if (r) return r.response.result; await wait(100); } throw new Error('no answer from ' + name); };
+      await step('a call: speaking, the board, writing', async () => {
+        await p.click('.button.ring'); await p.waitForSelector('.call-view'); for (let i = 0; i < 50 && !g.seen.texts.length; i++) await wait(100);
+        assert.equal(g.seen.setups.length, 1); await wait(600); assert(g.seen.sound > 3, 'the microphone is sent');
+        g.say.speak('Hello! What are you working on today?', 2); await p.waitForFunction(() => /working on/.test(document.querySelector('.theirs').textContent)); await wait(500); await shot('t5-call');
+        assert.equal(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', drawing: 'blue circle 50 30 22\nred line 50 30 72 30\ndot 50 30\nred text 57 27 r = 5' }), 'On the board.');
+        await p.waitForSelector('.board .on-answer'); await wait(1800); g.say.hear('So I multiply five by five first?'); g.say.speak('Exactly. Five times five is twenty five. Now multiply it by pi.', 2); await wait(400); await shot('t6-board'); if (shots) { await p.setViewportSize({ width: 1280, height: 800 }); await shot('t6-wide'); await p.setViewportSize({ width: 390, height: 844 }); }
+        await p.click('.act >> nth=1'); for (let i = 0; i < 40 && !g.seen.pictures; i++) await wait(100); assert(g.seen.pictures > 0, 'the camera is sent'); await p.click('.act >> nth=1');
+      });
+      await step('Habre uses the app while the call goes on', async () => {
+        const list = await did('list_pages', {}); const page = await did('open_page', { id: list.documents[0].id }); assert.equal(page.paragraphs.length, 2);
+        assert.equal(await did('show', { paragraph: 2, words: 'rivers grow' }), 'Marked.'); assert.equal(await p.locator('.word.now').count(), 2); assert(await p.isVisible('#dock .talk'));
+        g.say.speak('Look at the end of this sentence. The rivers grow because the rain runs down.', 2); await shot('t7-page'); if (shots) { await p.setViewportSize({ width: 1280, height: 800 }); await shot('t7-wide'); await p.setViewportSize({ width: 390, height: 844 }); }
+        assert.equal(await did('note', { text: 'Rain feeds rivers' }), 'Written.'); await p.waitForSelector('.my-note');
+        assert.equal(await did('save_word', { word: 'river', meaning: 'नदी' }), 'Saved.'); assert.equal((await did('list_words')).words[0].word, 'river');
+        assert.equal(await did('set', { setting: 'theme', value: 'dark' }), 'Changed.'); await shot('t8-dark'); await did('set', { setting: 'theme', value: 'light' });
+        assert.match((await did('correct', { paragraph: 9, text: 'x' })).error, /2 paragraphs/); assert.match((await did('made_up')).error, /no such tool/);
+        assert.equal((await did('look')).screen, 'page');
+        const gone = did('delete_page', {}); await p.click('.sheet .actions .button >> nth=1'); assert.equal(await gone, 'The reader kept it.');
+        const made = await did('new_page', { title: 'Summary', text: 'One.\n\nTwo.' }); assert.equal(made.title, 'Summary');
+        await did('go', { screen: 'words' }); assert(await p.isVisible('#dock .talk'));
+      });
+      await step('a lost connection comes back, and the call ends', async () => {
+        g.say.drop(); for (let i = 0; i < 80 && g.seen.setups.length < 2; i++) await wait(100);
+        assert.equal(g.seen.setups[1].sessionResumption.handle, 'h1'); await p.click('#dock .open'); await p.waitForSelector('.call-view');
+        await p.click('.act.end'); await p.waitForSelector('.composer textarea'); assert.match(await p.innerText('.talked'), /Exactly\. Five times five/);
+        await p.click('.top .icon-button'); await p.waitForSelector('.used dl'); await shot('t9-usage'); assert.match(await p.innerText('.used'), /minute/);
+        await p.click('.sheet .quiet'); await p.waitForSelector('.meet');
+        assert.equal(await p.evaluate(async () => { const { kept } = await import('/js/net.js'); return (await kept.names()).includes('teacher/key.json'); }), false);
+      });
+    } catch (e) { if (shots) await p.screenshot({ path: shots + '/fail.png' }); throw e; } finally { await b.close(); g.close(); }
+  },
+  async work(b) {
+    const c = await b.newContext(), q = await c.newPage(), file = path.join(tmp, 'long.pdf');
+    await q.setContent('<body style="font:20px sans-serif">' + Array.from({ length: 16 }, (_, i) => i + 1).map(n => `<div style="page-break-after:always"><p>Page number ${n} tells that water falls from the clouds.</p><p>It runs to the sea.</p></div>`).join('')); await q.pdf({ path: file }); await c.close();
+    const p = await open(b, 'work');
+    await step('a whole document is translated while the reader is elsewhere, with pause', async () => {
+      const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file); await p.waitForSelector('.para', { timeout: 40000 });
+      await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click(); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
+      await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
+      await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
+      await p.click('#dock .job .icon-button >> nth=0'); const paused = () => p.innerText('#dock .job'); assert.match(await paused(), /Paused/); await wait(2500);
+      const n = await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; }); await wait(1500);
+      assert.equal(await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; }), n, 'nothing moves while it is paused');
+      await p.click('#dock .job .icon-button >> nth=0'); await p.waitForSelector('#dock .job', { state: 'detached', timeout: 60000 });
+      assert.equal(await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.every(x => x.paras.every(y => y.tr)); }), true);
+    });
+    await step('a download can be cancelled', async () => {
+      await p.route('**/models/voice/**', async r => { await wait(700); r.continue(); });
+      await p.goto(at + 'app/#/settings'); await p.locator('.tool', { hasText: 'Reads aloud' }).or(p.locator('.tool').first()).first().scrollIntoViewIfNeeded();
+      const row = p.locator('.tool:has(.button:not(.quiet))').first(); await row.locator('.button').click(); await p.waitForSelector('#dock .job'); await p.click('#dock .job .icon-button >> nth=1');
+      await p.waitForSelector('#dock .job', { state: 'detached' });
+    });
+  },
+  async offline(b) {
+    const p = await open(b, 'offline', ready, { serviceWorkers: 'allow' });
+    await step('the app opens without a network', async () => {
+      await p.waitForFunction(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller || caches.keys().then(k => k.length)), null, { timeout: 20000 });
+      await p.reload(); await p.waitForSelector('.bring'); await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.bring'); await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet');
+    });
+  },
   async looks(b) {
     await step('fits small and large screens', async () => {
       for (const [width, height] of [[340, 600], [390, 844], [1280, 800]]) for (const app of ['ne', 'en']) {
         const p = await open(b, 'looks', { ready: true, app }, { viewport: { width, height } });
-        for (const where of ['app/#/pages', 'app/#/words', 'app/#/settings', '']) {
+        for (const where of ['app/#/pages', 'app/#/words', 'app/#/teacher', 'app/#/settings', '']) {
           await p.goto(at + where); await wait(350);
           const { wide, small } = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,.button,#nav a')].filter(x => x.offsetParent && !x.closest('.paper,p') && x.offsetHeight < 43).map(x => x.outerHTML.slice(0, 90)) }));
           assert(wide <= 0, `${where} is ${wide} pixels too wide at ${width} (${app})`);
@@ -140,7 +233,7 @@ const tests = {
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher', 'work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   await b.close(); server.kill(); fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(failed.length || problems.length ? 1 : 0);

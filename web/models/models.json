@@ -231,7 +231,7 @@
       "en-ne/next.onnx"
      ],
      "size": 787376,
-     "sha256": "30cdbe4b6bcd49db52558b4a1d16e7d122995a9b5d91eb5245020054b03ed8de"
+     "sha256": "3d2511f0b226f9ba108795b7390426e10fa2189ee68bc448eb5b45e4ef1f20d7"
     },
     {
      "name": "ort-wasm-simd-threaded.wasm",

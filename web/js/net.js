@@ -9,18 +9,20 @@ export const place = {
 const hex = buffer => Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, '0')).join('');
 export class DownloadError extends Error { constructor(kind) { super(kind); this.kind = kind; } }
 
-/** Fetches the parts of a file, joins them and checks them. Kind is 'net' or 'file' when it fails. */
-export async function download({ parts, size, sha256 }, onBytes = () => {}) {
+/** Fetches the parts of a file, joins them and checks them. Kind is 'net' or 'file' when it fails. gate waits while the reader paused it. */
+export async function download({ parts, size, sha256 }, onBytes = () => {}, gate = async () => {}) {
   const whole = new Uint8Array(size);
   let at = 0;
   for (const part of parts) {
-    let body;
+    await gate();
+    let body, held = null;
     try {
       const response = await fetch(new URL(part, place.base));
       if (!response.ok) throw new Error(response.status);
       if (response.body && response.body.getReader) {
         const reader = response.body.getReader();
         for (;;) {
+          await gate().catch(e => { held = e; reader.cancel(); throw e; });
           const { done, value } = await reader.read();
           if (done) break;
           if (at + value.length > size) throw new DownloadError('file');
@@ -29,7 +31,7 @@ export async function download({ parts, size, sha256 }, onBytes = () => {}) {
         continue;
       }
       body = new Uint8Array(await response.arrayBuffer());
-    } catch (e) { throw e instanceof DownloadError ? e : new DownloadError('net'); }
+    } catch (e) { throw held || e instanceof DownloadError ? e : new DownloadError('net'); }
     if (at + body.length > size) throw new DownloadError('file');
     whole.set(body, at); at += body.length; onBytes(at);
   }

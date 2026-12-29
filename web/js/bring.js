@@ -48,8 +48,16 @@ async function insideText(page, view) {
 
 /** Gives a page its picture and its text. Returns the page, or null when the page reader is needed and is not here. */
 export async function read(doc, n, onPicture = () => {}, onLines = () => {}) {
+  if (doc.pages[n].state === 'read') return doc.pages[n];
+  // Asked twice, by the open page and by work in the background, it is read once and both hear of it
+  const key = doc.id + '/' + n, now = (reading[key] ??= { who: [], page: null });
+  now.who.push({ onPicture, onLines });
+  now.page ??= readNow(doc, n, () => now.who.forEach(w => w.onPicture()), (...x) => now.who.forEach(w => w.onLines(...x))).finally(() => { delete reading[key]; });
+  return now.page;
+}
+const reading = {};
+async function readNow(doc, n, onPicture, onLines) {
   const page = doc.pages[n];
-  if (page.state === 'read') return page;
   let canvas, lines = null;
   if (doc.from === 'pdf') {
     const p = await (await openPdf(doc.id)).getPage(n + 1), one = p.getViewport({ scale: 1 }), view = p.getViewport({ scale: 1700 / Math.max(one.width, one.height) });

@@ -1,8 +1,9 @@
 // Keeps the app's own files so that it opens without a network. Pages and tools are saved by the app itself, not here.
-const SHELL = 'shell-2';
-const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/sample.json', 'art/sample.jpg',
-  ...['app', 'bring', 'dict', 'docs', 'net', 'page', 'scan', 'sound', 'state', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
-  ...['page', 'pages', 'scan', 'settings', 'start', 'words'].map(n => `js/screens/${n}.js`),
+const SHELL = 'shell-3';
+const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'art/sample.jpg',
+  ...['app', 'avatar-view', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'hands', 'jobs', 'net', 'scan', 'sound', 'state', 'teacher', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
+  ...['call', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words'].map(n => `js/screens/${n}.js`),
+  ...['page', 'phrase', 'article', 'meaning', 'teacher', 'board', 'avatar'].map(n => `engine/shared/${n}.js`),
   ...['light', 'regular', 'medium'].flatMap(w => ['nagari', 'latin'].map(s => `fonts/aangan-${w}-${s}.woff2`))];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
@@ -21,7 +22,7 @@ self.addEventListener('fetch', e => {
   if (/^(models|downloads|api)\b/.test(path)) return;
   e.respondWith((async () => {
     const shell = await caches.open(SHELL), saved = await shell.match(e.request, { ignoreSearch: true });
-    if (saved && /^(fonts|art|engine)\//.test(path)) return saved;  // these change only with a new SHELL
+    if (saved && /^(fonts|art)\//.test(path)) return saved;  // these change only with a new SHELL
     const fresh = fetch(e.request).then(r => { if (r.ok && r.type === 'basic') shell.put(e.request, r.clone()); return r; });
     if (e.request.mode === 'navigate') return Promise.race([fresh, new Promise((_, no) => setTimeout(no, 2500))]).catch(() => saved || fresh);
     if (saved) { fresh.catch(() => {}); return saved; }

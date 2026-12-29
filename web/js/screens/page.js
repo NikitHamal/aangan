@@ -9,19 +9,23 @@ import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
-import { set, sizeText, state, t } from '../state.js';
+import * as jobs from '../jobs.js';
+import * as hands from '../hands.js';
+import { set, site, sizeText, state, t } from '../state.js';
+
+hands.app.canTranslate = canTranslate;
 
 /** Lets the reader choose how to translate, the first time. */
-async function canTranslate(from) {
+export async function canTranslate(from, patient) {
   if (await way(from)) return true;
   const info = (await tools.list()).find(x => x.id === tool(from));
   let ok = false;
   const box = sheet(t('tr.title'), el('div', { class: 'two-ways' },
-    el('button', { type: 'button', onclick: async () => { box.close(); ok = await need(tool(from)); done(); } }, icon('download'), el('strong', {}, t('tr.device')), el('span', {}, t('tr.device.text', { size: sizeText(info.size) }))),
+    el('button', { type: 'button', onclick: async () => { box.close(); ok = await need(tool(from), patient); done(); } }, icon('download'), el('strong', {}, t('tr.device')), el('span', {}, t('tr.device.text', { size: sizeText(info.size) }))),
     el('button', { type: 'button', onclick: () => { set({ online: true }); ok = true; box.close(); done(); } }, icon('link'), el('strong', {}, t('tr.net')), el('span', {}, t('tr.net.text')))));
   let done;
   const chosen = new Promise(r => { done = r; });
-  box.addEventListener('close', () => setTimeout(() => { if (!document.querySelector('dialog[open]')) done(); }, 50));
+  box.addEventListener('close', () => setTimeout(() => { if (!document.querySelector('dialog[open]') && !jobs.find('download', tool(from))) done(); }, 50));
   await chosen;
   return ok;
 }
@@ -39,21 +43,23 @@ export default async function page({ id, extra, go, back }) {
   const mark = (b = null, span = null) => { view.querySelectorAll('.now').forEach(x => x.classList.remove('now')); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
   /** Reads aloud from a sentence on. The next sentence is made while this one is heard. */
   async function hear(from = 0, only = false) {
-    if (!await need('voice')) return;
+    if (!await need('voice')) return false;
     stop();
-    const me = playing, line = blocks.flatMap(b => b.sents.map(s => ({ b, ...s }))).slice(from, only ? from + 1 : undefined);
-    if (!line.length) return;
+    const me = playing, line = blocks.flatMap(b => b.sents.map(s => ({ b, ...s }))).slice(from, only ? from + (+only || 1) : undefined);
+    if (!line.length) return false;
     listen.classList.add('on'); listen.querySelector('span').replaceChildren(icon('stop')); listen.lastChild.textContent = t('reader.stop');
     const make = s => s && tools.say(s.text, langOf(s.text), state.slow ? .8 : 1).catch(e => { console.error(e); return null; });
     let ready = make(line[0]);
     for (let i = 0; i < line.length && me === playing; i++) {
       const s = line[i], speech = await ready;
-      if (me !== playing) return;
+      if (me !== playing) return false;
       ready = make(line[i + 1]);
       mark(s.b, s.spans[0]);
       if (speech) await sound.playSpeech(speech, w => { if (me === playing) { s.spans.forEach((x, k) => x.classList.toggle('now', k === w)); } });
     }
-    if (me === playing) stop();
+    if (me !== playing) return false;
+    stop();
+    return true;
   }
   const speak = async x => { if (await need('voice')) { stop(); const s = await tools.say(x, langOf(x)); await sound.playSpeech(s); } };
 
@@ -129,8 +135,10 @@ export default async function page({ id, extra, go, back }) {
     text.replaceChildren(...nodes, ...(nodes.length ? [] : [el('p', { class: 'lead' }, t('page.empty'))]),
       p.note && el('button', { type: 'button', class: 'my-note', onclick: note }, icon('write'), el('span', {}, p.note)) || '');
   }
-  async function draw() {
-    const mine = n, p = now();
+  let ready = null;
+  const draw = () => (ready = drawNow());
+  async function drawNow() {
+    const mine = n, p = now(); hands.opened(doc, n);
     stop(); blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     count.textContent = t('page.of', { n: n + 1, total: doc.pages.length });
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
@@ -176,7 +184,11 @@ export default async function page({ id, extra, go, back }) {
   const turn = way => { if (n + way < 0 || n + way >= doc.pages.length) return; n += way; history.replaceState(history.state, '', `#/page/${doc.id}/${n + 1}`); draw(); if (!calm()) move(text, [{ opacity: 0, transform: `translateX(${way * 30}px)` }, { opacity: 1, transform: 'none' }], 350); };
   const more = () => {
     const out = () => doc.pages.map(p => (p.paras || []).map(x => x.t + (state.both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
+    const work = (label, i, make) => el('button', { type: 'button', onclick: async () => { box.close(); if (doc.from !== 'pdf' && doc.pages.some(p => p.state !== 'read') && !await need('eye', true)) return; if (!await make()) say(t('job.nothing')); } }, icon(i), t(label));
     const box = sheet(bring.nameOf(doc), el('div', { class: 'menu' },
+      site.teacher && el('button', { type: 'button', onclick: () => { box.close(); hands.app.ask(t('ask.page', { name: bring.nameOf(doc) })); } }, icon('teacher'), t('page.ask')),
+      doc.pages.some(p => p.state !== 'read') && doc.pages.length > 1 && work('page.readall', 'text', () => jobs.readAll(doc)),
+      doc.pages.length > 1 && work('page.translateall', 'translate', async () => await canTranslate(langOf(docs.textOf(doc.pages.find(p => p.paras?.length) || {})), true) ? jobs.translateAll(doc) : true),
       el('button', { type: 'button', onclick: () => { box.close(); const input = el('input', { type: 'text', value: doc.title, maxLength: 80, 'aria-label': t('page.rename') }), b = sheet(t('page.rename'), el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); doc.title = input.value.trim(); await docs.save(doc); title.textContent = bring.nameOf(doc); b.close(); } }, input, el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('save'))))); input.focus(); } }, icon('write'), t('page.rename')),
       doc.from === 'scan' && el('button', { type: 'button', onclick: () => { box.close(); go('scan/' + doc.id); } }, icon('camera'), t('page.more')),
       el('button', { type: 'button', onclick: async () => { await navigator.clipboard?.writeText(out()).then(() => say(t('page.copied')), () => {}); box.close(); } }, icon('copy'), t('page.copy')),
@@ -196,6 +208,21 @@ export default async function page({ id, extra, go, back }) {
     picture, el('div', { class: 'words' }, text, back2), el('footer', {}, trans, read, listen, notes));
   const keys = e => { if (e.target.closest?.('input,textarea,dialog')) return; if (e.key === 'ArrowRight') turn(1); else if (e.key === 'ArrowLeft') turn(-1); else if (e.key === 'Escape') back('pages'); else if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); listen.click(); } };
   addEventListener('keydown', keys);
-  setTimeout(draw);
-  return { view, full: true, title: bring.nameOf(doc), close() { over = true; stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
+  const unwatch = jobs.watch(() => { for (const j of jobs.list()) if (j.doc === doc) blocks.forEach(b => b.para.tr && b.show(b.para.tr)); });
+  /** What the teacher may do with the open page. */
+  const api = {
+    doc, get n() { return n; }, get ready() { return ready; }, stop, redraw: () => { title.textContent = bring.nameOf(doc); if (now().state === 'read') drawText2(); },
+    show(i, some) {
+      stop(); view.classList.remove('photo-first'); view.querySelectorAll('.pointed').forEach(x => x.classList.remove('pointed'));
+      const b = blocks[i], spans = b.sents.flatMap(s => s.spans), bare = s => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase(), want = (some || '').split(/\s+/).map(bare).filter(Boolean), have = spans.map(x => bare(x.textContent));
+      const at = want.length ? have.findIndex((_, k) => want.every((w, j) => have[k + j] === w)) : -1;
+      mark(b, spans[Math.max(0, at)]);
+      if (at < 0) { spans[0]?.classList.remove('now'); b.view.classList.add('pointed'); } else spans.slice(at, at + want.length).forEach(x => x.classList.add('now'));
+      return !want.length || at >= 0;
+    },
+    hear: (i, only) => { const from = blocks.slice(0, i).reduce((a, b) => a + b.sents.length, 0); return hear(from, only ? blocks[i].sents.length : false); },
+    both: on => { set({ both: on }); return drawTranslation(); },
+  };
+  ready = new Promise(r => setTimeout(() => r(draw())));
+  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
 }

@@ -1,15 +1,19 @@
 // Starts the app, keeps the address and the screen in step, and draws the navigation.
-import { apply, loadTexts, set, state, t, watch } from './state.js';
+import { apply, loadTexts, set, site, state, t, watch } from './state.js';
 import { calm, ease, el, icon, loadIcons, move, say } from './ui.js';
 import * as docs from './docs.js';
 import * as words from './words.js';
 import { stop } from './sound.js';
+import * as teacher from './teacher.js';
+import * as hands from './hands.js';
+import { drawDock } from './dock.js';
 
 const SCREENS = {
   start: () => import('./screens/start.js'), pages: () => import('./screens/pages.js'), page: () => import('./screens/page.js'), scan: () => import('./screens/scan.js'),
   words: () => import('./screens/words.js'), settings: () => import('./screens/settings.js'),
+  teacher: () => import('./screens/teacher.js'), call: () => import('./screens/call.js'),
 };
-const TABS = ['pages', 'words', 'settings'];
+const TABS = ['pages', 'words', 'teacher', 'settings'];
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 let current = null, turn = 0;
 
@@ -21,7 +25,7 @@ function drawNav(name, full) {
   nav.hidden = full;
   document.body.classList.toggle('full', full);
   if (nav.dataset.app !== state.app) {
-    nav.replaceChildren(...TABS.map(tab => el('a', { href: '#/' + tab, 'data-tab': tab }, el('span', {}, icon(tab)), el('b', {}, t('nav.' + tab)))));
+    nav.replaceChildren(...TABS.filter(tab => tab !== 'teacher' || site.teacher).map(tab => el('a', { href: '#/' + tab, 'data-tab': tab }, el('span', {}, icon(tab)), el('b', {}, t('nav.' + tab)))));
     nav.dataset.app = state.app;
   }
   for (const a of nav.children) a.toggleAttribute('data-on', a.dataset.tab === name), a.dataset.tab === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -29,6 +33,7 @@ function drawNav(name, full) {
 
 async function show() {
   const mine = ++turn, [name = 'pages', id, extra] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (name === 'call' && !teacher.call && state.ready) return go('teacher', true);
   const wanted = state.ready ? (SCREENS[name] && name !== 'start' ? name : 'pages') : 'start';
   stop();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -36,7 +41,8 @@ async function show() {
   try { screen = await (await SCREENS[wanted]()).default({ id, extra, go, back }); } catch (e) { console.error(e); if (mine === turn) { if (id) go('pages', true); else say(t('error.net')); } return; }
   if (mine !== turn) { screen.close?.(); return; }
   const old = current;
-  current = screen;
+  current = { name: wanted, ...screen, page: screen.page };
+  drawDock(wanted, go);
   drawNav(wanted, !!screen.full);
   document.title = screen.title ? screen.title + ' · ' + t('app') : t('app');
   main.replaceChildren(screen.view);
@@ -49,10 +55,15 @@ async function show() {
   screen.shown?.();
 }
 
+hands.app.go = go;
+hands.app.screen = () => current || { name: 'pages' };
+/** A question that starts somewhere else in the app. */
+hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('teacher'); if (teacher.ready()) teacher.ask(text); };
+
 (async () => {
   apply();
   const root = new URL('../data/', import.meta.url);
-  await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load()]);
+  await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
   addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
   watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
   await show();

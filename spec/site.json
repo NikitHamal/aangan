@@ -1,1 +1,4 @@
-{"sites":["https://aangan-app.pages.dev/","https://nikithamal.github.io/aangan/"]}
+{
+  "sites": ["https://aangan-app.pages.dev/", "https://nikithamal.github.io/aangan/"],
+  "teacher": true
+}

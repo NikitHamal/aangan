@@ -3,8 +3,8 @@
 import pathlib, sys
 ROOT = pathlib.Path(__file__).parent.parent
 COPIES = {
-    "spec/strings.json": "web/data/strings.json", "spec/icons.json": "web/data/icons.json", "spec/sample/sample.json": "web/data/sample.json",
-    **{f"core/js/{n}.js": f"web/engine/shared/{n}.js" for n in ("voice", "ear", "keys", "page", "phrase", "article", "meaning")},
+    "spec/strings.json": "web/data/strings.json", "spec/icons.json": "web/data/icons.json", "spec/site.json": "web/data/site.json", "spec/sample/sample.json": "web/data/sample.json",
+    **{f"core/js/{n}.js": f"web/engine/shared/{n}.js" for n in ("voice", "ear", "keys", "page", "phrase", "article", "meaning", "teacher", "board", "avatar")},
     **{f"core/data/{n}.json": f"web/engine/shared/{n}.json" for n in ("voice", "tokenizer", "cmvn", "charset")},
     **{f"core/third_party/sakhiya/{n}.js": f"web/engine/sakhiya/{n}.js" for n in ("g2p", "voca_frontend", "prosody", "mixed", "tts")},
     "core/third_party/transliteration/tlm.js": "web/engine/shared/tlm.js",

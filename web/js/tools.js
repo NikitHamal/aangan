@@ -34,13 +34,13 @@ export async function has(id) {
   } catch { return false; }
 }
 
-export async function get(id, onProgress = () => {}) {
+export async function get(id, onProgress = () => {}, gate) {
   const tool = (await list()).find(t => t.id === id);
   let before = 0;
   const names = new Set(await kept.names());
   for (const file of tool.files) {
     if (!names.has(name(tool, file))) {
-      const data = await download({ ...file, parts: file.parts.map(p => (p.startsWith('engine/') ? p : 'models/' + p)) }, n => onProgress((before + n) / tool.size));
+      const data = await download({ ...file, parts: file.parts.map(p => (p.startsWith('engine/') ? p : 'models/' + p)) }, n => onProgress((before + n) / tool.size), gate);
       await kept.put(name(tool, file), data);
     }
     before += file.size;
