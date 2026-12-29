@@ -27,6 +27,7 @@ object Words {
         half.renameTo(file)
     }
     fun add(w: Word) { if (!has(w.word)) set(all + w.copy(at = System.currentTimeMillis())) }
+    fun restore(w: Word) { if (!has(w.word)) set(all + w) }
     fun remove(word: String) = set(all.filter { it.word != word })
     fun answer(word: String, right: Boolean) = set(all.map { w ->
         if (w.word != word) w else (if (right) minOf(steps.size - 1, w.step + 1) else 0).let { s -> w.copy(step = s, due = System.currentTimeMillis() + if (right) steps[s] * DAY - DAY / 4 else 0) }

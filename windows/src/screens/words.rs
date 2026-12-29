@@ -39,10 +39,14 @@ pub fn view(app: &mut App) -> El {
         let all = app.words.list();
         if all.is_empty() { kids.push(app.lead(t("words.none"))) }
         let l = all.into_iter().map(|w| {
-            let (a, b, c) = (w.word.clone(), w.clone(), w.word.clone());
+            let (a, b, snap) = (w.word.clone(), w.clone(), w.clone());
             let speaker = app.round(id(("say", &w.word)), "speaker", t("reader.listen"), 44.0, None, move |x| { let s = a.clone(); x.go_on(async move { say_it(&s).await }); });
             let words = line(app, &w.word, w.means.clone()).justify(Side::Mid).least(0.0, 60.0).pad(12.0, 8.0).full().named(w.word.clone()).on(&mut app.ui, id(("mine", &w.word)), move |x| card(x, &b.word, &b.sentence)).grow();
-            let drop = app.round(id(("drop", &w.word)), "trash", t("word.remove"), 44.0, None, move |x| x.words.remove(&c));
+            let drop = app.round(id(("drop", &w.word)), "trash", t("word.remove"), 44.0, None, move |x| {
+                let snap = snap.clone();
+                x.words.remove(&snap.word);
+                x.say_with(tf("word.removed", &[("word", snap.word.clone())]), t("undo"), move |a| a.words.restore(snap.clone()));
+            });
             row(0.0, vec![speaker, words, drop]).full()
         }).collect();
         kids.push(col(0.0, l).full());

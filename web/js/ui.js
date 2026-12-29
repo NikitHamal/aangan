@@ -68,14 +68,25 @@ export const move = (node, frames, ms = 450, options = {}) => (calm() || !node.a
 /** Lets children come in one after the other. */
 export const stagger = (nodes, ms = 40) => [...nodes].forEach((n, i) => move(n, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 500, { delay: Math.min(i, 12) * ms, fill: 'backwards' }));
 
-let note;
-/** A short message at the bottom of the screen. */
-export function say(text) {
+let note, noteTimer;
+/** A short message at the bottom of the screen, with an optional action button. */
+export function say(text, action) {
+  clearTimeout(noteTimer);
   note?.remove();
-  const me = note = el('div', { class: 'note', role: 'status' }, text);
+  let done = false;
+  const me = note = el('div', { class: 'note' + (action ? ' has-action' : ''), role: 'status', 'aria-live': 'polite' },
+    action ? el('span', {}, text) : text,
+    action && el('button', { type: 'button', class: 'note-action', onclick: () => {
+      if (done) return;
+      done = true;
+      clearTimeout(noteTimer);
+      me.remove();
+      if (note === me) note = null;
+      action.on();
+    } }, action.label));
   document.body.append(me);
   move(me, [{ opacity: 0, transform: 'translate(-50%,20px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], 350);
-  setTimeout(() => me.remove(), 5000);
+  noteTimer = setTimeout(() => { if (note === me) { me.remove(); note = null; } }, 5000);
 }
 
 /** A panel over the page. Resolves when it closes. */
@@ -86,6 +97,13 @@ export function sheet(title, ...content) {
   box.showModal ? box.showModal() : box.setAttribute('open', '');
   box.done = new Promise(r => box.addEventListener('close', () => { box.remove(); r(); }));
   return box;
+}
+
+/** Asks before doing something that cannot be undone. Resolves true only on confirmation. */
+export function confirm(title, body, yes) {
+  let ok = false;
+  const b = sheet(title, el('p', { class: 'lead' }, body), el('div', { class: 'actions' }, button(yes, () => { ok = true; b.close(); }, { kind: 'danger' }), button(t('cancel'), () => b.close())));
+  return b.done.then(() => ok);
 }
 
 export function saveFile(blob, name) {

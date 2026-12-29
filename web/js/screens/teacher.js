@@ -7,7 +7,7 @@ import { boardView } from '../board-view.js';
 import { shrink } from '../call-sound.js';
 import { marks } from '../../engine/shared/teacher.js';
 import { langOf } from '../../engine/shared/page.js';
-import { button, choice, el, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
+import { button, choice, confirm, el, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
 import { sayIt } from '../word-card.js';
 import { writing } from '../writing.js';
 import { number, set, state, t } from '../state.js';
@@ -37,7 +37,9 @@ function options(redraw) {
     row(t('teacher.voice'), teacher.voices.map(v => [v, v]), 'voice'), row(t('teacher.model'), teacher.MODELS.map(m => [m.id, m.name.split(' ').pop()]), 'model'),
     el('section', { class: 'used' }, el('h3', {}, t('teacher.used')), list.length ? el('dl', {}, list.flatMap(([id, m]) => [el('dt', {}, name(id)), el('dd', {}, [m.seconds ? t('teacher.used.call', { n: Math.max(1, Math.round(m.seconds / 60)) }) : t('teacher.used.chat', { n: m.requests }), t('teacher.used.tokens', { n: m.tokens })].join(' · '), m.full && el('strong', {}, t('teacher.used.full')))])) : el('p', {}, t('teacher.used.none')),
       el('p', { class: 'fine' }, t('teacher.used.next', { time: clock })), el('a', { class: 'fine', href: LIMITS, target: '_blank', rel: 'noopener noreferrer' }, t('teacher.limits'))),
-    el('div', { class: 'actions' }, button(t('teacher.new'), async () => { await teacher.clear(); box.close(); redraw(); }), button(t('teacher.key.remove'), async () => { await teacher.forget(); box.close(); say(t('teacher.key.removed')); redraw(); }, { kind: 'quiet' }))));
+    el('div', { class: 'actions' },
+      button(t('teacher.new'), async () => { box.close(); if (await confirm(t('teacher.new'), t('teacher.new.text'), t('teacher.new'))) { await teacher.clear(); redraw(); } }),
+      button(t('teacher.key.remove'), async () => { box.close(); if (await confirm(t('teacher.key.remove'), t('teacher.key.remove.text'), t('teacher.key.remove'))) { await teacher.forget(); say(t('teacher.key.removed')); redraw(); } }, { kind: 'quiet' }))));
 }
 export const blocks = text => marks(text).map(b => el('p', { class: b.kind, lang: langOf(b.runs.map(r => r.t).join('')) }, b.kind === 'li' && el('i', {}, b.n ? b.n + '.' : '–'), el('span', {}, b.runs.map(r => (r.b ? el('b', {}, r.t) : r.t)))));
 

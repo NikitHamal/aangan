@@ -7,6 +7,7 @@ export async function load() { const b = await kept.get('words.json').catch(() =
 export const list = () => [...all].sort((a, b) => b.at - a.at);
 export const has = word => all.some(w => w.word === word);
 export async function add(entry) { if (!has(entry.word)) { all.push({ step: 0, due: 0, at: Date.now(), ...entry }); await save(); } }
+export async function restore(entry) { if (!has(entry.word)) { all.push({ ...entry }); await save(); } }
 export async function remove(word) { all = all.filter(w => w.word !== word); await save(); }
 export const due = () => all.filter(w => w.due <= Date.now()).sort((a, b) => a.due - b.due || a.at - b.at).slice(0, 12);
 export async function answer(word, right) {

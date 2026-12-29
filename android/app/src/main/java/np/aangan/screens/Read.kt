@@ -221,7 +221,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             MenuRow("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) }
             MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } } } } } }
             doc.source?.let { MenuRow("link", t("page.source")) { close(); runCatching { uri.openUri(it) } } }
-            MenuRow("trash", t("page.delete"), palette.accent) { close(); Overlay.show(t("page.delete")) { done -> Lead(doc.name); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(t("delete"), look = Look.danger) { stop(); Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { Docs.remove(doc) } }; Button(t("cancel"), onClick = done) } } }
+            MenuRow("trash", t("page.delete"), palette.accent) { close(); Overlay.confirm(t("page.delete"), doc.name, t("delete")) { stop(); Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { Docs.remove(doc) } } }
         }
     }
 }

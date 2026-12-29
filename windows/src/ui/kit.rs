@@ -89,6 +89,19 @@ impl App {
         row(12.0, vec![mark, l]).align(Side::Start).full().least(0.0, 44.0).pad(0.0, 6.0).on(&mut self.ui, name, f)
     }
     pub fn link(&mut self, name: Id, label: impl Into<String>, style: Type, color: Color, f: impl Fn(&mut App) + 'static) -> El { stack(vec![text(label, style, color).under()]).justify(Side::Mid).least(0.0, 32.0).on(&mut self.ui, name, f) }
+    pub fn confirm(&mut self, title: impl Into<String>, body: impl Into<String>, yes: impl Into<String>, f: impl Fn(&mut App) + 'static) {
+        let (body, yes, f) = (body.into(), yes.into(), Rc::new(f));
+        self.show(title, |_| {}, move |a| {
+            let f = f.clone();
+            vec![
+                a.lead(body.clone()),
+                flow(10.0, 8.0, vec![
+                    a.button(id("confirm yes"), yes.clone(), Btn::Danger, None, move |a| { a.close(); f(a) }),
+                    a.button(id("confirm no"), crate::store::t("cancel"), Btn::Plain, None, |a| a.close()),
+                ]),
+            ]
+        });
+    }
 }
 
 impl Ui {

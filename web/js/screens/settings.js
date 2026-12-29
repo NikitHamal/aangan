@@ -2,7 +2,7 @@
 import * as docs from '../docs.js';
 import * as tools from '../tools.js';
 import * as jobs from '../jobs.js';
-import { button, choice, el, icon, say } from '../ui.js';
+import { button, choice, confirm, el, icon, say } from '../ui.js';
 import { set, sizeText, state, t } from '../state.js';
 
 export default async function settings() {
@@ -11,7 +11,7 @@ export default async function settings() {
   const rows = await Promise.all(list.map(async tool => {
     const row = el('div', { class: 'tool' }), draw = async () => {
       const here = await tools.has(tool.id);
-      const act = here ? button(t('tool.remove'), async () => { await tools.remove(tool.id); draw(); }, { kind: 'quiet' }) : button(t('tool.get', { size: sizeText(tool.size) }), async () => {
+      const act = here ? button(t('tool.remove'), async () => { if (await confirm(t('tool.remove'), t('tool.remove.text', { name: t('tool.' + tool.id), size: sizeText(tool.size) }), t('tool.remove'))) { await tools.remove(tool.id); draw(); } }, { kind: 'quiet' }) : button(t('tool.get', { size: sizeText(tool.size) }), async () => {
         act.disabled = true; row.classList.add('coming');
         try { await jobs.download(tool.id, p => { row.style.setProperty('--part', p); act.lastChild.textContent = t('downloading', { p: Math.round(p * 100) }); }); } catch (e) { say(t('error.' + (e.kind || 'net'))); }
         row.classList.remove('coming'); draw();

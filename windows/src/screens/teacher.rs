@@ -87,7 +87,10 @@ fn options(app: &mut App) {
         if let Some(next) = used["next"].as_i64() { let m = (next / 60_000 + hand::local()).rem_euclid(1440); l.push(a.fine(tf("teacher.used.next", &[("time", clock(m as u64))]))) }
         l.push(a.menu("link", t("teacher.limits"), p.ink, |a| a.shell.clone().open_link(LIMITS)));
         kids.push(col(8.0, l).full());
-        kids.push(flow(10.0, 8.0, vec![a.button(id("new chat"), t("teacher.new"), Btn::Plain, None, |a| { core::clear(a); a.close() }), a.button(id("key remove"), t("teacher.key.remove"), Btn::Quiet, None, |a| { core::forget(a); a.close(); a.say(t("teacher.key.removed")) })]));
+        kids.push(flow(10.0, 8.0, vec![
+            a.button(id("new chat"), t("teacher.new"), Btn::Plain, None, |a| a.confirm(t("teacher.new"), t("teacher.new.text"), t("teacher.new"), |a| core::clear(a))),
+            a.button(id("key remove"), t("teacher.key.remove"), Btn::Quiet, None, |a| a.confirm(t("teacher.key.remove"), t("teacher.key.remove.text"), t("teacher.key.remove"), |a| { core::forget(a); a.say(t("teacher.key.removed")) })),
+        ]));
         kids
     });
 }

@@ -5,7 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
-import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
+import { button, calm, confirm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
@@ -195,7 +195,7 @@ export default async function page({ id, extra, go, back }) {
       el('button', { type: 'button', onclick: async () => { await navigator.clipboard?.writeText(out()).then(() => say(t('page.copied')), () => {}); box.close(); } }, icon('copy'), t('page.copy')),
       el('button', { type: 'button', onclick: () => { saveFile(new Blob([out()], { type: 'text/plain;charset=utf-8' }), bring.nameOf(doc).replace(/[\\/:*?"<>|\s]+/g, '-') + '.txt'); box.close(); } }, icon('share'), t('page.export')),
       doc.source && el('a', { href: doc.source, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), t('page.source')),
-      el('button', { type: 'button', class: 'danger', onclick: async () => { box.close(); const b = sheet(t('page.delete'), el('p', { class: 'lead' }, bring.nameOf(doc)), el('div', { class: 'actions' }, button(t('delete'), async () => { b.close(); await docs.remove(doc.id); go('pages', true); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); } }, icon('trash'), t('page.delete'))));
+      el('button', { type: 'button', class: 'danger', onclick: async () => { box.close(); if (await confirm(t('page.delete'), bring.nameOf(doc), t('delete'))) { await docs.remove(doc.id); go('pages', true); } } }, icon('trash'), t('page.delete'))));
   };
 
   const before = iconButton('back', t('page.before'), () => turn(-1)), after = iconButton('next', t('page.after'), () => turn(1));

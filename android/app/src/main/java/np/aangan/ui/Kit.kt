@@ -186,13 +186,22 @@ fun Boxed(source: MutableInteractionSource, single: Boolean, least: Dp = if (sin
 
 // Messages and sheets, shown above whatever screen is open
 class Sheet(val title: String, val onClose: () -> Unit, val content: @Composable (close: () -> Unit) -> Unit)
+class Note(val text: String, val action: String? = null, val onAction: (() -> Unit)? = null)
 object Overlay {
-    var note by mutableStateOf<String?>(null)
+    var note by mutableStateOf<Note?>(null)
     /** A sheet may ask for something in a sheet of its own. When that closes, the one below is there again. */
     private val sheets = mutableStateListOf<Sheet>()
     val sheet get() = sheets.lastOrNull()
     fun show(title: String, onClose: () -> Unit = {}, content: @Composable (close: () -> Unit) -> Unit) = Sheet(title, onClose, content).also { sheets += it }
-    fun say(text: String) { note = text }
+    @OptIn(ExperimentalLayoutApi::class)
+    fun confirm(title: String, body: String, yes: String, onYes: () -> Unit) = show(title) { close ->
+        Lead(body)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(yes, look = Look.danger) { close(); onYes() }
+            Button(t("cancel"), onClick = close)
+        }
+    }
+    fun say(text: String, action: String? = null, onAction: (() -> Unit)? = null) { note = Note(text, action, onAction) }
     fun close(which: Sheet? = sheet) { if (which != null && sheets.remove(which)) which.onClose() }
     fun clear() { while (sheet != null) close() }
 }
@@ -217,10 +226,28 @@ fun OverlayHost(bottom: Dp) = Box(Modifier.fillMaxSize()) {
             key(sheet) { sheet.content { Overlay.close(sheet) } }
         }
     }
-    Overlay.note?.let { text ->
-        val rise = remember(text) { Animatable(0f) }
-        LaunchedEffect(text) { rise.animateTo(1f, open(350)); delay(4600); if (Overlay.note == text) Overlay.note = null }
-        Text(text, Type.body, palette.ground, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = bottom).graphicsLayer { alpha = rise.value; translationY = (1 - rise.value) * 60 }.widthIn(max = 540.dp).clip(RoundedCornerShape(18.dp)).background(palette.ink).padding(20.dp, 14.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    Overlay.note?.let { n ->
+        val rise = remember(n) { Animatable(0f) }
+        LaunchedEffect(n) { rise.animateTo(1f, open(350)); delay(4600); if (Overlay.note === n) Overlay.note = null }
+        val bar = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = bottom).graphicsLayer { alpha = rise.value; translationY = (1 - rise.value) * 60 }.widthIn(max = 540.dp).clip(RoundedCornerShape(18.dp)).background(palette.ink).semantics { liveRegion = LiveRegionMode.Polite }
+        if (n.action == null) {
+            Text(n.text, Type.body, palette.ground, bar.padding(20.dp, 14.dp))
+        } else {
+            var done by remember(n) { mutableStateOf(false) }
+            Row(bar.fillMaxWidth().padding(start = 18.dp, top = 8.dp, end = 8.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Text(n.text, Type.body, palette.ground, Modifier.weight(1f))
+                Box(
+                    Modifier.press {
+                        if (!done) {
+                            done = true
+                            if (Overlay.note === n) Overlay.note = null
+                            n.onAction?.invoke()
+                        }
+                    }.heightIn(min = 44.dp).clip(RoundedCornerShape(999.dp)).background(palette.ground).padding(horizontal = 20.dp),
+                    Alignment.Center,
+                ) { Text(n.action, Type.name, palette.ink, lines = 1) }
+            }
+        }
     }
 }
 

@@ -216,7 +216,7 @@ const tests = {
         assert.equal(g.seen.setups[1].sessionResumption.handle, 'h1'); await p.click('#dock .open'); await p.waitForSelector('.call-view');
         await p.click('.act.end'); await p.waitForSelector('.composer textarea'); assert.match(await p.innerText('.talked'), /Exactly\. Five times five/);
         await p.click('.top .icon-button'); await p.waitForSelector('.used dl'); await shot('t9-usage'); assert.match(await p.innerText('.used'), /minute/);
-        await p.click('.sheet .quiet'); await p.waitForSelector('.meet');
+        await p.click('.sheet .quiet'); await p.click('.sheet .danger'); await p.waitForSelector('.meet');
         assert.equal(await p.evaluate(async () => { const { kept } = await import('/js/net.js'); return (await kept.names()).includes('teacher/key.json'); }), false);
       });
     } catch (e) { if (shots) await p.screenshot({ path: shots + '/fail.png' }); throw e; } finally { await b.close(); g.close(); }

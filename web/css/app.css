@@ -64,7 +64,12 @@ input[type=search] { min-height:52px; }
 textarea { resize:vertical; field-sizing:content; font-size:1.25rem; line-height:1.6; min-height:7rem; }
 input[type=checkbox] { width:24px; height:24px; margin:2px 0 0; accent-color:var(--cs-translit-ink); flex:none; }
 .tick { display:flex; gap:14px; padding:16px; border-radius:18px; background:var(--cs-surface-1); cursor:pointer; }
-.note { position:fixed; z-index:9; left:50%; bottom:calc(var(--nav) + 24px + env(safe-area-inset-bottom)); transform:translate(-50%,0); width:max-content; max-width:min(92vw,34rem); padding:14px 20px; border-radius:18px; background:var(--cs-ink); color:var(--cs-bg); }
+.note { position:fixed; z-index:9; left:50%; bottom:calc(var(--nav) + 24px + env(safe-area-inset-bottom)); transform:translate(-50%,0); width:max-content; max-width:min(calc(100vw - 32px),34rem); padding:14px 20px; border-radius:18px; background:var(--cs-ink); color:var(--cs-bg); }
+.note.has-action { display:flex; align-items:center; justify-content:space-between; gap:14px; min-width:min(calc(100vw - 32px),22rem); padding:8px 8px 8px 18px; }
+.note.has-action > span { min-width:0; }
+.note-action { min-height:44px; padding:0 20px; flex:none; border-radius:999px; background:var(--cs-bg); color:var(--cs-ink); font-weight:500; transition:opacity .16s,transform .16s; }
+.note-action:hover { opacity:.9; }
+.note-action:active { transform:scale(.97); }
 .sheet { width:min(680px,100vw); max-width:100vw; max-height:92dvh; margin:auto; padding:24px; border:0; border-radius:26px; background:var(--cs-bg); color:inherit; overflow:auto; animation:rise .45s var(--ease); }
 .sheet::backdrop { background:var(--cs-scrim); animation:fade .3s; }
 .sheet header { display:flex; gap:16px; justify-content:space-between; align-items:start; margin-bottom:20px; }

@@ -57,7 +57,7 @@ fun WordsScreen() {
                 Row(row.animateItem(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton("speaker", t("reader.listen")) { scope.launch { sayIt(w.word) } }
                     WordLine(w.word, w.means, Modifier.weight(1f).press { card(w.word, w.sentence) }.heightIn(min = 60.dp).padding(12.dp, 8.dp))
-                    IconButton("trash", t("word.remove"), tint = palette.second) { Words.remove(w.word) }
+                    IconButton("trash", t("word.remove"), tint = palette.second) { Words.remove(w.word); Overlay.say(t("word.removed", "word" to w.word), t("undo")) { Words.restore(w) } }
                 }
             }
         }

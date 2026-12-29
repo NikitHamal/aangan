@@ -21,6 +21,7 @@ pub enum View { Start, Pages, Read(Rc<read::Reading>), Words, Practise(Rc<words:
 #[derive(Clone)] pub struct Screen { pub serial: u64, pub view: Rc<View> }
 type Build = Rc<dyn Fn(&mut App) -> Vec<El>>;
 struct Sheet { serial: u64, title: String, build: Build, closed: Option<Box<dyn FnOnce(&mut App)>> }
+#[derive(Clone)] struct Note { text: String, from: f64, serial: u64, action: Option<(String, Act)> }
 
 pub struct App {
     pub ui: Ui, pub jobs: Jobs, inbox: Receiver<Done>, pub shell: Rc<dyn Shell>, pub tasks: Tasks,
@@ -29,7 +30,7 @@ pub struct App {
     /// Sentences that were translated before.
     pub translated: HashMap<String, String>,
     pub stack: Vec<Screen>, serial: u64,
-    sheet: Option<Sheet>, last_sheet: Option<Sheet>, note: Option<(String, f64)>,
+    sheet: Option<Sheet>, last_sheet: Option<Sheet>, note: Option<Note>,
     pub writings: HashMap<Id, Rc<parts::Writing>>, pub faces: HashMap<Id, face::Face>, pub boards: HashMap<Id, board::Seen>,
     /// Something is being opened.
     pub opening: bool, /** the address in a list that is being opened */ pub opening_of: String, /** set by the tests only */ pub mirror: String,
@@ -69,8 +70,9 @@ impl App {
     /// The page that is on the screen.
     pub fn page(&self) -> Option<Rc<read::Reading>> { match &*self.view() { View::Read(r) => Some(r.clone()), _ => None } }
 
-    pub fn say(&mut self, s: impl Into<String>) { self.note = Some((s.into(), self.ui.now)); self.ui.live = true }
-    pub fn note(&self) -> Option<&str> { self.note.as_ref().map(|n| n.0.as_str()) }
+    pub fn say(&mut self, s: impl Into<String>) { self.serial += 1; self.note = Some(Note { text: s.into(), from: self.ui.now, serial: self.serial, action: None }); self.ui.live = true }
+    pub fn say_with(&mut self, s: impl Into<String>, action: impl Into<String>, f: impl Fn(&mut App) + 'static) { self.serial += 1; self.note = Some(Note { text: s.into(), from: self.ui.now, serial: self.serial, action: Some((action.into(), act(f))) }); self.ui.live = true }
+    pub fn note(&self) -> Option<&str> { self.note.as_ref().map(|n| n.text.as_str()) }
     /// Something that took a while has ended, and the reader may be looking elsewhere.
     pub fn told(&mut self, key: &str, name: &str) { let s = tf(key, &[("name", name.into())]); if self.state.notify { self.shell.clone().notify(&s) } self.say(s) }
 
@@ -169,11 +171,21 @@ impl App {
                 layers.push(stack(vec![card]).align(Side::Mid).justify(if wide { Side::Mid } else { Side::End }).full().tall().pads([0.0, 48.0, 0.0, if wide { 48.0 } else { 0.0 }]));
             }
         } else { self.last_sheet = None }
-        if let Some((s, from)) = self.note.clone() {
-            if self.ui.now - from > 5000.0 { self.note = None; return }
-            let rise = self.ui.enter(id(("note", from.to_bits())), 0.0, 350.0);
+        if let Some(n) = self.note.clone() {
+            if self.ui.now - n.from > 5000.0 { self.note = None; return }
+            let rise = self.ui.enter(id(("note", n.serial)), 0.0, 350.0);
             self.ui.live = true;
-            layers.push(stack(vec![text(s, BODY, p.ground).pad(20.0, 14.0).most(540.0).fill(p.ink, 18.0).fade(rise).moved(0.0, (1.0 - rise) * 30.0)]).align(Side::Mid).justify(Side::End).full().tall().pads([16.0, 0.0, 16.0, 16.0 + bottom + if matches!(&*self.view(), View::Teacher) && self.teacher.ready() { 118.0 } else { 0.0 }]));
+            let bar = if let Some((label, f)) = n.action {
+                let serial = n.serial;
+                let btn = stack(vec![text(label.clone(), NAME, p.ink).lines(1)]).mid().least(0.0, 44.0).pad(20.0, 0.0).fill(p.ground, 22.0).named(label).on(&mut self.ui, id(("note act", serial)), move |a| {
+                    if a.note.as_ref().map_or(false, |x| x.serial == serial) { a.note = None }
+                    f(a);
+                });
+                row(14.0, vec![text(n.text, BODY, p.ground).grow(), btn]).full().most(540.0).pads([18.0, 8.0, 8.0, 8.0]).fill(p.ink, 18.0)
+            } else {
+                text(n.text, BODY, p.ground).pad(20.0, 14.0).most(540.0).fill(p.ink, 18.0)
+            };
+            layers.push(stack(vec![bar.fade(rise).moved(0.0, (1.0 - rise) * 30.0)]).align(Side::Mid).justify(Side::End).full().tall().pads([16.0, 0.0, 16.0, 16.0 + bottom + if matches!(&*self.view(), View::Teacher) && self.teacher.ready() { 118.0 } else { 0.0 }]));
         }
     }
 

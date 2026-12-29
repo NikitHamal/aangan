@@ -1,6 +1,6 @@
 //! Walks through the whole app against the real files of the site, served from this computer. With AANGAN_SHOTS set to a
 //! folder it also keeps pictures of every screen.
-use aangan::{app::*, docs::{Fresh, Page, Para}, screens::{pages, read::Reading}, sound, store::*, ui::{canvas::Canvas, event, id, Event, Key, Mods}, work::Is};
+use aangan::{app::*, docs::{Fresh, Page, Para, Word}, screens::{pages, read::Reading}, sound, store::*, ui::{canvas::Canvas, event, id, Event, Key, Mods}, work::Is};
 use std::{cell::RefCell, fs, io::{BufRead, BufReader, Write}, net::TcpListener, path::{Path, PathBuf}, process::{Child, Command, Stdio}, rc::Rc, sync::Arc, thread, time::{Duration, Instant}};
 
 /// The site's files, and one web page with an article.
@@ -279,4 +279,53 @@ fn speed() {
     let t0 = Instant::now();
     for i in 0..60 { event(&mut k.app, Event::Move(600.0, 500.0)); event(&mut k.app, Event::Wheel(if i % 2 == 0 { 90.0 } else { -60.0 }, false)); k.frame() }
     println!("one frame of a long page: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0 / 60.0);
+}
+
+#[test]
+fn undo_and_confirm() {
+    let mut k = Walk::new("undo_confirm", 390.0, 844.0, 2.0);
+    k.app.state.ready = true;
+    k.has(&["dict"]);
+    // 1. Saved word deletion shows Undo toast and restores full spaced-repetition record + order
+    let w1 = Word { word: "बादल".into(), means: "cloud".into(), sentence: "आकाशमा बादल छ।".into(), lang: "ne".into(), step: 2, due: 1_900_000_000_000, at: 1_700_000_000_100 };
+    let w2 = Word { word: "पानी".into(), means: "water".into(), sentence: "पानी चिसो छ।".into(), lang: "ne".into(), step: 4, due: 1_950_000_000_000, at: 1_700_000_000_200 };
+    k.app.words.restore(w1.clone());
+    k.app.words.restore(w2.clone());
+    k.app.go(View::Words);
+    k.rest(200);
+    // Tap trash on a saved word (act_of returns the last matching button, which is बादल)
+    k.tap(&t("word.remove"));
+    assert!(!k.app.words.has("बादल"));
+    assert!(k.app.note().unwrap_or("").contains("बादल"));
+    k.tap(&t("undo"));
+    assert!(k.app.words.has("बादल"));
+    assert!(k.app.note().is_none());
+    let got = k.app.words.list().into_iter().find(|x| x.word == "बादल").unwrap();
+    assert_eq!((got.sentence, got.step, got.due, got.at), (w1.sentence, w1.step, w1.due, w1.at));
+    assert_eq!(k.app.words.list().iter().map(|w| w.word.as_str()).collect::<Vec<_>>(), vec!["पानी", "बादल"]);
+    // Rapid second removal replaces toast cleanly with the latest snapshot
+    k.tap(&t("word.remove")); // removes बादल
+    k.tap(&t("word.remove")); // removes पानी
+    assert!(!k.app.words.has("पानी") && !k.app.words.has("बादल"));
+    assert!(k.app.note().unwrap_or("").contains("पानी"));
+    k.tap(&t("undo"));
+    assert!(k.app.words.has("पानी") && !k.app.words.has("बादल"));
+
+    // 2. Settings offline tool removal requires confirmation; Cancel & Escape leave tool intact, Remove deletes it
+    k.has(&["voice"]);
+    k.app.ui.still = true;
+    k.app.go(View::Settings);
+    k.frame();
+    assert!(k.app.tools.has("voice"));
+    k.tap(&t("tool.remove"));
+    assert!(k.app.sheet() != 0 && k.app.tools.has("voice"));
+    k.tap(&t("cancel"));
+    assert!(k.app.sheet() == 0 && k.app.tools.has("voice"));
+    k.tap(&t("tool.remove"));
+    assert!(k.app.sheet() != 0);
+    k.key(Key::Escape);
+    assert!(k.app.sheet() == 0 && k.app.tools.has("voice"));
+    k.tap(&t("tool.remove"));
+    k.tap(&t("tool.remove")); // confirms danger button inside sheet
+    assert!(k.app.sheet() == 0 && !k.app.tools.has("voice"));
 }

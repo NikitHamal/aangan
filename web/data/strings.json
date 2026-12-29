@@ -300,7 +300,11 @@
 "ask.choose": "Choose",
 "ask.camera": "Show Habre with the camera",
 "ask.camera.on": "Turn on the camera",
-"error.site": "Aangan's download site could not be reached. Check your internet, or try again later."
+"error.site": "Aangan's download site could not be reached. Check your internet, or try again later.",
+"undo": "Undo",
+"word.removed": "\"{word}\" removed",
+"teacher.key.remove.text": "Your key is removed from this device and any active call ends.",
+"tool.remove.text": "{name} ({size}) will be removed from this device. You can download it again later."
 },
 "ne": {
 "app": "आँगन",
@@ -602,6 +606,10 @@
 "ask.choose": "छान्नुहोस्",
 "ask.camera": "क्यामेराबाट हाब्रेलाई देखाउने",
 "ask.camera.on": "क्यामेरा खोल्नुहोस्",
-"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।"
+"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।",
+"undo": "फर्काऊ",
+"word.removed": "\"{word}\" हटाइयो",
+"teacher.key.remove.text": "यो यन्त्रबाट तपाईंको की हटाइन्छ र चलिरहेको फोन काटिन्छ।",
+"tool.remove.text": "{name} ({size}) यो यन्त्रबाट हटाइन्छ। पछि फेरि डाउनलोड गर्न सक्नुहुन्छ।"
 }
 }

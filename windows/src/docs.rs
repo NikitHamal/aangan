@@ -100,6 +100,7 @@ impl Words {
     pub fn has(&self, word: &str) -> bool { self.all.iter().any(|w| w.word == word) }
     pub fn due(&self) -> Vec<Word> { let n = now(); let mut l: Vec<_> = self.all.iter().filter(|w| w.due <= n).cloned().collect(); l.sort_by_key(|w| (w.due, w.at)); l.truncate(12); l }
     pub fn add(&mut self, w: Word) { if !self.has(&w.word) { self.all.push(Word { at: now(), ..w }); self.save() } }
+    pub fn restore(&mut self, w: Word) { if !self.has(&w.word) { self.all.push(w); self.save() } }
     pub fn remove(&mut self, word: &str) { self.all.retain(|w| w.word != word); self.save() }
     pub fn answer(&mut self, word: &str, right: bool) {
         for w in self.all.iter_mut().filter(|w| w.word == word) { w.step = if right { (w.step + 1).min(STEPS.len() - 1) } else { 0 }; w.due = now() + if right { STEPS[w.step] * DAY - DAY / 4 } else { 0 } }
@@ -133,6 +134,13 @@ mod tests {
         assert_eq!((w.due().len(), Words::load(&dir).list()[0].step), (0, 1));
         w.answer("पानी", false);
         assert_eq!(w.due().len(), 1);
+        let snap = Word { word: "बादल".into(), means: "cloud".into(), sentence: "आकाशमा बादल छ।".into(), lang: "ne".into(), step: 3, due: 1_900_000_000_000, at: 1_700_000_000_000 };
+        w.restore(snap.clone());
+        w.remove("बादल");
+        assert!(!w.has("बादल"));
+        w.restore(snap.clone());
+        let restored = Words::load(&dir).list().into_iter().find(|x| x.word == "बादल").unwrap();
+        assert_eq!((restored.sentence, restored.step, restored.due, restored.at), (snap.sentence, snap.step, snap.due, snap.at));
         let _ = fs::remove_dir_all(&dir);
     }
 }

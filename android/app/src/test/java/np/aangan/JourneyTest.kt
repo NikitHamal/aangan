@@ -148,7 +148,7 @@ class JourneyTest {
             assertEquals("h1", seen().getJSONArray("setups").getJSONObject(1).getJSONObject("sessionResumption").getString("handle"))
             press(t("call.end")); wait("the end") { Teacher.call == null }; assertNotNull(Overlay.note)
             wait("the count") { Teacher.used.optJSONObject("models")?.length() == 2 }; rule.runOnUiThread { Nav.go(Route.Teacher) }; press(t("teacher.options")); wait("used") { there(t("teacher.used")) }; shot("$tag-27-used")
-            tap(t("teacher.key.remove")); assertFalse(Teacher.ready)
+            tap(t("teacher.key.remove")); assertTrue(Teacher.ready); tap(t("teacher.key.remove")); assertFalse(Teacher.ready)
         } finally { google.destroy(); rule.runOnUiThread { Teacher.hangUp(); Teacher.clear(); Words.remove("vapour") }; for (d in Docs.list) runBlocking { Docs.remove(d) } }
     }
     /** A whole document is translated while the reader is elsewhere, with a pause. */

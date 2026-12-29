@@ -36,8 +36,16 @@ fn tool_row(app: &mut App, tool: &Tool) -> El {
     if here { head.push(icon("check", p.translit.ink, 20.0)) }
     let (about, by) = (app.small(t(&format!("tool.{}.text", tool.id))), app.credit(tool));
     let words = col(2.0, vec![row(8.0, head), about, by]);
-    let key = tool.id.clone();
-    let button = if here { app.button(id(("drop", &key)), t("tool.remove"), Btn::Quiet, None, move |a| a.tools.remove(&key)) } else { app.button(id(("get", &key)), label, Btn::Bare, None, move |a| { let k = key.clone(); a.go_on(async move { work::download(&k).await; }); }).when(part.is_none()) };
+    let (key, size) = (tool.id.clone(), tool.size);
+    let button = if here {
+        app.button(id(("drop", &key)), t("tool.remove"), Btn::Quiet, None, move |a| {
+            let k = key.clone();
+            let body = tf("tool.remove.text", &[("name", t(&format!("tool.{k}"))), ("size", size_text(size))]);
+            a.confirm(t("tool.remove"), body, t("tool.remove"), move |a| a.tools.remove(&k));
+        })
+    } else {
+        app.button(id(("get", &key)), label, Btn::Bare, None, move |a| { let k = key.clone(); a.go_on(async move { work::download(&k).await; }); }).when(part.is_none())
+    };
     let at = app.ui.anim(id(("tide", &tool.id)), part.unwrap_or(0.0), 300.0);
     let inside = if app.ui.wide() { row(20.0, vec![words.grow(), button]).full().pad(20.0, 16.0) } else { col(8.0, vec![words, button]).full().pad(20.0, 16.0) };
     // The colour fills the row as the tool comes

@@ -119,8 +119,8 @@ private fun options() = Overlay.show(t("teacher.options")) { close ->
     }
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(t("teacher.new")) { Teacher.clear(); close() }
-        Button(t("teacher.key.remove"), look = Look.quiet) { Teacher.forget(); close(); Overlay.say(t("teacher.key.removed")) }
+        Button(t("teacher.new")) { close(); Overlay.confirm(t("teacher.new"), t("teacher.new.text"), t("teacher.new")) { Teacher.clear() } }
+        Button(t("teacher.key.remove"), look = Look.quiet) { close(); Overlay.confirm(t("teacher.key.remove"), t("teacher.key.remove.text"), t("teacher.key.remove")) { Teacher.forget(); Overlay.say(t("teacher.key.removed")) } }
     }
 }
 

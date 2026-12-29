@@ -12,7 +12,7 @@ import { found, places } from '../engine/shared/online.js';
 import { translate, way } from './translate.js';
 import * as list from './found.js';
 import * as sound from './sound.js';
-import { button, el, sheet } from './ui.js';
+import { button, confirm, el, sheet } from './ui.js';
 import { need } from './tool-card.js';
 import { set, state, t } from './state.js';
 
@@ -49,7 +49,6 @@ async function onScreen(id, page) {
   return p;
 }
 const para = (p, i) => { const x = p.doc.pages[p.n].paras[i - 1]; if (!x) throw new Sorry(`The page has ${p.doc.pages[p.n].paras.length} paragraphs.`); return x; };
-const confirm = (title, body, yes) => { let ok = false; const b = sheet(title, el('p', { class: 'lead' }, body), el('div', { class: 'actions' }, button(yes, () => { ok = true; b.close(); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); return b.done.then(() => ok); };
 const TOOLS = ['eye', 'voice', 'ear', 'keys', 'ne-en', 'en-ne', 'dict'];
 /** Makes sure that one of our own models is here, or says honestly why not. */
 async function own(id) {
