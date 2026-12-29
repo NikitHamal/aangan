@@ -56,7 +56,7 @@ book.art | Drawn by | चित्र
 book.translated | Translated by | अनुवाद
 book.source | Let's Read, The Asia Foundation | Let's Read, The Asia Foundation
 downloading | Downloading {p}% | डाउनलोड हुँदै {p}%
-error.net | No connection. The book was not downloaded. | इन्टरनेट छैन। किताब डाउनलोड भएन।
+error.net | No connection. Nothing was downloaded. | इन्टरनेट छैन। केही डाउनलोड भएन।
 error.file | The file arrived damaged. Try again. | फाइल बिग्रिएर आयो। फेरि प्रयास गर।
 error.catalog | No connection yet. Books on this device still open. | इन्टरनेट छैन। यन्त्रमा भएका किताब भने खुल्छन्।
 

@@ -16,7 +16,7 @@ __pycache__/
 /android/local.properties
 /android/keystore.properties
 *.jks
-/desktop/target/
+/windows/target/
 /server/data/
 # Content sources are fetched by tools/content; only the finished packs are kept
 /tools/content/cache/

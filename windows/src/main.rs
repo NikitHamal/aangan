@@ -1,0 +1,236 @@
+//! The window: size, mouse, touch, keys, files and the clipboard. Everything inside it is in `app.rs`.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+#[cfg(not(windows))]
+fn main() { eprintln!("Aangan is a Windows program. On this system the tests use it without a window: cargo test"); }
+#[cfg(windows)]
+fn main() { window::run() }
+
+#[cfg(windows)]
+mod window {
+    use aangan::{app::{App, Shell}, ui::{canvas::Canvas, event, Cursor, Event, Key, Mods}};
+    use std::{cell::RefCell, env, ffi::{c_void, OsString}, mem::{size_of, transmute, zeroed}, os::windows::ffi::{OsStrExt, OsStringExt}, path::PathBuf, ptr::{null, null_mut}, rc::Rc, sync::{atomic::{AtomicIsize, Ordering::Relaxed}, Arc}, time::Instant};
+    use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, System::{DataExchange::*, LibraryLoader::*, Memory::*, Registry::*, Threading::*}, UI::{Controls::Dialogs::*, Input::{Ime::*, KeyboardAndMouse::*}, Shell::*, WindowsAndMessaging::*}};
+
+    static WINDOW: AtomicIsize = AtomicIsize::new(0);
+    const WAKE: u32 = WM_APP;
+    const RESIZING: usize = 1;
+
+    struct Win { app: App, c: Canvas, scale: f32, start: Instant, high: u16, leaving: bool }
+    thread_local! { static WIN: RefCell<Option<Win>> = const { RefCell::new(None) } }
+    /// Does something with the app, unless the app itself is what asked for this message.
+    fn with<T>(f: impl FnOnce(&mut Win) -> T) -> Option<T> { WIN.with(|w| w.try_borrow_mut().ok().and_then(|mut w| w.as_mut().map(f))) }
+
+    fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+    fn path(s: &[u16]) -> PathBuf { PathBuf::from(OsString::from_wide(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())])) }
+    /// A function that only newer Windows has.
+    unsafe fn newer(dll: &str, name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> { let m = LoadLibraryW(wide(dll).as_ptr()); if m == 0 { None } else { GetProcAddress(m, name.as_ptr()) } }
+
+    struct Desk;
+    impl Shell for Desk {
+        fn open_link(&self, url: &str) { if url.starts_with("https://") || url.starts_with("http://") { unsafe { ShellExecuteW(0, wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), SW_SHOWNORMAL); } } }
+        fn pick(&self, photo: bool) -> Option<PathBuf> { dialog(if photo { "*.jpg;*.jpeg;*.png;*.webp" } else { "*.aangan" }, "", false) }
+        fn save_as(&self, name: &str) -> Option<PathBuf> { dialog("*.aangan", name, true) }
+    }
+    fn dialog(kinds: &str, name: &str, save: bool) -> Option<PathBuf> {
+        let filter = wide(&format!("{kinds}\0{kinds}\0"));
+        let mut file = [0u16; 2048];
+        for (d, s) in file.iter_mut().take(200).zip(name.encode_utf16()) { *d = s }
+        let ext = wide("aangan");
+        unsafe {
+            let mut o: OPENFILENAMEW = zeroed();
+            o.lStructSize = size_of::<OPENFILENAMEW>() as u32; o.hwndOwner = WINDOW.load(Relaxed);
+            o.lpstrFilter = filter.as_ptr(); o.lpstrFile = file.as_mut_ptr(); o.nMaxFile = file.len() as u32; o.lpstrDefExt = ext.as_ptr();
+            o.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_PATHMUSTEXIST | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST };
+            let ok = if save { GetSaveFileNameW(&mut o) } else { GetOpenFileNameW(&mut o) };
+            (ok != 0).then(|| path(&file))
+        }
+    }
+
+    fn clip_get() -> Option<String> {
+        unsafe {
+            if OpenClipboard(WINDOW.load(Relaxed)) == 0 { return None }
+            let h = GetClipboardData(13); // Unicode text
+            let p = if h == 0 { null() } else { GlobalLock(h as *mut c_void) as *const u16 };
+            let s = (!p.is_null()).then(|| { let most = GlobalSize(h as *mut c_void) / 2; let all = std::slice::from_raw_parts(p, most); let s = String::from_utf16_lossy(&all[..all.iter().position(|c| *c == 0).unwrap_or(most)]); GlobalUnlock(h as *mut c_void); s });
+            CloseClipboard();
+            s
+        }
+    }
+    fn clip_set(s: &str) {
+        let w = wide(&s.replace('\n', "\r\n"));
+        unsafe {
+            if OpenClipboard(WINDOW.load(Relaxed)) == 0 { return }
+            EmptyClipboard();
+            let h = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2);
+            if !h.is_null() { let p = GlobalLock(h) as *mut u16; std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len()); GlobalUnlock(h); if SetClipboardData(13, h as isize) == 0 { GlobalFree(h); } }
+            CloseClipboard();
+        }
+    }
+
+    fn night() -> bool {
+        let (mut v, mut n) = (1u32, 4u32);
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize").as_ptr(), wide("AppsUseLightTheme").as_ptr(), RRF_RT_REG_DWORD, null_mut(), &mut v as *mut u32 as *mut c_void, &mut n) == 0 && v == 0 }
+    }
+    fn still() -> bool { let mut on = 1i32; unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &mut on as *mut i32 as *mut c_void, 0) != 0 && on == 0 } }
+    fn dpi(hwnd: HWND) -> f32 {
+        unsafe {
+            if let Some(f) = newer("user32.dll", b"GetDpiForWindow\0") { let f: unsafe extern "system" fn(HWND) -> u32 = transmute(f); let d = f(hwnd); if d > 0 { return d as f32 / 96.0 } }
+            let dc = GetDC(hwnd); let d = GetDeviceCaps(dc, LOGPIXELSX as i32); ReleaseDC(hwnd, dc); d as f32 / 96.0
+        }
+    }
+    fn title_bar(hwnd: HWND, dark: bool) { unsafe { if let Some(f) = newer("dwmapi.dll", b"DwmSetWindowAttribute\0") { let f: unsafe extern "system" fn(HWND, u32, *const c_void, u32) -> i32 = transmute(f); let v = i32::from(dark); f(hwnd, 20, &v as *const i32 as *const c_void, 4); } } }
+
+    impl Win {
+        fn draw(&mut self, hwnd: HWND) {
+            let mut r: RECT = unsafe { zeroed() };
+            unsafe { GetClientRect(hwnd, &mut r); }
+            let (w, h) = (r.right.max(1) as usize, r.bottom.max(1) as usize);
+            if (w, h) != (self.c.w, self.c.h) { self.c = Canvas::new(w, h) }
+            let dark = self.app.ui.dark;
+            self.app.work();
+            self.app.frame(&mut self.c, self.scale, self.start.elapsed().as_secs_f64() * 1000.0 + 1.0);
+            if self.app.ui.dark != dark { title_bar(hwnd, self.app.ui.dark) }
+            unsafe { let dc = GetDC(hwnd); self.show(dc); ReleaseDC(hwnd, dc); }
+        }
+        unsafe fn show(&self, dc: HDC) {
+            let mut b: BITMAPINFO = zeroed();
+            b.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.c.w as i32, biHeight: -(self.c.h as i32), biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..zeroed() };
+            SetDIBitsToDevice(dc, 0, 0, self.c.w as u32, self.c.h as u32, 0, 0, 0, self.c.h as u32, self.c.px.as_ptr() as *const c_void, &b, DIB_RGB_COLORS);
+        }
+        fn on(&mut self, e: Event) { self.app.ui.now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; event(&mut self.app, e); self.app.ui.live = true }
+    }
+    fn send(e: Event) { with(|w| w.on(e)); }
+
+    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        let at = || { let k = with(|w| w.scale).unwrap_or(1.0); ((lp as i16) as f32 / k, ((lp >> 16) as i16) as f32 / k) };
+        match msg {
+            WM_PAINT => { let mut p: PAINTSTRUCT = zeroed(); let dc = BeginPaint(hwnd, &mut p); with(|w| { w.draw(hwnd); w.show(dc) }); EndPaint(hwnd, &p); return 0 }
+            WM_ERASEBKGND => return 1,
+            WM_SIZE => { if wp == SIZE_MINIMIZED as usize { with(|w| w.app.hidden()); } else { InvalidateRect(hwnd, null(), 0); UpdateWindow(hwnd); } return 0 }
+            // While the edge is dragged Windows runs its own loop, so a timer keeps the pictures moving
+            WM_ENTERSIZEMOVE => { with(|w| w.app.ui.pics.hold = true); SetTimer(hwnd, RESIZING, 16, None); return 0 }
+            WM_EXITSIZEMOVE => { with(|w| { w.app.ui.pics.hold = false; w.app.ui.live = true }); KillTimer(hwnd, RESIZING); return 0 }
+            WM_TIMER => { if with(|w| w.app.ui.live).unwrap_or(false) { InvalidateRect(hwnd, null(), 0); } return 0 }
+            WM_GETMINMAXINFO => { let k = dpi(hwnd); let m = &mut *(lp as *mut MINMAXINFO); m.ptMinTrackSize = POINT { x: (360.0 * k) as i32, y: (520.0 * k) as i32 }; return 0 }
+            0x02E0 => { // WM_DPICHANGED
+                with(|w| w.scale = (wp & 0xFFFF) as f32 / 96.0);
+                let r = &*(lp as *const RECT);
+                SetWindowPos(hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                return 0;
+            }
+            WM_SETTINGCHANGE => { with(|w| { w.app.night = night(); w.app.ui.still = still(); w.app.ui.live = true }); }
+            WM_MOUSEMOVE => {
+                let (x, y) = at();
+                if with(|w| !std::mem::replace(&mut w.leaving, true)).unwrap_or(false) { TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 }); }
+                send(Event::Move(x, y));
+                return 0;
+            }
+            0x02A3 => { with(|w| w.leaving = false); send(Event::Leave); return 0 } // WM_MOUSELEAVE
+            WM_LBUTTONDOWN => { let (x, y) = at(); SetCapture(hwnd); let touch = GetMessageExtraInfo() & 0xFFFF_FF00u32 as isize == 0xFF51_5700u32 as isize; send(Event::Down(x, y, touch)); return 0 }
+            WM_LBUTTONUP => { let (x, y) = at(); ReleaseCapture(); send(Event::Up(x, y)); return 0 }
+            WM_XBUTTONUP => { if wp >> 16 & 1 == 1 { send(Event::Key(Key::Escape, Mods::default())) } return 1 }
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => { let d = ((wp >> 16) as i16) as f32 / 120.0 * 110.0; let flat = msg == WM_MOUSEHWHEEL; send(Event::Wheel(if flat { d } else { -d }, flat || wp & 4 != 0)); return 0 }
+            0x02CC => return 1, // no press-and-hold ring under a finger
+            WM_SETCURSOR if lp as u16 == HTCLIENT as u16 => { let c = with(|w| w.app.ui.cursor).unwrap_or(Cursor::Arrow); SetCursor(LoadCursorW(0, match c { Cursor::Arrow => IDC_ARROW, Cursor::Hand => IDC_HAND, Cursor::Text => IDC_IBEAM })); return 1 }
+            WM_KEYDOWN => {
+                let down = |k: VIRTUAL_KEY| GetKeyState(i32::from(k)) < 0;
+                let mods = Mods { ctrl: down(VK_CONTROL) && !down(VK_MENU), shift: down(VK_SHIFT) };
+                let k = match wp as u16 {
+                    VK_LEFT => Key::Left, VK_RIGHT => Key::Right, VK_UP => Key::Up, VK_DOWN => Key::Down, VK_HOME => Key::Home, VK_END => Key::End, VK_PRIOR => Key::PageUp, VK_NEXT => Key::PageDown,
+                    VK_RETURN => Key::Enter, VK_BACK => Key::Back, VK_DELETE => Key::Delete, VK_TAB => Key::Tab, VK_ESCAPE => Key::Escape, VK_SPACE => Key::Letter(' '),
+                    c @ (0x30..=0x39 | 0x41..=0x5A) => Key::Letter(c as u8 as char), c @ 0x61..=0x69 => Key::Letter((c as u8 - 0x30) as char),
+                    _ => return DefWindowProcW(hwnd, msg, wp, lp),
+                };
+                send(Event::Key(k, mods));
+                return 0;
+            }
+            WM_CHAR => {
+                let u = wp as u16;
+                if (0xD800..0xDC00).contains(&u) { with(|w| w.high = u); return 0 }
+                let high = with(|w| std::mem::take(&mut w.high)).unwrap_or(0);
+                let units = if high != 0 { vec![high, u] } else { vec![u] };
+                if GetKeyState(i32::from(VK_CONTROL)) >= 0 || GetKeyState(i32::from(VK_MENU)) < 0 { for c in char::decode_utf16(units).flatten() { send(Event::Char(c)) } }
+                return 0;
+            }
+            WM_IME_STARTCOMPOSITION => {
+                // The input method writes where the caret is
+                if let Some(Some(r)) = with(|w| w.app.ui.caret) { let c = ImmGetContext(hwnd); if c != 0 { ImmSetCompositionWindow(c, &COMPOSITIONFORM { dwStyle: CFS_POINT, ptCurrentPos: POINT { x: r.x as i32, y: r.y as i32 }, rcArea: zeroed() }); ImmReleaseContext(hwnd, c); } }
+            }
+            WM_DROPFILES => { let mut b = [0u16; 2048]; DragQueryFileW(wp as HDROP, 0, b.as_mut_ptr(), 2048); DragFinish(wp as HDROP); with(|w| w.app.open_file(path(&b))); return 0 }
+            // A second start hands its file over to this one
+            WM_COPYDATA => { let d = &*(lp as *const COPYDATASTRUCT); if d.dwData == 1 && !d.lpData.is_null() { let s = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2); with(|w| w.app.open_file(path(s))); } return 1 }
+            WAKE => { with(|w| w.app.ui.live = true); return 0 }
+            WM_QUERYENDSESSION => { with(|w| w.app.hidden()); return 1 }
+            WM_DESTROY => { with(|w| w.app.hidden()); PostQuitMessage(0); return 0 }
+            _ => {}
+        }
+        DefWindowProcW(hwnd, msg, wp, lp)
+    }
+
+    pub fn run() {
+        unsafe {
+            let class = wide("AanganWindow");
+            let file = env::args_os().nth(1).map(PathBuf::from).map(|p| p.canonicalize().unwrap_or(p));
+            CreateMutexW(null(), 0, wide("np.aangan").as_ptr());
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                let other = FindWindowW(class.as_ptr(), null());
+                if other != 0 {
+                    if IsIconic(other) != 0 { ShowWindow(other, SW_RESTORE); }
+                    SetForegroundWindow(other);
+                    if let Some(f) = file { let s: Vec<u16> = f.as_os_str().encode_wide().chain([0]).collect(); let d = COPYDATASTRUCT { dwData: 1, cbData: (s.len() * 2) as u32, lpData: s.as_ptr() as *mut c_void }; SendMessageW(other, WM_COPYDATA, 0, &d as *const COPYDATASTRUCT as LPARAM); }
+                    return;
+                }
+            }
+            let dir = env::var_os("AANGAN_DATA").map(PathBuf::from).or_else(|| env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Aangan"))).unwrap_or_else(|| env::temp_dir().join("Aangan"));
+            let _ = std::fs::create_dir_all(&dir);
+
+            let me = GetModuleHandleW(null());
+            let icon = LoadIconW(me, 1 as *const u16);
+            RegisterClassExW(&WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, style: 0, lpfnWndProc: Some(proc), cbClsExtra: 0, cbWndExtra: 0, hInstance: me, hIcon: icon, hCursor: 0, hbrBackground: 0, lpszMenuName: null(), lpszClassName: class.as_ptr(), hIconSm: icon });
+            let hwnd = CreateWindowExW(0, class.as_ptr(), wide("Aangan").as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 700, 0, 0, me, null());
+            if hwnd == 0 { return }
+            WINDOW.store(hwnd, Relaxed);
+            let scale = dpi(hwnd);
+
+            // Most of the work area on a small screen, a comfortable window on a large one
+            let mut info: MONITORINFO = zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info);
+            let a = info.rcWork;
+            let (aw, ah) = (a.right - a.left, a.bottom - a.top);
+            let (w, h) = (((1180.0 * scale) as i32).min(aw), ((800.0 * scale) as i32).min(ah));
+            SetWindowPos(hwnd, 0, a.left + (aw - w) / 2, a.top + (ah - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+
+            let mut app = App::new(&dir, Arc::new(|| { PostMessageW(WINDOW.load(Relaxed), WAKE, 0, 0); }), Rc::new(Desk));
+            app.night = night(); app.ui.still = still();
+            app.ui.clip_get = Box::new(clip_get); app.ui.clip_set = Box::new(clip_set);
+            if let Some(f) = file { app.open_file(f) }
+            WIN.with(|w| *w.borrow_mut() = Some(Win { app, c: Canvas::new(1, 1), scale, start: Instant::now(), high: 0, leaving: false }));
+            with(|w| { w.draw(hwnd); title_bar(hwnd, w.app.ui.dark) });
+            DragAcceptFiles(hwnd, 1);
+            ShowWindow(hwnd, if w >= aw || h >= ah { SW_SHOWMAXIMIZED } else { SW_SHOWDEFAULT });
+
+            let flush: Option<unsafe extern "system" fn() -> i32> = newer("dwmapi.dll", b"DwmFlush\0").map(|f| transmute(f));
+            let mut m: MSG = zeroed();
+            loop {
+                while PeekMessageW(&mut m, 0, 0, 0, PM_REMOVE) != 0 {
+                    if m.message == WM_QUIT { return }
+                    TranslateMessage(&m);
+                    DispatchMessageW(&m);
+                }
+                if with(|w| w.app.ui.live).unwrap_or(false) && IsIconic(hwnd) == 0 {
+                    let from = Instant::now();
+                    with(|w| w.draw(hwnd));
+                    // Waits for the screen, and for the clock where there is no compositor
+                    if let Some(f) = flush { f(); }
+                    let spent = from.elapsed().as_millis() as u32;
+                    if spent < 6 { MsgWaitForMultipleObjects(0, null(), 0, 15 - spent, QS_ALLINPUT); }
+                } else if with(|w| w.app.ui.focus.is_some_and(|f| w.app.ui.edits.contains_key(&f))).unwrap_or(false) {
+                    // Only the caret blinks
+                    if MsgWaitForMultipleObjects(0, null(), 0, 530, QS_ALLINPUT) == WAIT_TIMEOUT { with(|w| w.app.ui.live = true); }
+                } else { WaitMessage(); }
+            }
+        }
+    }
+}

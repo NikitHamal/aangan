@@ -19,6 +19,9 @@ static std::vector<char> slurp(const char* path) {
 
 int main(int argc, char** argv) {
     if (argc < 4) return std::fputs("aangan-core say|follow|read|type <dir> ...\n", stderr), 2;
+    // "@name" stands for the text in that file, for terminals that cannot pass Devanagari on
+    std::vector<std::string> texts(argc);
+    for (int i = 3; i < argc; i++) if (argv[i][0] == '@') { const auto d = slurp(argv[i] + 1); texts[i].assign(d.begin(), d.end()); argv[i] = &texts[i][0]; }
     const std::string what = argv[1];
     char err[512] = "";
     const double t0 = now();
