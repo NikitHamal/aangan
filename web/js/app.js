@@ -63,11 +63,18 @@ hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('tea
 (async () => {
   apply();
   const root = new URL('../data/', import.meta.url);
-  await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
-  addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
-  watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
-  await show();
-  document.body.classList.remove('loading');
+  let skipped = 0;
+  try {
+    [, , skipped] = await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
+    addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
+    watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
+    await show();
+  } catch (e) {
+    console.warn('startup error', e);
+  } finally {
+    document.body.classList.remove('loading');
+  }
+  if (skipped) say(t('docs.skipped', { n: skipped }));
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {});
 })();

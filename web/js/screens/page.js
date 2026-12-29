@@ -5,7 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
-import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
+import { button, calm, copyText, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
@@ -133,7 +133,15 @@ export default async function page({ id, extra, go, back }) {
       blocks.push(b);
       return b.view;
     });
-    text.replaceChildren(...nodes, ...(nodes.length ? [] : [el('p', { class: 'lead' }, t('page.empty'))]),
+    const pictured = doc.from === 'scan' || doc.from === 'pdf';
+    const empty = !nodes.length ? [
+      el('p', { class: 'lead' }, t('page.empty')),
+      pictured && el('div', { class: 'actions empty-actions' },
+        button(t('again'), () => { p.state = 'new'; p.paras = []; draw(); }, { icon: 'again' }),
+        button(t('page.swap'), () => swap.click(), { icon: 'image', kind: 'plain swap' }),
+        doc.from === 'scan' && button(t('page.more'), () => go('scan/' + doc.id), { icon: 'camera' })),
+    ] : [];
+    text.replaceChildren(...nodes, ...empty,
       p.note && el('button', { type: 'button', class: 'my-note', onclick: note }, icon('write'), el('span', {}, p.note)) || '');
   }
   let ready = null;
@@ -192,16 +200,16 @@ export default async function page({ id, extra, go, back }) {
       doc.pages.length > 1 && work('page.translateall', 'translate', async () => await canTranslate(langOf(docs.textOf(doc.pages.find(p => p.paras?.length) || {})), true) ? jobs.translateAll(doc) : true),
       el('button', { type: 'button', onclick: () => { box.close(); const input = el('input', { type: 'text', value: doc.title, maxLength: 80, 'aria-label': t('page.rename') }), b = sheet(t('page.rename'), el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); doc.title = input.value.trim(); await docs.save(doc); title.textContent = bring.nameOf(doc); b.close(); } }, input, el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('save'))))); input.focus(); } }, icon('write'), t('page.rename')),
       doc.from === 'scan' && el('button', { type: 'button', onclick: () => { box.close(); go('scan/' + doc.id); } }, icon('camera'), t('page.more')),
-      el('button', { type: 'button', onclick: async () => { await navigator.clipboard?.writeText(out()).then(() => say(t('page.copied')), () => {}); box.close(); } }, icon('copy'), t('page.copy')),
+      el('button', { type: 'button', onclick: async () => { box.close(); await copyText(out()); } }, icon('copy'), t('page.copy')),
       el('button', { type: 'button', onclick: () => { saveFile(new Blob([out()], { type: 'text/plain;charset=utf-8' }), bring.nameOf(doc).replace(/[\\/:*?"<>|\s]+/g, '-') + '.txt'); box.close(); } }, icon('share'), t('page.export')),
       doc.source && el('a', { href: doc.source, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), t('page.source')),
       el('button', { type: 'button', class: 'danger', onclick: async () => { box.close(); const b = sheet(t('page.delete'), el('p', { class: 'lead' }, bring.nameOf(doc)), el('div', { class: 'actions' }, button(t('delete'), async () => { b.close(); await docs.remove(doc.id); go('pages', true); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); } }, icon('trash'), t('page.delete'))));
   };
 
   const before = iconButton('back', t('page.before'), () => turn(-1)), after = iconButton('next', t('page.after'), () => turn(1));
-  const listen = act('speaker', 'page.listen', () => (listen.classList.contains('on') ? stop() : hear())); listen.classList.add('main');
+  const listen = act('speaker', 'page.listen', () => (listen.classList.contains('on') ? stop() : blocks.length ? hear() : say(t('page.empty')))); listen.classList.add('main');
   const trans = act('translate', 'page.translate', () => { set({ both: !state.both }); drawTranslation(); });
-  const read = act('mic', 'reader.aloud', () => { if (!blocks.length) return; aloud(0); });
+  const read = act('mic', 'reader.aloud', () => { if (!blocks.length) return say(t('page.empty')); aloud(0); });
   const notes = act('write', 'page.note', note);
   const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), onclick: () => { view.classList.toggle('photo-first'); swap.replaceChildren(icon(view.classList.contains('photo-first') ? 'text' : 'image')); } }, icon('image')) : null;
   const view = el('div', { class: 'doc-view' + (swap ? '' : ' no-picture') },

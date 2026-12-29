@@ -6,6 +6,7 @@ import * as tools from './tools.js';
 import { translate, way } from './translate.js';
 import { langOf } from '../engine/shared/page.js';
 import { say } from './ui.js';
+import { need } from './tool-card.js';
 import { state, t } from './state.js';
 
 const all = [], watchers = new Set();
@@ -59,6 +60,14 @@ export function download(id, onProgress = () => {}) {
   const stop = watch(() => onProgress(j.done));
   return j.end.finally(stop);
 }
+async function readOrAsk(j, doc, i, onLines) {
+  if (await bring.read(doc, i, undefined, onLines)) return true;
+  if (!await need('eye', true)) throw new Cancelled();
+  await j.gate();
+  if (!docs.find(doc.id)) return false;
+  if (!await bring.read(doc, i, undefined, onLines)) throw new Error('no page reader');
+  return true;
+}
 /** Reads every page of a document that is not read yet. */
 export function readAll(doc) {
   const left = doc.pages.map((p, i) => i).filter(i => doc.pages[i].state !== 'read');
@@ -66,7 +75,7 @@ export function readAll(doc) {
     for (const [k, i] of left.entries()) {
       await j.gate();
       if (!docs.find(doc.id)) return;
-      if (!await bring.read(doc, i, undefined, (lines, total, at) => j.step(k + at / total))) throw new Error('no page reader');
+      if (!await readOrAsk(j, doc, i, (lines, total, at) => j.step(k + at / total))) return;
       j.step(k + 1);
     }
   });
@@ -79,7 +88,7 @@ export function translateAll(doc) {
     for (const [k, p] of doc.pages.entries()) {
       await j.gate();
       if (!docs.find(doc.id)) return;
-      if (!await bring.read(doc, k)) throw new Error('no page reader');
+      if (!await readOrAsk(j, doc, k)) return;
       const todo = p.paras.filter(x => !x.tr);
       for (const [i, x] of todo.entries()) { await j.gate(); if (await way(langOf(x.t))) { const r = await translate(x.t, langOf(x.t)); x.tr = r.text; x.by = r.by; } j.step(k + (i + 1) / todo.length); }
       j.step(k + 1);

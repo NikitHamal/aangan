@@ -117,6 +117,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         }
     }
     suspend fun draw() { blocks = blocks(page.paras); stage = Stage.ready; seen++; translate() }
+    fun retry() { page.read = false; page.paras = emptyList(); open() }
     fun turn(way: Int) { if (n + way in doc.pages.indices) { n += way; open() } }
 
     // Hearing. The next sentence is made while this one is heard.
@@ -219,7 +220,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             MenuRow("write", t("page.rename")) { close(); Overlay.show(t("page.rename")) { done -> var name by remember { mutableStateOf(doc.title) }; Field(null, name, name = t("page.rename")) { name = it.take(80) }; Button(t("save"), look = Look.gold) { doc.title = name.trim(); scope.launch { Docs.save(doc) }; done() } } }
             if (doc.from == "scan") MenuRow("camera", t("page.more")) { Nav.go(Route.Scan(doc.id)) }
             MenuRow("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) }
-            MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } } } } } }
+            MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } }.isSuccess }; if (!ok) Overlay.say(t("error.file")) } } }
             doc.source?.let { MenuRow("link", t("page.source")) { close(); runCatching { uri.openUri(it) } } }
             MenuRow("trash", t("page.delete"), palette.accent) { close(); Overlay.show(t("page.delete")) { done -> Lead(doc.name); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(t("delete"), look = Look.danger) { stop(); Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { Docs.remove(doc) } }; Button(t("cancel"), onClick = done) } } }
         }
@@ -261,8 +262,8 @@ fun ReadScreen(id: String, at: Int?) {
         Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().padding(8.dp, 6.dp), Arrangement.SpaceAround) {
             val m = Modifier.weight(1f)
             Act("translate", t("page.translate"), m, if (State.both) palette.indigo else null) { State.both = !State.both; r.translate() }
-            Act("mic", t("reader.aloud"), m) { if (r.blocks.isNotEmpty()) r.aloud(0) }
-            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = true, round = r.hearing) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
+            Act("mic", t("reader.aloud"), m) { if (r.blocks.isNotEmpty()) r.aloud(0) else Overlay.say(t("page.empty")) }
+            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = true, round = r.hearing) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() else Overlay.say(t("page.empty")) }
             Act("write", t("page.note"), m) { r.note() }
         }
     }
@@ -311,7 +312,20 @@ private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
                 Stage.need -> { Lead(t("page.need")); Spacer(Modifier.height(16.dp)); Button(t("page.read"), look = Look.gold) { r.open() } }
                 Stage.failed -> { Lead(t("page.failed")); Spacer(Modifier.height(16.dp)); Button(t("again"), icon = "again") { r.open() } }
                 Stage.ready -> {
-                    if (r.blocks.isEmpty()) Lead(t("page.empty"))
+                    if (r.blocks.isEmpty()) {
+                        Lead(t("page.empty"))
+                        val wide = wide() && LocalSpace.current.width > LocalSpace.current.height
+                        val pictured = r.doc.from == "scan" || r.doc.from == "pdf"
+                        if (pictured) {
+                            Spacer(Modifier.height(16.dp))
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(t("again"), icon = "again") { r.retry() }
+                                if (!wide) Button(t("page.swap"), icon = "image") { r.photo = true }
+                                if (r.doc.from == "scan") Button(t("page.more"), icon = "camera") { Nav.go(Route.Scan(r.doc.id)) }
+                            }
+                        }
+                    }
                     var from = 0
                     r.blocks.forEachIndexed { i, b -> val at = from; key(r.n, i) { Paragraph(r, b, i, at) }; from += b.sents.size }
                 }

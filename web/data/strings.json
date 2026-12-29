@@ -93,6 +93,7 @@
 "page.more": "Scan more pages",
 "page.copy": "Copy the text",
 "page.copied": "Copied",
+"page.copy.failed": "Could not copy the text.",
 "page.export": "Save as a text file",
 "page.source": "Open the source",
 "page.delete": "Delete",
@@ -300,7 +301,9 @@
 "ask.choose": "Choose",
 "ask.camera": "Show Habre with the camera",
 "ask.camera.on": "Turn on the camera",
-"error.site": "Aangan's download site could not be reached. Check your internet, or try again later."
+"error.site": "Aangan's download site could not be reached. Check your internet, or try again later.",
+"docs.skipped": "{n} damaged documents could not be opened.",
+"docs.skipped.one": "1 damaged document could not be opened."
 },
 "ne": {
 "app": "आँगन",
@@ -395,6 +398,7 @@
 "page.more": "थप पाना स्क्यान गर्ने",
 "page.copy": "अक्षर कपी गर्ने",
 "page.copied": "कपी भयो",
+"page.copy.failed": "अक्षर कपी गर्न सकिएन।",
 "page.export": "टेक्स्ट फाइल बनाउने",
 "page.source": "मूल पृष्ठ खोल्ने",
 "page.delete": "मेट्ने",
@@ -602,6 +606,8 @@
 "ask.choose": "छान्नुहोस्",
 "ask.camera": "क्यामेराबाट हाब्रेलाई देखाउने",
 "ask.camera.on": "क्यामेरा खोल्नुहोस्",
-"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।"
+"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।",
+"docs.skipped": "{n} वटा बिग्रिएका कागजात खोल्न सकिएन।",
+"docs.skipped.one": "१ वटा बिग्रिएको कागजात खोल्न सकिएन।"
 }
 }

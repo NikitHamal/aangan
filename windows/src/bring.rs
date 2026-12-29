@@ -35,6 +35,19 @@ pub async fn pictures(all: Vec<Vec<u8>>) -> Result<Rc<Doc>, Wrong> {
     let shots = away(move || all.iter().map(|d| photo(d)).collect::<Option<Vec<_>>>()).await.ok_or("bad")?;
     add(Fresh { from: "scan", pages: shots.iter().map(|s| Page::new(s.w, s.h)).collect(), pictures: shots.into_iter().map(|s| s.jpeg).collect(), ..Fresh::default() })
 }
+pub async fn add_pictures(doc: Rc<Doc>, paths: Vec<PathBuf>) -> Result<usize, Wrong> {
+    let mut all = vec![];
+    for p in paths.into_iter().take(60) {
+        let d = away(move || std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() < 300 << 20).and_then(|_| std::fs::read(&p).ok())).await.ok_or("bad")?;
+        if !is_picture(&d) { return Err("bad") }
+        all.push(d);
+    }
+    if all.is_empty() { return Err("") }
+    let shots = away(move || all.iter().map(|d| photo(d)).collect::<Option<Vec<_>>>()).await.ok_or("bad")?;
+    let pages = shots.iter().map(|s| Page::new(s.w, s.h)).collect();
+    let pics = shots.into_iter().map(|s| s.jpeg).collect();
+    on(|a| a.docs.add_pages(&doc, pages, pics)).map_err(|_| "bad")
+}
 fn add(f: Fresh) -> Result<Rc<Doc>, Wrong> { on(|a| a.docs.add(f)).map_err(|_| "bad") }
 
 async fn one(name: String, d: Vec<u8>) -> Result<Rc<Doc>, Wrong> {

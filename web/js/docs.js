@@ -6,7 +6,20 @@ let all = [];
 const json = bytes => JSON.parse(new TextDecoder().decode(bytes));
 export async function load() {
   all = [];
-  for (const n of await kept.names().catch(() => [])) if (/^doc\/[^/]+\/doc\.json$/.test(n)) all.push(json(await kept.get(n)));
+  let skipped = 0;
+  for (const n of await kept.names().catch(() => [])) {
+    if (!/^doc\/[^/]+\/doc\.json$/.test(n)) continue;
+    try {
+      const raw = await kept.get(n);
+      const doc = raw && json(raw);
+      if (!doc || typeof doc !== 'object' || !doc.id || !Array.isArray(doc.pages) || !doc.pages.length) throw new Error('invalid doc');
+      all.push(doc);
+    } catch (e) {
+      skipped++;
+      console.warn('skipping unreadable document', n, e);
+    }
+  }
+  return skipped;
 }
 export const list = () => [...all].sort((a, b) => (b.open || b.at) - (a.open || a.at));
 export const find = id => all.find(d => d.id === id);

@@ -72,6 +72,13 @@ impl Docs {
         self.save(&d);
         Ok(d)
     }
+    pub fn add_pages(&self, d: &Rc<Doc>, pages: Vec<Rc<Page>>, pictures: Vec<Vec<u8>>) -> std::io::Result<usize> {
+        let from = d.count();
+        for (i, b) in pictures.iter().enumerate() { write(&self.picture(d, from + i), b)? }
+        d.pages.borrow_mut().extend(pages);
+        self.save(d);
+        Ok(from)
+    }
     pub fn remove(&mut self, d: &Doc) { self.all.retain(|x| x.id != d.id); let _ = fs::remove_dir_all(self.root.join(&d.id)); }
 }
 fn read(o: &Value) -> Option<Rc<Doc>> {
@@ -124,6 +131,8 @@ mod tests {
         let again = Docs::load(&dir);
         let x = &again.list()[0];
         assert_eq!((x.name(), x.at(0).paras()[0].tr(), x.at(0).paras()[0].at), ("One".into(), Some("Hello".into()), Some([1.0, 2.0, 3.0, 4.0])));
+        assert_eq!(d.add_pages(&doc, vec![Page::new(100, 200)], vec![vec![3, 4]]).unwrap(), 1);
+        assert_eq!(Docs::load(&dir).find(&doc.id).unwrap().count(), 2);
         d.remove(&doc);
         assert_eq!(Docs::load(&dir).count(), 0);
         let mut w = Words::load(&dir);

@@ -99,3 +99,26 @@ export const pickFile = accept => new Promise(resolve => {
   const input = el('input', { type: 'file', accept, onchange: () => resolve(input.files[0]) });
   input.click();
 });
+
+/** Copies text to the clipboard, falling back to execCommand on plain http. */
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      say(t('page.copied'));
+      return true;
+    }
+  } catch {}
+  let ok = false;
+  const box = el('textarea', { value: text, readOnly: true, 'aria-hidden': 'true', style: { position: 'fixed', left: '-9999px', top: '0', opacity: '0' } });
+  (document.querySelector('dialog[open]') || document.body).append(box);
+  try {
+    box.focus({ preventScroll: true });
+    box.select();
+    box.setSelectionRange(0, text.length);
+    ok = document.execCommand?.('copy') || false;
+  } catch {}
+  box.remove();
+  say(t(ok ? 'page.copied' : 'page.copy.failed'));
+  return ok;
+}

@@ -7,7 +7,7 @@ import { boardView } from '../board-view.js';
 import { shrink } from '../call-sound.js';
 import { marks } from '../../engine/shared/teacher.js';
 import { langOf } from '../../engine/shared/page.js';
-import { button, choice, el, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
+import { button, choice, copyText, el, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
 import { sayIt } from '../word-card.js';
 import { writing } from '../writing.js';
 import { number, set, state, t } from '../state.js';
@@ -62,7 +62,7 @@ export default async function screen({ go }) {
       used.textContent = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : ''; used.hidden = !used.textContent;
       node.querySelector('.wrong')?.remove(); if (m.error) words.after(el('p', { class: 'wrong' }, t('teacher.error.' + m.error)));
       if (m.who === 'teacher' && !busy && m.text && !node.querySelector('.tools')) node.append(el('div', { class: 'tools' },
-        iconButton('speaker', t('reader.listen'), () => sayIt(m.text.replace(/\*\*/g, ''))), iconButton('copy', t('page.copy'), () => navigator.clipboard?.writeText(m.text).then(() => say(t('page.copied')), () => {})),
+        iconButton('speaker', t('reader.listen'), () => sayIt(m.text.replace(/\*\*/g, ''))), iconButton('copy', t('page.copy'), () => copyText(m.text)),
         iconButton('plus', t('page.keep'), async () => { const d = await bring.text('', m.text.replace(/\*\*/g, '')); go('page/' + d.id); })));
     };
     return node;

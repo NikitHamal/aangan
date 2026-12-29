@@ -67,6 +67,18 @@ impl Reading {
         *self.work.borrow_mut() = task;
     }
     async fn draw(self: &Rc<Self>) { let b = blocks(self.page().paras()).await; *self.inside.borrow_mut() = Rc::new(b); self.stage.set(Stage::Ready); self.seen.set(self.seen.get() + 1); on(|a| { self.translate(a); a.ui.live = true }) }
+    pub fn retry(self: &Rc<Self>, app: &mut App) { let p = self.page(); p.read.set(false); p.paras.borrow_mut().clear(); self.open(app) }
+    fn scan_more(self: &Rc<Self>, app: &mut App) {
+        let all = app.shell.clone().pick(true);
+        if all.is_empty() { return }
+        let me = self.clone();
+        app.go_on(async move {
+            match bring::add_pictures(me.doc.clone(), all).await {
+                Ok(at) => on(|a| { me.n.set(at); me.open(a) }),
+                Err(e) => if !e.is_empty() { on(|a| a.say(t(&format!("bring.{e}")))) },
+            }
+        });
+    }
     pub fn turn(self: &Rc<Self>, app: &mut App, way: i64) { let to = self.n() as i64 + way; if to >= 0 && (to as usize) < self.doc.count() { self.n.set(to as usize); self.open(app) } }
 
     fn unmark(&self) { self.marks.borrow_mut().retain(|_, m| *m != Mark::Now) }
@@ -278,8 +290,8 @@ pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
     let both = app.state.both.then_some(p.indigo);
     let acts = vec![
         deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }),
-        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }),
-        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, true, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }),
+        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) } else { x.say(t("page.empty")) }),
+        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, true, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) } else { x.say(t("page.empty")) }),
         deed(app, "write", t("page.note"), None, false, false, move |x| d.note(x)),
     ];
     let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pad(8.0, 6.0)]).align(Side::Mid).full();
@@ -340,7 +352,27 @@ fn written(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
         Stage::Opening => kids.push(app.lead(t("page.opening"))),
         Stage::Reading => { kids.push(app.lead(if of > 0 { tf("page.reading", &[("n", number(at)), ("total", number(of))]) } else { t("page.opening") })); kids.push(app.meter(id("reading"), if of > 0 { at as f32 / of as f32 } else { 0.0 }, 6.0, 3.0).pads([0.0, 14.0, 0.0, 0.0]).high(20.0)) }
         s @ (Stage::Need | Stage::Failed) => { let me = r.clone(); let need = s == Stage::Need; kids.push(app.lead(t(if need { "page.need" } else { "page.failed" }))); kids.push(app.button(id("try"), t(if need { "page.read" } else { "again" }), if need { Btn::Gold } else { Btn::Plain }, if need { None } else { Some("again") }, move |a| me.open(a))); }
-        Stage::Ready => { let all = r.inside(); if all.blocks.is_empty() { kids.push(app.lead(t("page.empty"))) } for i in 0..all.blocks.len() { kids.push(paragraph(app, r, &all, i)) } }
+        Stage::Ready => {
+            let all = r.inside();
+            if all.blocks.is_empty() {
+                kids.push(app.lead(t("page.empty")));
+                if r.doc.pictured() {
+                    let wide = app.ui.wide() && app.ui.w > app.ui.h;
+                    let me = r.clone();
+                    let mut actions = vec![app.button(id("empty again"), t("again"), Btn::Plain, Some("again"), move |a| me.retry(a))];
+                    if !wide {
+                        let me = r.clone();
+                        actions.push(app.button(id("empty photo"), t("page.swap"), Btn::Plain, Some("image"), move |a| { me.photo.set(true); a.ui.live = true }));
+                    }
+                    if r.doc.from == "scan" {
+                        let me = r.clone();
+                        actions.push(app.button(id("empty scan"), t("page.more"), Btn::Plain, Some("camera"), move |a| me.scan_more(a)));
+                    }
+                    kids.push(flow(10.0, 8.0, actions).full().pads([0.0, 16.0, 0.0, 0.0]));
+                }
+            }
+            for i in 0..all.blocks.len() { kids.push(paragraph(app, r, &all, i)) }
+        }
     }
     let ready = r.stage.get() == Stage::Ready;
     let note = r.page().note.borrow().clone();
