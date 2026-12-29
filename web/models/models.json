@@ -125,6 +125,155 @@
     }
    ],
    "size": 7245467
+  },
+  {
+   "id": "ne-en",
+   "credit": "IndicTrans2 by AI4Bharat",
+   "link": "https://github.com/AI4Bharat/IndicTrans2",
+   "licence": "MIT",
+   "files": [
+    {
+     "name": "encoder.onnx",
+     "parts": [
+      "ne-en/encoder.onnx"
+     ],
+     "size": 466664,
+     "sha256": "0cd69b2da969ad033fde7199b8aad10211edd5945adfa46ee33f56f10c6548e5"
+    },
+    {
+     "name": "cross.onnx",
+     "parts": [
+      "ne-en/cross.onnx"
+     ],
+     "size": 112848,
+     "sha256": "cc9ab0097da9c92069d0dfc8f7187eaf76f1a3b2c628fcdb98075bcf7d162004"
+    },
+    {
+     "name": "next.onnx",
+     "parts": [
+      "ne-en/next.onnx"
+     ],
+     "size": 787323,
+     "sha256": "6618c2294a128eb0340b34200c1052e1df731c4f96e9004a726eb1bc18242c22"
+    },
+    {
+     "name": "weights.bin",
+     "parts": [
+      "ne-en/weights.bin.0",
+      "ne-en/weights.bin.1",
+      "ne-en/weights.bin.2",
+      "ne-en/weights.bin.3",
+      "ne-en/weights.bin.4",
+      "ne-en/weights.bin.5",
+      "ne-en/weights.bin.6",
+      "ne-en/weights.bin.7",
+      "ne-en/weights.bin.8",
+      "ne-en/weights.bin.9"
+     ],
+     "size": 186641664,
+     "sha256": "a676b260f278e2b67ee3ca9a6647d8ebcf0e795e9bd868849b2c9fdef32e0b7c"
+    },
+    {
+     "name": "pieces.json",
+     "parts": [
+      "ne-en/pieces.json"
+     ],
+     "size": 2970308,
+     "sha256": "6298edcce850b3ee2ad5a7663e01ee320c3e49a314b55acdfe59d93863dc071d"
+    },
+    {
+     "name": "ort-wasm-simd-threaded.wasm",
+     "parts": [
+      "engine/onnx/ort-wasm-simd-threaded.wasm"
+     ],
+     "size": 14848852,
+     "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    }
+   ],
+   "size": 205827659
+  },
+  {
+   "id": "en-ne",
+   "credit": "IndicTrans2 by AI4Bharat",
+   "link": "https://github.com/AI4Bharat/IndicTrans2",
+   "licence": "MIT",
+   "files": [
+    {
+     "name": "encoder.onnx",
+     "parts": [
+      "en-ne/encoder.onnx"
+     ],
+     "size": 466664,
+     "sha256": "bda5b9bfcc1c7e0744310bebcd21d6b72f478a58952eddc75614ef048ffb025d"
+    },
+    {
+     "name": "cross.onnx",
+     "parts": [
+      "en-ne/cross.onnx"
+     ],
+     "size": 112848,
+     "sha256": "438fb56de0e3ec909ba7e54f882bbe284b12779d24f195025bb5e3554e912268"
+    },
+    {
+     "name": "next.onnx",
+     "parts": [
+      "en-ne/next.onnx"
+     ],
+     "size": 787376,
+     "sha256": "30cdbe4b6bcd49db52558b4a1d16e7d122995a9b5d91eb5245020054b03ed8de"
+    },
+    {
+     "name": "weights.bin",
+     "parts": [
+      "en-ne/weights.bin.0",
+      "en-ne/weights.bin.1",
+      "en-ne/weights.bin.2",
+      "en-ne/weights.bin.3",
+      "en-ne/weights.bin.4",
+      "en-ne/weights.bin.5",
+      "en-ne/weights.bin.6",
+      "en-ne/weights.bin.7",
+      "en-ne/weights.bin.8",
+      "en-ne/weights.bin.9"
+     ],
+     "size": 189293248,
+     "sha256": "3d022d2823cd2da23e45871b0367d2f39377f15fd9c2930a268f6d30ad732b14"
+    },
+    {
+     "name": "pieces.json",
+     "parts": [
+      "en-ne/pieces.json"
+     ],
+     "size": 1092888,
+     "sha256": "1d01d6cf1f26788428875bfc2cd513c00c428cedb5226487b9fc9fd88af32734"
+    },
+    {
+     "name": "ort-wasm-simd-threaded.wasm",
+     "parts": [
+      "engine/onnx/ort-wasm-simd-threaded.wasm"
+     ],
+     "size": 14848852,
+     "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    }
+   ],
+   "size": 206601876
+  },
+  {
+   "id": "dict",
+   "credit": "Wiktionary, and IndicTrans2 for words it does not have",
+   "link": "https://en.wiktionary.org/wiki/Category:Nepali_language",
+   "licence": "CC BY-SA 4.0",
+   "files": [
+    {
+     "name": "words.tsv",
+     "parts": [
+      "dict/words.tsv"
+     ],
+     "size": 639069,
+     "sha256": "ea0e71c9475dbd05814f47879c6802d62b07fe96e636ca9e02461fb40d8415f1"
+    }
+   ],
+   "size": 639069
   }
  ]
 }

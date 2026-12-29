@@ -1,7 +1,7 @@
 // What this device remembers: choices, reading progress and nothing about who is reading.
 import { place } from './net.js';
 const KEY = 'aangan', here = place.base;
-const start = { app: 'ne', home: 'thl', school: 'ne', level: 0, theme: 'auto', bridge: 2, server: '', ready: false, books: {} };
+const start = { app: 'ne', theme: 'auto', both: false, online: false, slow: false, server: '', ready: false };
 export const state = { ...start };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
 
@@ -13,9 +13,6 @@ export function set(change) {
   apply();
   watchers.forEach(f => f(change));
 }
-export const progress = id => state.books[id] || { page: 0, done: false, rounds: 0, best: 0 };
-export const note = (id, change) => set({ books: { ...state.books, [id]: { ...progress(id), ...change, at: Date.now() } } });
-
 export function apply() {
   const dark = state.theme === 'dark' || (state.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';

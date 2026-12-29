@@ -1,0 +1,49 @@
+// Home: bring something in, or go on with what is here.
+import * as docs from '../docs.js';
+import * as bring from '../bring.js';
+
+import { button, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { t } from '../state.js';
+import { writing } from '../writing.js';
+
+const pick = (accept, multiple) => new Promise(done => el('input', { type: 'file', accept, multiple, onchange: e => done([...e.target.files]) }).click());
+const busy = async (work, node) => { node?.classList.add('busy'); try { return await work(); } catch (e) { console.error(e); say(t('bring.' + (['nolink', 'empty'].includes(e.message) ? e.message : 'bad'))); } finally { node?.classList.remove('busy'); } };
+
+export async function openFile(file, go) {
+  const doc = /pdf$/i.test(file.type || file.name) ? await bring.fromPdf(file) : /^image\//.test(file.type) ? await bring.photos([file]) : await bring.text(file.name.replace(/\.\w+$/, ''), await file.text());
+  if (doc) go('page/' + doc.id);
+}
+
+export default async function pages({ go }) {
+  const here = docs.list();
+  const camera = async () => {
+    if (navigator.mediaDevices?.getUserMedia && isSecureContext) return go('scan');
+    const files = await pick('image/*', true), doc = files.length && await busy(() => bring.photos(files), big);
+    if (doc) go('page/' + doc.id);
+  };
+  const file = async () => { const files = await pick('application/pdf,image/*,text/plain,.txt,.md', true); if (!files.length) return; const pictures = files.every(f => /^image\//.test(f.type)); await busy(async () => { if (pictures) { const d = await bring.photos(files); go('page/' + d.id); } else for (const f of files) await openFile(f, go); }, big); };
+  const link = () => {
+    const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off', 'aria-label': t('bring.link') });
+    const ok = el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('bring.read')));
+    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
+    const box = sheet(t('bring.link'), form); input.focus();
+  };
+  const write = () => {
+    let body = '', field;
+    const box = sheet(t('bring.text'), el('div', { class: 'form' }, field = writing('', x => { body = x; }, { rows: 6 }), button(t('bring.read'), async () => { if (!body.trim()) return; const doc = await bring.text('', body); box.close(); go('page/' + doc.id); }, { kind: 'gold' })));
+  };
+  const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));
+  const ways = el('div', { class: 'bring' }, big, [['file', 'bring.file', file], ['link', 'bring.link', link], ['write', 'bring.text', write]].map(([i, k, f]) => el('button', { type: 'button', onclick: f }, icon(i), el('span', {}, t(k)))));
+
+  const rows = here.map(d => {
+    const face = el('div', { class: 'thumb' }, icon({ pdf: 'file', link: 'link', text: 'write' }[d.from] || 'camera'));
+    docs.picture(d.id, 0).then(b => { if (!b) return; const src = URL.createObjectURL(b); face.replaceChildren(el('img', { src, alt: '', onload: () => URL.revokeObjectURL(src) })); });
+    return el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', {}, bring.nameOf(d)), el('small', {}, t('book.pages', { n: d.pages.length }))));
+  });
+  const view = el('div', { class: 'page' }, el('header', { class: 'top' }, el('h1', {}, t('nav.pages'))), ways, rows.length ? el('div', { class: 'docs' }, rows) : null);
+  // Files can also be dropped or pasted anywhere on this screen
+  const over = e => e.preventDefault(), drop = e => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) busy(() => openFile(f, go), big); };
+  const paste = async e => { if (e.target.closest?.('input,textarea')) return; const f = e.clipboardData?.files?.[0], s = e.clipboardData?.getData('text').trim(); if (f) busy(() => openFile(f, go), big); else if (/^https?:\/\/\S+$/.test(s)) { const d = await busy(() => bring.link(s), big); if (d) go('page/' + d.id); } else if (s) go('page/' + (await bring.text('', s)).id); };
+  addEventListener('dragover', over); addEventListener('drop', drop); addEventListener('paste', paste);
+  return { view, title: t('nav.pages'), shown: () => stagger(rows), close() { removeEventListener('dragover', over); removeEventListener('drop', drop); removeEventListener('paste', paste); } };
+}

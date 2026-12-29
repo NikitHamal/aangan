@@ -1,0 +1,1421 @@
+:†
+¥
+encoder_hidden_statesencoder_hidden_states_quantizedencoder_hidden_states_scale encoder_hidden_states_zero_point$encoder_hidden_states_QuantizeLinear"DynamicQuantizeLinear
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5016_scale?/decoder/layers.0/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.0/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5023_scale?/decoder/layers.0/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.0/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5061_scale?/decoder/layers.1/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.1/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5068_scale?/decoder/layers.1/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.1/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5106_scale?/decoder/layers.2/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.2/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5113_scale?/decoder/layers.2/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.2/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5151_scale?/decoder/layers.3/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.3/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5158_scale?/decoder/layers.3/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.3/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5196_scale?/decoder/layers.4/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.4/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5203_scale?/decoder/layers.4/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.4/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5241_scale?/decoder/layers.5/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.5/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5248_scale?/decoder/layers.5/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.5/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5286_scale?/decoder/layers.6/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.6/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5293_scale?/decoder/layers.6/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.6/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5331_scale?/decoder/layers.7/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.7/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5338_scale?/decoder/layers.7/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.7/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5376_scale?/decoder/layers.8/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.8/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5383_scale?/decoder/layers.8/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.8/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5421_scale?/decoder/layers.9/encoder_attn/k_proj/MatMul_quant_scales_mul:0=/decoder/layers.9/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+ª
+encoder_hidden_states_scale
+onnx::MatMul_5428_scale?/decoder/layers.9/encoder_attn/v_proj/MatMul_quant_scales_mul:0=/decoder/layers.9/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5466_scale@/decoder/layers.10/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.10/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5473_scale@/decoder/layers.10/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.10/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5511_scale@/decoder/layers.11/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.11/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5518_scale@/decoder/layers.11/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.11/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5556_scale@/decoder/layers.12/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.12/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5563_scale@/decoder/layers.12/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.12/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5601_scale@/decoder/layers.13/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.13/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5608_scale@/decoder/layers.13/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.13/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5646_scale@/decoder/layers.14/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.14/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5653_scale@/decoder/layers.14/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.14/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5691_scale@/decoder/layers.15/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.15/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5698_scale@/decoder/layers.15/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.15/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5736_scale@/decoder/layers.16/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.16/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5743_scale@/decoder/layers.16/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.16/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5781_scale@/decoder/layers.17/encoder_attn/k_proj/MatMul_quant_scales_mul:0>/decoder/layers.17/encoder_attn/k_proj/MatMul_quant_scales_mul"Mul
+Ω
+encoder_hidden_states_scale
+onnx::MatMul_5788_scale@/decoder/layers.17/encoder_attn/v_proj/MatMul_quant_scales_mul:0>/decoder/layers.17/encoder_attn/v_proj/MatMul_quant_scales_mul"Mul
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5016_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5016_zero_pointF/decoder/layers.0/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.0/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5023_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5023_zero_pointF/decoder/layers.0/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.0/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5061_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5061_zero_pointF/decoder/layers.1/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.1/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5068_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5068_zero_pointF/decoder/layers.1/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.1/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5106_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5106_zero_pointF/decoder/layers.2/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.2/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5113_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5113_zero_pointF/decoder/layers.2/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.2/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5151_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5151_zero_pointF/decoder/layers.3/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.3/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5158_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5158_zero_pointF/decoder/layers.3/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.3/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5196_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5196_zero_pointF/decoder/layers.4/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.4/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5203_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5203_zero_pointF/decoder/layers.4/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.4/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5241_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5241_zero_pointF/decoder/layers.5/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.5/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5248_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5248_zero_pointF/decoder/layers.5/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.5/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5286_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5286_zero_pointF/decoder/layers.6/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.6/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5293_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5293_zero_pointF/decoder/layers.6/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.6/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5331_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5331_zero_pointF/decoder/layers.7/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.7/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5338_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5338_zero_pointF/decoder/layers.7/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.7/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5376_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5376_zero_pointF/decoder/layers.8/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.8/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5383_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5383_zero_pointF/decoder/layers.8/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.8/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5421_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5421_zero_pointF/decoder/layers.9/encoder_attn/k_proj/MatMul_output_0_output_quantized2/decoder/layers.9/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+â
+encoder_hidden_states_quantized
+onnx::MatMul_5428_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5428_zero_pointF/decoder/layers.9/encoder_attn/v_proj/MatMul_output_0_output_quantized2/decoder/layers.9/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5466_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5466_zero_pointG/decoder/layers.10/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.10/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5473_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5473_zero_pointG/decoder/layers.10/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.10/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5511_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5511_zero_pointG/decoder/layers.11/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.11/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5518_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5518_zero_pointG/decoder/layers.11/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.11/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5556_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5556_zero_pointG/decoder/layers.12/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.12/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5563_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5563_zero_pointG/decoder/layers.12/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.12/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5601_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5601_zero_pointG/decoder/layers.13/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.13/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5608_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5608_zero_pointG/decoder/layers.13/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.13/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5646_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5646_zero_pointG/decoder/layers.14/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.14/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5653_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5653_zero_pointG/decoder/layers.14/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.14/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5691_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5691_zero_pointG/decoder/layers.15/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.15/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5698_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5698_zero_pointG/decoder/layers.15/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.15/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5736_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5736_zero_pointG/decoder/layers.16/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.16/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5743_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5743_zero_pointG/decoder/layers.16/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.16/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5781_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5781_zero_pointG/decoder/layers.17/encoder_attn/k_proj/MatMul_output_0_output_quantized3/decoder/layers.17/encoder_attn/k_proj/MatMul_quant"MatMulInteger
+ã
+encoder_hidden_states_quantized
+onnx::MatMul_5788_quantized
+ encoder_hidden_states_zero_point
+onnx::MatMul_5788_zero_pointG/decoder/layers.17/encoder_attn/v_proj/MatMul_output_0_output_quantized3/decoder/layers.17/encoder_attn/v_proj/MatMul_quant"MatMulInteger
+˙
+F/decoder/layers.0/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.0/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.0/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.0/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.0/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.0/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.1/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.1/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.1/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.1/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.1/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.1/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.2/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.2/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.2/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.2/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.2/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.2/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.3/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.3/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.3/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.3/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.3/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.3/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.4/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.4/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.4/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.4/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.4/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.4/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.5/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.5/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.5/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.5/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.5/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.5/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.6/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.6/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.6/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.6/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.6/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.6/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.7/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.7/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.7/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.7/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.7/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.7/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.8/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.8/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.8/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.8/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.8/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.8/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.9/encoder_attn/k_proj/MatMul_output_0_output_quantizedR/decoder/layers.9/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.9/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˙
+F/decoder/layers.9/encoder_attn/v_proj/MatMul_output_0_output_quantizedR/decoder/layers.9/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputK/decoder/layers.9/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.10/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.10/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.10/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.10/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.10/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.10/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.11/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.11/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.11/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.11/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.11/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.11/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.12/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.12/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.12/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.12/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.12/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.12/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.13/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.13/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.13/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.13/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.13/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.13/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.14/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.14/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.14/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.14/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.14/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.14/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.15/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.15/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.15/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.15/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.15/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.15/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.16/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.16/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.16/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.16/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.16/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.16/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.17/encoder_attn/k_proj/MatMul_output_0_output_quantizedS/decoder/layers.17/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.17/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+˝
+G/decoder/layers.17/encoder_attn/v_proj/MatMul_output_0_output_quantizedS/decoder/layers.17/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_outputL/decoder/layers.17/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast"Cast*	
+to†
+ñ
+R/decoder/layers.0/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.0/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.0/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.0/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.0/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.0/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.0/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.0/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.1/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.1/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.1/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.1/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.1/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.1/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.1/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.1/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.2/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.2/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.2/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.2/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.2/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.2/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.2/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.2/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.3/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.3/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.3/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.3/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.3/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.3/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.3/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.3/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.4/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.4/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.4/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.4/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.4/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.4/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.4/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.4/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.5/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.5/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.5/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.5/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.5/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.5/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.5/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.5/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.6/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.6/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.6/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.6/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.6/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.6/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.6/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.6/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.7/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.7/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.7/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.7/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.7/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.7/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.7/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.7/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.8/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.8/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.8/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.8/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.8/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.8/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.8/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.8/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.9/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.9/encoder_attn/k_proj/MatMul_quant_scales_mul:05/decoder/layers.9/encoder_attn/k_proj/MatMul_output_0C/decoder/layers.9/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ñ
+R/decoder/layers.9/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+?/decoder/layers.9/encoder_attn/v_proj/MatMul_quant_scales_mul:05/decoder/layers.9/encoder_attn/v_proj/MatMul_output_0C/decoder/layers.9/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.10/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.10/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.10/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.10/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.10/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.10/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.10/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.10/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.11/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.11/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.11/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.11/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.11/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.11/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.11/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.11/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.12/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.12/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.12/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.12/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.12/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.12/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.12/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.12/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.13/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.13/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.13/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.13/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.13/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.13/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.13/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.13/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.14/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.14/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.14/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.14/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.14/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.14/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.14/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.14/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.15/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.15/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.15/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.15/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.15/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.15/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.15/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.15/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.16/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.16/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.16/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.16/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.16/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.16/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.16/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.16/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.17/encoder_attn/k_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.17/encoder_attn/k_proj/MatMul_quant_scales_mul:06/decoder/layers.17/encoder_attn/k_proj/MatMul_output_0D/decoder/layers.17/encoder_attn/k_proj/MatMul_quant_output_scale_mul"Mul
+ö
+S/decoder/layers.17/encoder_attn/v_proj/MatMul_output_0_output_quantized_cast_output
+@/decoder/layers.17/encoder_attn/v_proj/MatMul_quant_scales_mul:06/decoder/layers.17/encoder_attn/v_proj/MatMul_output_0D/decoder/layers.17/encoder_attn/v_proj/MatMul_quant_output_scale_mul"Mul
+∆
+)decoder.layers.0.encoder_attn.k_proj.bias
+5/decoder/layers.0/encoder_attn/k_proj/MatMul_output_02/decoder/layers.0/encoder_attn/k_proj/Add_output_0)/decoder/layers.0/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.0.encoder_attn.v_proj.bias
+5/decoder/layers.0/encoder_attn/v_proj/MatMul_output_02/decoder/layers.0/encoder_attn/v_proj/Add_output_0)/decoder/layers.0/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.1.encoder_attn.k_proj.bias
+5/decoder/layers.1/encoder_attn/k_proj/MatMul_output_02/decoder/layers.1/encoder_attn/k_proj/Add_output_0)/decoder/layers.1/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.1.encoder_attn.v_proj.bias
+5/decoder/layers.1/encoder_attn/v_proj/MatMul_output_02/decoder/layers.1/encoder_attn/v_proj/Add_output_0)/decoder/layers.1/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.2.encoder_attn.k_proj.bias
+5/decoder/layers.2/encoder_attn/k_proj/MatMul_output_02/decoder/layers.2/encoder_attn/k_proj/Add_output_0)/decoder/layers.2/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.2.encoder_attn.v_proj.bias
+5/decoder/layers.2/encoder_attn/v_proj/MatMul_output_02/decoder/layers.2/encoder_attn/v_proj/Add_output_0)/decoder/layers.2/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.3.encoder_attn.k_proj.bias
+5/decoder/layers.3/encoder_attn/k_proj/MatMul_output_02/decoder/layers.3/encoder_attn/k_proj/Add_output_0)/decoder/layers.3/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.3.encoder_attn.v_proj.bias
+5/decoder/layers.3/encoder_attn/v_proj/MatMul_output_02/decoder/layers.3/encoder_attn/v_proj/Add_output_0)/decoder/layers.3/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.4.encoder_attn.k_proj.bias
+5/decoder/layers.4/encoder_attn/k_proj/MatMul_output_02/decoder/layers.4/encoder_attn/k_proj/Add_output_0)/decoder/layers.4/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.4.encoder_attn.v_proj.bias
+5/decoder/layers.4/encoder_attn/v_proj/MatMul_output_02/decoder/layers.4/encoder_attn/v_proj/Add_output_0)/decoder/layers.4/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.5.encoder_attn.k_proj.bias
+5/decoder/layers.5/encoder_attn/k_proj/MatMul_output_02/decoder/layers.5/encoder_attn/k_proj/Add_output_0)/decoder/layers.5/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.5.encoder_attn.v_proj.bias
+5/decoder/layers.5/encoder_attn/v_proj/MatMul_output_02/decoder/layers.5/encoder_attn/v_proj/Add_output_0)/decoder/layers.5/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.6.encoder_attn.k_proj.bias
+5/decoder/layers.6/encoder_attn/k_proj/MatMul_output_02/decoder/layers.6/encoder_attn/k_proj/Add_output_0)/decoder/layers.6/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.6.encoder_attn.v_proj.bias
+5/decoder/layers.6/encoder_attn/v_proj/MatMul_output_02/decoder/layers.6/encoder_attn/v_proj/Add_output_0)/decoder/layers.6/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.7.encoder_attn.k_proj.bias
+5/decoder/layers.7/encoder_attn/k_proj/MatMul_output_02/decoder/layers.7/encoder_attn/k_proj/Add_output_0)/decoder/layers.7/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.7.encoder_attn.v_proj.bias
+5/decoder/layers.7/encoder_attn/v_proj/MatMul_output_02/decoder/layers.7/encoder_attn/v_proj/Add_output_0)/decoder/layers.7/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.8.encoder_attn.k_proj.bias
+5/decoder/layers.8/encoder_attn/k_proj/MatMul_output_02/decoder/layers.8/encoder_attn/k_proj/Add_output_0)/decoder/layers.8/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.8.encoder_attn.v_proj.bias
+5/decoder/layers.8/encoder_attn/v_proj/MatMul_output_02/decoder/layers.8/encoder_attn/v_proj/Add_output_0)/decoder/layers.8/encoder_attn/v_proj/Add"Add
+∆
+)decoder.layers.9.encoder_attn.k_proj.bias
+5/decoder/layers.9/encoder_attn/k_proj/MatMul_output_02/decoder/layers.9/encoder_attn/k_proj/Add_output_0)/decoder/layers.9/encoder_attn/k_proj/Add"Add
+∆
+)decoder.layers.9.encoder_attn.v_proj.bias
+5/decoder/layers.9/encoder_attn/v_proj/MatMul_output_02/decoder/layers.9/encoder_attn/v_proj/Add_output_0)/decoder/layers.9/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.10.encoder_attn.k_proj.bias
+6/decoder/layers.10/encoder_attn/k_proj/MatMul_output_03/decoder/layers.10/encoder_attn/k_proj/Add_output_0*/decoder/layers.10/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.10.encoder_attn.v_proj.bias
+6/decoder/layers.10/encoder_attn/v_proj/MatMul_output_03/decoder/layers.10/encoder_attn/v_proj/Add_output_0*/decoder/layers.10/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.11.encoder_attn.k_proj.bias
+6/decoder/layers.11/encoder_attn/k_proj/MatMul_output_03/decoder/layers.11/encoder_attn/k_proj/Add_output_0*/decoder/layers.11/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.11.encoder_attn.v_proj.bias
+6/decoder/layers.11/encoder_attn/v_proj/MatMul_output_03/decoder/layers.11/encoder_attn/v_proj/Add_output_0*/decoder/layers.11/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.12.encoder_attn.k_proj.bias
+6/decoder/layers.12/encoder_attn/k_proj/MatMul_output_03/decoder/layers.12/encoder_attn/k_proj/Add_output_0*/decoder/layers.12/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.12.encoder_attn.v_proj.bias
+6/decoder/layers.12/encoder_attn/v_proj/MatMul_output_03/decoder/layers.12/encoder_attn/v_proj/Add_output_0*/decoder/layers.12/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.13.encoder_attn.k_proj.bias
+6/decoder/layers.13/encoder_attn/k_proj/MatMul_output_03/decoder/layers.13/encoder_attn/k_proj/Add_output_0*/decoder/layers.13/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.13.encoder_attn.v_proj.bias
+6/decoder/layers.13/encoder_attn/v_proj/MatMul_output_03/decoder/layers.13/encoder_attn/v_proj/Add_output_0*/decoder/layers.13/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.14.encoder_attn.k_proj.bias
+6/decoder/layers.14/encoder_attn/k_proj/MatMul_output_03/decoder/layers.14/encoder_attn/k_proj/Add_output_0*/decoder/layers.14/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.14.encoder_attn.v_proj.bias
+6/decoder/layers.14/encoder_attn/v_proj/MatMul_output_03/decoder/layers.14/encoder_attn/v_proj/Add_output_0*/decoder/layers.14/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.15.encoder_attn.k_proj.bias
+6/decoder/layers.15/encoder_attn/k_proj/MatMul_output_03/decoder/layers.15/encoder_attn/k_proj/Add_output_0*/decoder/layers.15/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.15.encoder_attn.v_proj.bias
+6/decoder/layers.15/encoder_attn/v_proj/MatMul_output_03/decoder/layers.15/encoder_attn/v_proj/Add_output_0*/decoder/layers.15/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.16.encoder_attn.k_proj.bias
+6/decoder/layers.16/encoder_attn/k_proj/MatMul_output_03/decoder/layers.16/encoder_attn/k_proj/Add_output_0*/decoder/layers.16/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.16.encoder_attn.v_proj.bias
+6/decoder/layers.16/encoder_attn/v_proj/MatMul_output_03/decoder/layers.16/encoder_attn/v_proj/Add_output_0*/decoder/layers.16/encoder_attn/v_proj/Add"Add
+ 
+*decoder.layers.17.encoder_attn.k_proj.bias
+6/decoder/layers.17/encoder_attn/k_proj/MatMul_output_03/decoder/layers.17/encoder_attn/k_proj/Add_output_0*/decoder/layers.17/encoder_attn/k_proj/Add"Add
+ 
+*decoder.layers.17.encoder_attn.v_proj.bias
+6/decoder/layers.17/encoder_attn/v_proj/MatMul_output_03/decoder/layers.17/encoder_attn/v_proj/Add_output_0*/decoder/layers.17/encoder_attn/v_proj/Add"Add
+Ø
+2/decoder/layers.0/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.0/encoder_attn/Reshape_output_0&/decoder/layers.0/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.0/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.0/encoder_attn/Reshape_1_output_0(/decoder/layers.0/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.0/encoder_attn/Reshape_output_0present.0.encoder.key(/decoder/layers.0/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.0/encoder_attn/Reshape_1_output_0present.0.encoder.value*/decoder/layers.0/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.1/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.1/encoder_attn/Reshape_output_0&/decoder/layers.1/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.1/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.1/encoder_attn/Reshape_1_output_0(/decoder/layers.1/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.1/encoder_attn/Reshape_output_0present.1.encoder.key(/decoder/layers.1/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.1/encoder_attn/Reshape_1_output_0present.1.encoder.value*/decoder/layers.1/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.2/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.2/encoder_attn/Reshape_output_0&/decoder/layers.2/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.2/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.2/encoder_attn/Reshape_1_output_0(/decoder/layers.2/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.2/encoder_attn/Reshape_output_0present.2.encoder.key(/decoder/layers.2/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.2/encoder_attn/Reshape_1_output_0present.2.encoder.value*/decoder/layers.2/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.3/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.3/encoder_attn/Reshape_output_0&/decoder/layers.3/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.3/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.3/encoder_attn/Reshape_1_output_0(/decoder/layers.3/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.3/encoder_attn/Reshape_output_0present.3.encoder.key(/decoder/layers.3/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.3/encoder_attn/Reshape_1_output_0present.3.encoder.value*/decoder/layers.3/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.4/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.4/encoder_attn/Reshape_output_0&/decoder/layers.4/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.4/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.4/encoder_attn/Reshape_1_output_0(/decoder/layers.4/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.4/encoder_attn/Reshape_output_0present.4.encoder.key(/decoder/layers.4/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.4/encoder_attn/Reshape_1_output_0present.4.encoder.value*/decoder/layers.4/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.5/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.5/encoder_attn/Reshape_output_0&/decoder/layers.5/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.5/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.5/encoder_attn/Reshape_1_output_0(/decoder/layers.5/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.5/encoder_attn/Reshape_output_0present.5.encoder.key(/decoder/layers.5/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.5/encoder_attn/Reshape_1_output_0present.5.encoder.value*/decoder/layers.5/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.6/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.6/encoder_attn/Reshape_output_0&/decoder/layers.6/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.6/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.6/encoder_attn/Reshape_1_output_0(/decoder/layers.6/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.6/encoder_attn/Reshape_output_0present.6.encoder.key(/decoder/layers.6/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.6/encoder_attn/Reshape_1_output_0present.6.encoder.value*/decoder/layers.6/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.7/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.7/encoder_attn/Reshape_output_0&/decoder/layers.7/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.7/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.7/encoder_attn/Reshape_1_output_0(/decoder/layers.7/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.7/encoder_attn/Reshape_output_0present.7.encoder.key(/decoder/layers.7/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.7/encoder_attn/Reshape_1_output_0present.7.encoder.value*/decoder/layers.7/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.8/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.8/encoder_attn/Reshape_output_0&/decoder/layers.8/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.8/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.8/encoder_attn/Reshape_1_output_0(/decoder/layers.8/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.8/encoder_attn/Reshape_output_0present.8.encoder.key(/decoder/layers.8/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.8/encoder_attn/Reshape_1_output_0present.8.encoder.value*/decoder/layers.8/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+Ø
+2/decoder/layers.9/encoder_attn/k_proj/Add_output_0
+heads//decoder/layers.9/encoder_attn/Reshape_output_0&/decoder/layers.9/encoder_attn/Reshape"Reshape*
+	allowzero †
+≥
+2/decoder/layers.9/encoder_attn/v_proj/Add_output_0
+heads1/decoder/layers.9/encoder_attn/Reshape_1_output_0(/decoder/layers.9/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ê
+//decoder/layers.9/encoder_attn/Reshape_output_0present.9.encoder.key(/decoder/layers.9/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ñ
+1/decoder/layers.9/encoder_attn/Reshape_1_output_0present.9.encoder.value*/decoder/layers.9/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.10/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.10/encoder_attn/Reshape_output_0'/decoder/layers.10/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.10/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.10/encoder_attn/Reshape_1_output_0)/decoder/layers.10/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.10/encoder_attn/Reshape_output_0present.10.encoder.key)/decoder/layers.10/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.10/encoder_attn/Reshape_1_output_0present.10.encoder.value+/decoder/layers.10/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.11/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.11/encoder_attn/Reshape_output_0'/decoder/layers.11/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.11/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.11/encoder_attn/Reshape_1_output_0)/decoder/layers.11/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.11/encoder_attn/Reshape_output_0present.11.encoder.key)/decoder/layers.11/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.11/encoder_attn/Reshape_1_output_0present.11.encoder.value+/decoder/layers.11/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.12/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.12/encoder_attn/Reshape_output_0'/decoder/layers.12/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.12/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.12/encoder_attn/Reshape_1_output_0)/decoder/layers.12/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.12/encoder_attn/Reshape_output_0present.12.encoder.key)/decoder/layers.12/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.12/encoder_attn/Reshape_1_output_0present.12.encoder.value+/decoder/layers.12/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.13/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.13/encoder_attn/Reshape_output_0'/decoder/layers.13/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.13/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.13/encoder_attn/Reshape_1_output_0)/decoder/layers.13/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.13/encoder_attn/Reshape_output_0present.13.encoder.key)/decoder/layers.13/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.13/encoder_attn/Reshape_1_output_0present.13.encoder.value+/decoder/layers.13/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.14/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.14/encoder_attn/Reshape_output_0'/decoder/layers.14/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.14/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.14/encoder_attn/Reshape_1_output_0)/decoder/layers.14/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.14/encoder_attn/Reshape_output_0present.14.encoder.key)/decoder/layers.14/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.14/encoder_attn/Reshape_1_output_0present.14.encoder.value+/decoder/layers.14/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.15/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.15/encoder_attn/Reshape_output_0'/decoder/layers.15/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.15/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.15/encoder_attn/Reshape_1_output_0)/decoder/layers.15/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.15/encoder_attn/Reshape_output_0present.15.encoder.key)/decoder/layers.15/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.15/encoder_attn/Reshape_1_output_0present.15.encoder.value+/decoder/layers.15/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.16/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.16/encoder_attn/Reshape_output_0'/decoder/layers.16/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.16/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.16/encoder_attn/Reshape_1_output_0)/decoder/layers.16/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.16/encoder_attn/Reshape_output_0present.16.encoder.key)/decoder/layers.16/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.16/encoder_attn/Reshape_1_output_0present.16.encoder.value+/decoder/layers.16/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†
+≤
+3/decoder/layers.17/encoder_attn/k_proj/Add_output_0
+heads0/decoder/layers.17/encoder_attn/Reshape_output_0'/decoder/layers.17/encoder_attn/Reshape"Reshape*
+	allowzero †
+∂
+3/decoder/layers.17/encoder_attn/v_proj/Add_output_0
+heads2/decoder/layers.17/encoder_attn/Reshape_1_output_0)/decoder/layers.17/encoder_attn/Reshape_1"Reshape*
+	allowzero †
+ì
+0/decoder/layers.17/encoder_attn/Reshape_output_0present.17.encoder.key)/decoder/layers.17/encoder_attn/Transpose"	Transpose*
+perm@ @@@†
+ô
+2/decoder/layers.17/encoder_attn/Reshape_1_output_0present.17.encoder.value+/decoder/layers.17/encoder_attn/Transpose_1"	Transpose*
+perm@ @@@†cross*qÄB)decoder.layers.0.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74125312j
+length2048p*qÄB)decoder.layers.0.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74127360j
+length2048p*qÄB)decoder.layers.1.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74129408j
+length2048p*qÄB)decoder.layers.1.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74131456j
+length2048p*qÄB)decoder.layers.2.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74133504j
+length2048p*qÄB)decoder.layers.2.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74135552j
+length2048p*qÄB)decoder.layers.3.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74137600j
+length2048p*qÄB)decoder.layers.3.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74139648j
+length2048p*qÄB)decoder.layers.4.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74141696j
+length2048p*qÄB)decoder.layers.4.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74143744j
+length2048p*qÄB)decoder.layers.5.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74145792j
+length2048p*qÄB)decoder.layers.5.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74147840j
+length2048p*qÄB)decoder.layers.6.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74149888j
+length2048p*qÄB)decoder.layers.6.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74151936j
+length2048p*qÄB)decoder.layers.7.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74153984j
+length2048p*qÄB)decoder.layers.7.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74156032j
+length2048p*qÄB)decoder.layers.8.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74158080j
+length2048p*qÄB)decoder.layers.8.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74160128j
+length2048p*qÄB)decoder.layers.9.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74162176j
+length2048p*qÄB)decoder.layers.9.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74164224j
+length2048p*rÄB*decoder.layers.10.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74166272j
+length2048p*rÄB*decoder.layers.10.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74168320j
+length2048p*rÄB*decoder.layers.11.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74170368j
+length2048p*rÄB*decoder.layers.11.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74172416j
+length2048p*rÄB*decoder.layers.12.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74174464j
+length2048p*rÄB*decoder.layers.12.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74176512j
+length2048p*rÄB*decoder.layers.13.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74178560j
+length2048p*rÄB*decoder.layers.13.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74180608j
+length2048p*rÄB*decoder.layers.14.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74182656j
+length2048p*rÄB*decoder.layers.14.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74184704j
+length2048p*rÄB*decoder.layers.15.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74186752j
+length2048p*rÄB*decoder.layers.15.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74188800j
+length2048p*rÄB*decoder.layers.16.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74190848j
+length2048p*rÄB*decoder.layers.16.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74192896j
+length2048p*rÄB*decoder.layers.17.encoder_attn.k_proj.biasb j
+locationweights.binj
+offset74194944j
+length2048p*rÄB*decoder.layers.17.encoder_attn.v_proj.biasb j
+locationweights.binj
+offset74196992j
+length2048p*]ÄBonnx::MatMul_5016_scalej
+locationweights.binj
+offset74199040j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5016_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5016_quantizedj
+locationweights.binj
+offset74201088j
+length262144p*]ÄBonnx::MatMul_5023_scalej
+locationweights.binj
+offset74463232j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5023_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5023_quantizedj
+locationweights.binj
+offset74465280j
+length262144p*]ÄBonnx::MatMul_5061_scalej
+locationweights.binj
+offset74727424j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5061_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5061_quantizedj
+locationweights.binj
+offset74729472j
+length262144p*]ÄBonnx::MatMul_5068_scalej
+locationweights.binj
+offset74991616j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5068_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5068_quantizedj
+locationweights.binj
+offset74993664j
+length262144p*]ÄBonnx::MatMul_5106_scalej
+locationweights.binj
+offset75255808j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5106_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5106_quantizedj
+locationweights.binj
+offset75257856j
+length262144p*]ÄBonnx::MatMul_5113_scalej
+locationweights.binj
+offset75520000j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5113_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5113_quantizedj
+locationweights.binj
+offset75522048j
+length262144p*]ÄBonnx::MatMul_5151_scalej
+locationweights.binj
+offset75784192j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5151_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5151_quantizedj
+locationweights.binj
+offset75786240j
+length262144p*]ÄBonnx::MatMul_5158_scalej
+locationweights.binj
+offset76048384j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5158_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5158_quantizedj
+locationweights.binj
+offset76050432j
+length262144p*]ÄBonnx::MatMul_5196_scalej
+locationweights.binj
+offset76312576j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5196_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5196_quantizedj
+locationweights.binj
+offset76314624j
+length262144p*]ÄBonnx::MatMul_5203_scalej
+locationweights.binj
+offset76576768j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5203_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5203_quantizedj
+locationweights.binj
+offset76578816j
+length262144p*]ÄBonnx::MatMul_5241_scalej
+locationweights.binj
+offset76840960j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5241_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5241_quantizedj
+locationweights.binj
+offset76843008j
+length262144p*]ÄBonnx::MatMul_5248_scalej
+locationweights.binj
+offset77105152j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5248_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5248_quantizedj
+locationweights.binj
+offset77107200j
+length262144p*]ÄBonnx::MatMul_5286_scalej
+locationweights.binj
+offset77369344j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5286_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5286_quantizedj
+locationweights.binj
+offset77371392j
+length262144p*]ÄBonnx::MatMul_5293_scalej
+locationweights.binj
+offset77633536j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5293_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5293_quantizedj
+locationweights.binj
+offset77635584j
+length262144p*]ÄBonnx::MatMul_5331_scalej
+locationweights.binj
+offset77897728j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5331_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5331_quantizedj
+locationweights.binj
+offset77899776j
+length262144p*]ÄBonnx::MatMul_5338_scalej
+locationweights.binj
+offset78161920j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5338_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5338_quantizedj
+locationweights.binj
+offset78163968j
+length262144p*]ÄBonnx::MatMul_5376_scalej
+locationweights.binj
+offset78426112j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5376_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5376_quantizedj
+locationweights.binj
+offset78428160j
+length262144p*]ÄBonnx::MatMul_5383_scalej
+locationweights.binj
+offset78690304j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5383_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5383_quantizedj
+locationweights.binj
+offset78692352j
+length262144p*]ÄBonnx::MatMul_5421_scalej
+locationweights.binj
+offset78954496j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5421_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5421_quantizedj
+locationweights.binj
+offset78956544j
+length262144p*]ÄBonnx::MatMul_5428_scalej
+locationweights.binj
+offset79218688j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5428_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5428_quantizedj
+locationweights.binj
+offset79220736j
+length262144p*]ÄBonnx::MatMul_5466_scalej
+locationweights.binj
+offset79482880j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5466_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5466_quantizedj
+locationweights.binj
+offset79484928j
+length262144p*]ÄBonnx::MatMul_5473_scalej
+locationweights.binj
+offset79747072j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5473_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5473_quantizedj
+locationweights.binj
+offset79749120j
+length262144p*]ÄBonnx::MatMul_5511_scalej
+locationweights.binj
+offset80011264j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5511_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5511_quantizedj
+locationweights.binj
+offset80013312j
+length262144p*]ÄBonnx::MatMul_5518_scalej
+locationweights.binj
+offset80275456j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5518_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5518_quantizedj
+locationweights.binj
+offset80277504j
+length262144p*]ÄBonnx::MatMul_5556_scalej
+locationweights.binj
+offset80539648j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5556_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5556_quantizedj
+locationweights.binj
+offset80541696j
+length262144p*]ÄBonnx::MatMul_5563_scalej
+locationweights.binj
+offset80803840j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5563_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5563_quantizedj
+locationweights.binj
+offset80805888j
+length262144p*]ÄBonnx::MatMul_5601_scalej
+locationweights.binj
+offset81068032j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5601_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5601_quantizedj
+locationweights.binj
+offset81070080j
+length262144p*]ÄBonnx::MatMul_5608_scalej
+locationweights.binj
+offset81332224j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5608_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5608_quantizedj
+locationweights.binj
+offset81334272j
+length262144p*]ÄBonnx::MatMul_5646_scalej
+locationweights.binj
+offset81596416j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5646_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5646_quantizedj
+locationweights.binj
+offset81598464j
+length262144p*]ÄBonnx::MatMul_5653_scalej
+locationweights.binj
+offset81860608j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5653_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5653_quantizedj
+locationweights.binj
+offset81862656j
+length262144p*]ÄBonnx::MatMul_5691_scalej
+locationweights.binj
+offset82124800j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5691_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5691_quantizedj
+locationweights.binj
+offset82126848j
+length262144p*]ÄBonnx::MatMul_5698_scalej
+locationweights.binj
+offset82388992j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5698_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5698_quantizedj
+locationweights.binj
+offset82391040j
+length262144p*]ÄBonnx::MatMul_5736_scalej
+locationweights.binj
+offset82653184j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5736_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5736_quantizedj
+locationweights.binj
+offset82655232j
+length262144p*]ÄBonnx::MatMul_5743_scalej
+locationweights.binj
+offset82917376j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5743_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5743_quantizedj
+locationweights.binj
+offset82919424j
+length262144p*]ÄBonnx::MatMul_5781_scalej
+locationweights.binj
+offset83181568j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5781_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5781_quantizedj
+locationweights.binj
+offset83183616j
+length262144p*]ÄBonnx::MatMul_5788_scalej
+locationweights.binj
+offset83445760j
+length2048p*´Ä*Ä                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                Bonnx::MatMul_5788_zero_pointJÄ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                p *fÄÄBonnx::MatMul_5788_quantizedj
+locationweights.binj
+offset83447808j
+length262144p*-BheadsJ         ˇˇˇˇˇˇˇˇ       @       ZM
+encoder_hidden_states4
+2.
+
+batch_size
+encoder_sequence_length
+Äb¬
+present.0.encoder.key®
+•†
+&$Transposepresent.0.encoder.key_dim_0
+&$Transposepresent.0.encoder.key_dim_1
+&$Transposepresent.0.encoder.key_dim_2
+&$Transposepresent.0.encoder.key_dim_3bÃ
+present.0.encoder.value∞
+≠®
+(&Transposepresent.0.encoder.value_dim_0
+(&Transposepresent.0.encoder.value_dim_1
+(&Transposepresent.0.encoder.value_dim_2
+(&Transposepresent.0.encoder.value_dim_3b¬
+present.1.encoder.key®
+•†
+&$Transposepresent.1.encoder.key_dim_0
+&$Transposepresent.1.encoder.key_dim_1
+&$Transposepresent.1.encoder.key_dim_2
+&$Transposepresent.1.encoder.key_dim_3bÃ
+present.1.encoder.value∞
+≠®
+(&Transposepresent.1.encoder.value_dim_0
+(&Transposepresent.1.encoder.value_dim_1
+(&Transposepresent.1.encoder.value_dim_2
+(&Transposepresent.1.encoder.value_dim_3b¬
+present.2.encoder.key®
+•†
+&$Transposepresent.2.encoder.key_dim_0
+&$Transposepresent.2.encoder.key_dim_1
+&$Transposepresent.2.encoder.key_dim_2
+&$Transposepresent.2.encoder.key_dim_3bÃ
+present.2.encoder.value∞
+≠®
+(&Transposepresent.2.encoder.value_dim_0
+(&Transposepresent.2.encoder.value_dim_1
+(&Transposepresent.2.encoder.value_dim_2
+(&Transposepresent.2.encoder.value_dim_3b¬
+present.3.encoder.key®
+•†
+&$Transposepresent.3.encoder.key_dim_0
+&$Transposepresent.3.encoder.key_dim_1
+&$Transposepresent.3.encoder.key_dim_2
+&$Transposepresent.3.encoder.key_dim_3bÃ
+present.3.encoder.value∞
+≠®
+(&Transposepresent.3.encoder.value_dim_0
+(&Transposepresent.3.encoder.value_dim_1
+(&Transposepresent.3.encoder.value_dim_2
+(&Transposepresent.3.encoder.value_dim_3b¬
+present.4.encoder.key®
+•†
+&$Transposepresent.4.encoder.key_dim_0
+&$Transposepresent.4.encoder.key_dim_1
+&$Transposepresent.4.encoder.key_dim_2
+&$Transposepresent.4.encoder.key_dim_3bÃ
+present.4.encoder.value∞
+≠®
+(&Transposepresent.4.encoder.value_dim_0
+(&Transposepresent.4.encoder.value_dim_1
+(&Transposepresent.4.encoder.value_dim_2
+(&Transposepresent.4.encoder.value_dim_3b¬
+present.5.encoder.key®
+•†
+&$Transposepresent.5.encoder.key_dim_0
+&$Transposepresent.5.encoder.key_dim_1
+&$Transposepresent.5.encoder.key_dim_2
+&$Transposepresent.5.encoder.key_dim_3bÃ
+present.5.encoder.value∞
+≠®
+(&Transposepresent.5.encoder.value_dim_0
+(&Transposepresent.5.encoder.value_dim_1
+(&Transposepresent.5.encoder.value_dim_2
+(&Transposepresent.5.encoder.value_dim_3b¬
+present.6.encoder.key®
+•†
+&$Transposepresent.6.encoder.key_dim_0
+&$Transposepresent.6.encoder.key_dim_1
+&$Transposepresent.6.encoder.key_dim_2
+&$Transposepresent.6.encoder.key_dim_3bÃ
+present.6.encoder.value∞
+≠®
+(&Transposepresent.6.encoder.value_dim_0
+(&Transposepresent.6.encoder.value_dim_1
+(&Transposepresent.6.encoder.value_dim_2
+(&Transposepresent.6.encoder.value_dim_3b¬
+present.7.encoder.key®
+•†
+&$Transposepresent.7.encoder.key_dim_0
+&$Transposepresent.7.encoder.key_dim_1
+&$Transposepresent.7.encoder.key_dim_2
+&$Transposepresent.7.encoder.key_dim_3bÃ
+present.7.encoder.value∞
+≠®
+(&Transposepresent.7.encoder.value_dim_0
+(&Transposepresent.7.encoder.value_dim_1
+(&Transposepresent.7.encoder.value_dim_2
+(&Transposepresent.7.encoder.value_dim_3b¬
+present.8.encoder.key®
+•†
+&$Transposepresent.8.encoder.key_dim_0
+&$Transposepresent.8.encoder.key_dim_1
+&$Transposepresent.8.encoder.key_dim_2
+&$Transposepresent.8.encoder.key_dim_3bÃ
+present.8.encoder.value∞
+≠®
+(&Transposepresent.8.encoder.value_dim_0
+(&Transposepresent.8.encoder.value_dim_1
+(&Transposepresent.8.encoder.value_dim_2
+(&Transposepresent.8.encoder.value_dim_3b¬
+present.9.encoder.key®
+•†
+&$Transposepresent.9.encoder.key_dim_0
+&$Transposepresent.9.encoder.key_dim_1
+&$Transposepresent.9.encoder.key_dim_2
+&$Transposepresent.9.encoder.key_dim_3bÃ
+present.9.encoder.value∞
+≠®
+(&Transposepresent.9.encoder.value_dim_0
+(&Transposepresent.9.encoder.value_dim_1
+(&Transposepresent.9.encoder.value_dim_2
+(&Transposepresent.9.encoder.value_dim_3b«
+present.10.encoder.key¨
+©§
+'%Transposepresent.10.encoder.key_dim_0
+'%Transposepresent.10.encoder.key_dim_1
+'%Transposepresent.10.encoder.key_dim_2
+'%Transposepresent.10.encoder.key_dim_3b—
+present.10.encoder.value¥
+±¨
+)'Transposepresent.10.encoder.value_dim_0
+)'Transposepresent.10.encoder.value_dim_1
+)'Transposepresent.10.encoder.value_dim_2
+)'Transposepresent.10.encoder.value_dim_3b«
+present.11.encoder.key¨
+©§
+'%Transposepresent.11.encoder.key_dim_0
+'%Transposepresent.11.encoder.key_dim_1
+'%Transposepresent.11.encoder.key_dim_2
+'%Transposepresent.11.encoder.key_dim_3b—
+present.11.encoder.value¥
+±¨
+)'Transposepresent.11.encoder.value_dim_0
+)'Transposepresent.11.encoder.value_dim_1
+)'Transposepresent.11.encoder.value_dim_2
+)'Transposepresent.11.encoder.value_dim_3b«
+present.12.encoder.key¨
+©§
+'%Transposepresent.12.encoder.key_dim_0
+'%Transposepresent.12.encoder.key_dim_1
+'%Transposepresent.12.encoder.key_dim_2
+'%Transposepresent.12.encoder.key_dim_3b—
+present.12.encoder.value¥
+±¨
+)'Transposepresent.12.encoder.value_dim_0
+)'Transposepresent.12.encoder.value_dim_1
+)'Transposepresent.12.encoder.value_dim_2
+)'Transposepresent.12.encoder.value_dim_3b«
+present.13.encoder.key¨
+©§
+'%Transposepresent.13.encoder.key_dim_0
+'%Transposepresent.13.encoder.key_dim_1
+'%Transposepresent.13.encoder.key_dim_2
+'%Transposepresent.13.encoder.key_dim_3b—
+present.13.encoder.value¥
+±¨
+)'Transposepresent.13.encoder.value_dim_0
+)'Transposepresent.13.encoder.value_dim_1
+)'Transposepresent.13.encoder.value_dim_2
+)'Transposepresent.13.encoder.value_dim_3b«
+present.14.encoder.key¨
+©§
+'%Transposepresent.14.encoder.key_dim_0
+'%Transposepresent.14.encoder.key_dim_1
+'%Transposepresent.14.encoder.key_dim_2
+'%Transposepresent.14.encoder.key_dim_3b—
+present.14.encoder.value¥
+±¨
+)'Transposepresent.14.encoder.value_dim_0
+)'Transposepresent.14.encoder.value_dim_1
+)'Transposepresent.14.encoder.value_dim_2
+)'Transposepresent.14.encoder.value_dim_3b«
+present.15.encoder.key¨
+©§
+'%Transposepresent.15.encoder.key_dim_0
+'%Transposepresent.15.encoder.key_dim_1
+'%Transposepresent.15.encoder.key_dim_2
+'%Transposepresent.15.encoder.key_dim_3b—
+present.15.encoder.value¥
+±¨
+)'Transposepresent.15.encoder.value_dim_0
+)'Transposepresent.15.encoder.value_dim_1
+)'Transposepresent.15.encoder.value_dim_2
+)'Transposepresent.15.encoder.value_dim_3b«
+present.16.encoder.key¨
+©§
+'%Transposepresent.16.encoder.key_dim_0
+'%Transposepresent.16.encoder.key_dim_1
+'%Transposepresent.16.encoder.key_dim_2
+'%Transposepresent.16.encoder.key_dim_3b—
+present.16.encoder.value¥
+±¨
+)'Transposepresent.16.encoder.value_dim_0
+)'Transposepresent.16.encoder.value_dim_1
+)'Transposepresent.16.encoder.value_dim_2
+)'Transposepresent.16.encoder.value_dim_3b«
+present.17.encoder.key¨
+©§
+'%Transposepresent.17.encoder.key_dim_0
+'%Transposepresent.17.encoder.key_dim_1
+'%Transposepresent.17.encoder.key_dim_2
+'%Transposepresent.17.encoder.key_dim_3b—
+present.17.encoder.value¥
+±¨
+)'Transposepresent.17.encoder.value_dim_0
+)'Transposepresent.17.encoder.value_dim_1
+)'Transposepresent.17.encoder.value_dim_2
+)'Transposepresent.17.encoder.value_dim_3BB
+com.microsoft.experimentalB
+
+ai.onnx.mlB
+ai.onnx.trainingB
+com.microsoftB
+ai.onnx.preview.trainingB
+com.microsoft.nchwcB
+org.pytorch.aten

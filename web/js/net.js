@@ -51,10 +51,23 @@ const act = async (mode, f) => {
   return new Promise((ok, no) => { const r = f(files.objectStore('files')); files.oncomplete = () => ok(r.result); files.onerror = files.onabort = () => no(files.error); });
 };
 const bytes = async data => (typeof data === 'string' ? new TextEncoder().encode(data) : data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data);
+// A browser takes at most about 128 MB in one entry, so a large file is kept in pieces: its own entry then says how many
+const PIECE = 1 << 25;
 export const kept = {
-  async put(name, data) { const b = await bytes(data); await act('readwrite', s => s.put(b, name)); },
+  async put(name, data) {
+    const b = await bytes(data);
+    if (b.byteLength <= PIECE) return void await act('readwrite', s => s.put(b, name));
+    const n = Math.ceil(b.byteLength / PIECE);
+    for (let i = 0; i < n; i++) await act('readwrite', s => s.put(b.slice(i * PIECE, (i + 1) * PIECE), `${name}\n${i}`));
+    await act('readwrite', s => s.put({ pieces: n, size: b.byteLength }, name));
+  },
   /** An ArrayBuffer of its own, or null. */
-  async get(name) { const b = await act('readonly', s => s.get(name)); return !b ? null : b instanceof ArrayBuffer ? b : b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer; },
-  remove: name => act('readwrite', s => s.delete(name)),
-  names: () => act('readonly', s => s.getAllKeys()),
+  async get(name) {
+    const b = await act('readonly', s => s.get(name));
+    if (!b) return null;
+    if (b.pieces) { const whole = new Uint8Array(b.size); for (let i = 0; i < b.pieces; i++) whole.set(new Uint8Array(await act('readonly', s => s.get(`${name}\n${i}`))), i * PIECE); return whole.buffer; }
+    return b instanceof ArrayBuffer ? b : b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer;
+  },
+  remove: name => act('readwrite', s => { s.delete(IDBKeyRange.bound(name + '\n', name + '\n\uffff')); return s.delete(name); }),
+  names: async () => (await act('readonly', s => s.getAllKeys())).filter(n => !n.includes('\n')),
 };

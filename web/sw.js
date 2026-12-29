@@ -1,9 +1,9 @@
-// Keeps the app's own files so that it opens without a network. Books and tools are saved by the app itself, not here.
-const SHELL = 'shell-1';
-const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/demo.json', 'art/frieze.json',
-  ...['app', 'books', 'frieze', 'lesson', 'net', 'pair', 'sound', 'state', 'tool-card', 'tools', 'ui', 'zip'].map(n => `js/${n}.js`),
-  ...['library', 'practice', 'reader', 'settings', 'start', 'studio'].map(n => `js/screens/${n}.js`),
-  ...['light', 'regular', 'medium'].flatMap(w => ["nagari", "latin"].map(s => `fonts/aangan-${w}-${s}.woff2`))];
+// Keeps the app's own files so that it opens without a network. Pages and tools are saved by the app itself, not here.
+const SHELL = 'shell-2';
+const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/sample.json', 'art/sample.jpg',
+  ...['app', 'bring', 'dict', 'docs', 'net', 'page', 'scan', 'sound', 'state', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
+  ...['page', 'pages', 'scan', 'settings', 'start', 'words'].map(n => `js/screens/${n}.js`),
+  ...['light', 'regular', 'medium'].flatMap(w => ['nagari', 'latin'].map(s => `fonts/aangan-${w}-${s}.woff2`))];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const shell = await caches.open(SHELL);
@@ -18,10 +18,10 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url), root = new URL('./', self.location).href;
   if (e.request.method !== 'GET' || !url.href.startsWith(root)) return;
   const path = url.href.slice(root.length).split(/[?#]/)[0];
-  if (/^(content\/books|models|downloads|api|studio|admin)\b/.test(path) || path === 'content/catalog.json') return;
+  if (/^(models|downloads|api)\b/.test(path)) return;
   e.respondWith((async () => {
     const shell = await caches.open(SHELL), saved = await shell.match(e.request, { ignoreSearch: true });
-    if (saved && /^(content|fonts|art|engine)\//.test(path)) return saved;  // these change only with a new SHELL
+    if (saved && /^(fonts|art|engine)\//.test(path)) return saved;  // these change only with a new SHELL
     const fresh = fetch(e.request).then(r => { if (r.ok && r.type === 'basic') shell.put(e.request, r.clone()); return r; });
     if (e.request.mode === 'navigate') return Promise.race([fresh, new Promise((_, no) => setTimeout(no, 2500))]).catch(() => saved || fresh);
     if (saved) { fresh.catch(() => {}); return saved; }

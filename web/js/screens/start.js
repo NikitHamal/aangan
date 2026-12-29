@@ -1,49 +1,41 @@
-// Getting started: five steps along the painted wall.
-import * as shelf from '../books.js';
-import { frieze } from '../frieze.js';
-import { bridge, button, choice, el, iconButton, stagger } from '../ui.js';
-import { pair } from '../pair.js';
-import { bookCard } from './library.js';
+// Getting started: one printed page, and what Aangan does with it.
+import * as docs from '../docs.js';
+import { button, calm, choice, ease, el, icon, iconButton, stagger } from '../ui.js';
 import { set, state, t } from '../state.js';
-
 let at = 0;
 
-export default async function start({ go }) {
-  // Two printed lines from the books, not written for this screen
-  const demo = await (await fetch(new URL('../../data/demo.json', import.meta.url))).json();
-  const wall = await frieze({ eager: 2 }), body = el('div', { class: 'step' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: 5 }, () => el('i')));
-  const nextButton = button('', () => (at < 4 ? show(at + 1) : finish()), { kind: 'gold' }), backButton = iconButton('back', t('back'), () => show(at - 1));
-  const language = choice([{ value: 'ne', label: 'नेपाली', name: 'नेपाली' }, { value: 'en', label: 'English', name: 'English' }], state.app, app => set({ app }), { label: t('set.app'), kind: 'segments small' });
-  const finish = () => { at = 0; set({ ready: true }); go('read', true); };
+/** The sample page: its picture and its lines, made with the same page reader. */
+export const sample = async () => (await fetch(new URL('../../data/sample.json', import.meta.url))).json();
+export async function addSample() {
+  const s = await sample(), old = docs.list().find(d => d.sample);
+  if (old) return old;
+  const picture = await (await fetch(new URL('../../art/sample.jpg', import.meta.url))).blob(), doc = await docs.add({ title: s.title, from: 'scan', pages: [{ state: 'read', w: s.w, h: s.h, paras: s.paras.map(({ t, b }) => ({ t, b })) }], pictures: [picture] });
+  doc.sample = true; await docs.save(doc);
+  return doc;
+}
 
-  const steps = [
-    () => [el('h1', {}, t('hello.title')), el('p', { class: 'lead' }, t('hello.text'))],
-    () => [el('h1', {}, t('home.title')), choice(['thl', 'thr', 'ne'].map(v => ({ value: v, label: t(v === 'ne' ? 'home.ne' : v), name: t(v === 'ne' ? 'home.ne' : v) })), state.home,
-      home => set({ home, school: home === 'ne' ? 'en' : 'ne' }), { label: t('home.title'), kind: 'rows' }),
-    el('details', { class: 'quiet' }, el('summary', {}, t('home.other')), el('p', {}, t('home.other.text')))],
-    () => [el('h1', {}, t('class.title')), choice([1, 2, 3, 4, 0].map(v => ({ value: v, label: t(v ? 'class.' + v : 'class.any'), name: t(v ? 'class.' + v : 'class.any') })), state.level, level => set({ level }), { label: t('class.title'), kind: 'rows two' })],
-    () => {
-      const [home, school] = demo[state.home] || demo.thl, lines = pair({ home, school, homeLang: state.home, schoolLang: state.school, step: state.bridge });
-      return [el('h1', {}, t('bridge.title')), el('p', { class: 'lead' }, t('bridge.text')), bridge(state.bridge, n => { set({ bridge: n }); lines.step(n); }), el('div', { class: 'demo' }, lines.view)];
-    },
-    () => {
-      const mine = shelf.books().filter(b => b.langs.includes(state.home) && !b.id.startsWith('603230'));
-      const fit = mine.filter(b => !state.level || b.level === state.level).sort((a, b) => a.size - b.size).slice(0, 3);
-      const cards = (fit.length ? fit : mine.slice(0, 3)).map(b => bookCard(b, { onopen: () => { at = 0; set({ ready: true }); go('book/' + b.id, true); }, direct: true }));
-      return [el('h1', {}, t('first.title')), el('p', { class: 'lead' }, t('first.text')), cards.length ? el('div', { class: 'grid three' }, cards) : el('p', {}, t('error.catalog'))];
-    },
-  ];
+export default async function start({ go }) {
+  const s = await sample(), first = s.paras[1];
+  const box = b => ({ left: b[0] / s.w * 100 + '%', top: b[1] / s.h * 100 + '%', width: b[2] / s.w * 100 + '%', height: b[3] / s.h * 100 + '%' });
+  const lines = s.lines.map((b, i) => el('i', { style: { ...box(b), '--n': i } })), beam = el('span', { class: 'beam' });
+  const paper = el('div', { class: 'paper' }, el('img', { src: '../art/sample.jpg', alt: '', width: s.w, height: s.h }), lines, beam);
+  const spoken = el('p', { lang: 'ne', class: 'spoken' }, first.t.split(' ').map((w, i) => [el('span', { class: 'word', style: { '--n': i } }, w), ' ']));
+  const english = el('p', { lang: 'en', class: 'english' }, first.en);
+  const stage = el('div', { class: 'stage' }, paper, el('div', { class: 'beside' }, spoken, english)), body = el('div', { class: 'step' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: 3 }, () => el('i')));
+  const nextButton = button('', () => (at < 2 ? show(at + 1) : own()), { kind: 'gold' }), backButton = iconButton('back', t('back'), () => show(at - 1));
+  const language = choice([{ value: 'ne', label: 'नेपाली', name: 'नेपाली' }, { value: 'en', label: 'English', name: 'English' }], state.app, app => set({ app }), { label: t('set.app'), kind: 'segments small' });
+  const own = () => { at = 0; history.replaceState(history.state, '', '#/pages'); set({ ready: true }); };
+  const names = ['hello', 'two', 'four'];
   function show(n) {
     at = Math.max(0, n);
-    body.replaceChildren(...steps[at]());
+    stage.dataset.at = at;
+    body.replaceChildren(el('h1', {}, t(names[at] + '.title')), at < 2 ? el('p', { class: 'lead' }, t(names[at] + '.text')) : button(t('four.sample'), async () => { const doc = await addSample(); at = 0; history.replaceState(history.state, '', '#/page/' + doc.id); set({ ready: true }); }, { kind: 'gold' }));
     stagger(body.children, 70);
-    wall.go(at);
     [...dots.children].forEach((d, i) => d.toggleAttribute('data-on', i === at));
-    nextButton.lastChild.textContent = t(at === 0 ? 'hello.start' : at === 4 ? 'skip' : 'next');
-    nextButton.className = 'button ' + (at === 4 ? 'plain' : 'gold');
+    nextButton.lastChild.textContent = t(at === 0 ? 'hello.start' : at === 2 ? 'four.own' : 'next');
+    nextButton.className = 'button ' + (at === 2 ? 'plain' : 'gold');
     backButton.style.visibility = at ? 'visible' : 'hidden';
   }
-  const view = el('div', { class: 'start' }, el('header', {}, el('b', { class: 'mark' }, 'आँगन'), language), wall, body, el('footer', {}, backButton, dots, nextButton));
   show(at);
-  return { view, full: true, title: '' };
+  return { view: el('div', { class: 'start' }, el('header', {}, el('b', { class: 'mark' }, 'आँगन'), language), stage, body, el('footer', {}, backButton, dots, nextButton)), full: true, title: '' };
 }

@@ -16,10 +16,16 @@ TOOLS = [
      "files": ["det.f16.gguf", "glyph-core.q8_0.gguf"]},
     {"id": "keys", "credit": "TransliterationLM by Nikit Hamal", "link": "https://github.com/NikitHamal/transliteration", "licence": "MIT",
      "files": ["model.q8_0.gguf", "vocab.json", "config.json", "lex_ne.tsv", "direct_ne.tsv"]},
+    *({"id": d, "credit": "IndicTrans2 by AI4Bharat", "link": "https://github.com/AI4Bharat/IndicTrans2", "licence": "MIT",
+       "files": ["encoder.onnx", "cross.onnx", "next.onnx", "weights.bin", "pieces.json", "ort-wasm-simd-threaded.wasm"]} for d in ("ne-en", "en-ne")),
+    {"id": "dict", "credit": "Wiktionary, and IndicTrans2 for words it does not have", "link": "https://en.wiktionary.org/wiki/Category:Nepali_language", "licence": "CC BY-SA 4.0",
+     "files": ["words.tsv"]},
 ]
 
 
 def parts(tool, name):
+    if name.endswith(".wasm"):
+        return [ROOT / "web/engine/onnx" / name]
     whole = MODELS / tool / name
     return [whole] if whole.exists() else sorted((MODELS / tool).glob(name + ".[0-9]"))
 
@@ -37,7 +43,7 @@ else:
         for f in t["files"]:
             pieces = parts(t["id"], f)
             data = b"".join(p.read_bytes() for p in pieces)
-            files.append({"name": f, "parts": [f"{t['id']}/{p.name}" for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+            files.append({"name": f, "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         out.append({**t, "size": sum(f["size"] for f in files), "files": files})
     (MODELS / "models.json").write_text(json.dumps({"format": 1, "tools": out}, indent=1) + "\n")
     print({t["id"]: t["size"] for t in out})

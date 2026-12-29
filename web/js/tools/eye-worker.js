@@ -1,6 +1,6 @@
 // Glyph OCR in the browser. The same page work as core/src/eye.cpp, over the WebAssembly engine.
 import createGlyph from '../../engine/glyph/glyph_wasm.js';
-let wasm, finder, reader, letters, stretch, widest, high, classes;
+let wasm, finder, reader, letters, stretch, widest, high, classes, page;
 
 const load = (bytes, make) => {
   const p = wasm._glyph_alloc(bytes.byteLength);
@@ -172,7 +172,8 @@ function cut(page, w, h, b) {
   return out;
 }
 
-function read(rgba, w, h) {
+/** Where the lines are, in reading order. */
+function find(rgba, w, h) {
   let s = 1;
   if (Math.max(h, w) > 1280) s = 1280 / Math.max(h, w); else if (Math.min(h, w) < 640) s = Math.min(640 / Math.min(h, w), 1280 / Math.max(h, w));
   const mh = Math.max(32, Math.round(h * s / 32) * 32), mw = Math.max(32, Math.round(w * s / 32) * 32), n = mh * mw, input = new Float32Array(3 * n);
@@ -188,15 +189,15 @@ function read(rgba, w, h) {
     }
   }
   if (withInput(input, p => wasm._glyph_det_forward(finder, p, mh, mw)) !== n) throw new Error('Finding the text failed');
-  const at = wasm._glyph_det_out_ptr(finder) >> 2, lines = boxes(wasm.HEAPF32.slice(at, at + n), mh, mw, w, h), page = flatten(rgba, w, h), out = [];
-  for (const b of lines) {
-    const parts = cut(page, w, h, b).map(part => readBox(page, w, h, part)).filter(r => r.text);
-    if (parts.length) out.push({ t: parts.map(p => p.text).join(' '), c: parts.reduce((a, p) => a + p.sure, 0) / parts.length, b: [b.x, b.y, b.w, b.h] });
-  }
-  return out;
+  const at = wasm._glyph_det_out_ptr(finder) >> 2;
+  return boxes(wasm.HEAPF32.slice(at, at + n), mh, mw, w, h);
+}
+function line(b) {
+  const { data, w, h } = page, parts = cut(data, w, h, b).map(part => readBox(data, w, h, part)).filter(r => r.text);
+  return parts.length ? { t: parts.map(p => p.text).join(' '), c: parts.reduce((a, p) => a + p.sure, 0) / parts.length, b: [b.x, b.y, b.w, b.h] } : null;
 }
 
-self.onmessage = async ({ data: { id, open, rgba, w, h } }) => {
+self.onmessage = async ({ data: { id, open, rgba, w, h, look, box } }) => {
   try {
     if (open) {
       const set = await (await fetch(new URL('../../engine/shared/charset.json', import.meta.url))).json();
@@ -207,6 +208,10 @@ self.onmessage = async ({ data: { id, open, rgba, w, h } }) => {
       high = wasm._glyph_core_height(reader); classes = wasm._glyph_core_num_classes(reader);
       return self.postMessage({ id });
     }
-    self.postMessage({ id, result: read(new Uint8ClampedArray(rgba), w, h) });
+    if (box) return self.postMessage({ id, result: line(box) });
+    // Every worker gets the page; one of them looks for the lines, then all of them read
+    const pixels = new Uint8ClampedArray(rgba);
+    page = { data: flatten(pixels, w, h), w, h };
+    self.postMessage({ id, result: look ? find(pixels, w, h) : null });
   } catch (e) { self.postMessage({ id, error: String((e && e.message) || e) }); }
 };
