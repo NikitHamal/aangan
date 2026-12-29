@@ -1,9 +1,7 @@
 // Downloads. Everything the app fetches on request goes through here: it reports progress and checks SHA-256.
-/** Where books, tools and the catalog come from: this site, or a school server set in Settings. */
+/** Where tools come from: the site that this page is on. */
 export const place = {
   base: new URL('../', import.meta.url).href,
-  /** A school server also takes and shares what people make. It runs on plain http; the public site never does. */
-  get school() { return new URL(this.base).protocol === 'http:'; },
 };
 
 const hex = buffer => Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, '0')).join('');
@@ -35,12 +33,12 @@ export async function download({ parts, size, sha256 }, onBytes = () => {}, gate
     if (at + body.length > size) throw new DownloadError('file');
     whole.set(body, at); at += body.length; onBytes(at);
   }
-  // crypto.subtle needs https or localhost. A school server on plain http still gets the length check.
+  // crypto.subtle needs https or localhost. On plain http there is still the length check.
   if (at !== size || (self.crypto && crypto.subtle && hex(await crypto.subtle.digest('SHA-256', whole)) !== sha256)) throw new DownloadError('file');
   return whole;
 }
 
-// IndexedDB, because it also works on the plain http address of a school server, where the Cache API is missing
+// IndexedDB, because it also works on a plain http address, where the Cache API is missing
 let store;
 const open = () => (store ??= new Promise((ok, no) => {
   const r = indexedDB.open('aangan', 1);

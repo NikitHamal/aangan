@@ -1,4 +1,4 @@
-# A second address for the site, https://<owner>.github.io/aangan/, which the apps try when the first does not answer.
+# A second address for the site, https://<owner>.github.io/aangan/.
 # Turn it on once in Settings, Pages, Source: GitHub Actions. Then run it by hand after a release.
 name: Backup site
 on: workflow_dispatch

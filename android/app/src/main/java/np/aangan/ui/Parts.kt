@@ -82,7 +82,7 @@ suspend fun fetchTool(id: String): Boolean = try { Jobs.download(id); Tools.has(
 /** Asks before a tool is downloaded, wherever it is first needed. True when it is here, or was downloaded just now. With patient it also waits for a download that goes on after the card was closed. */
 suspend fun need(id: String, patient: Boolean = false): Boolean {
     if (Tools.has(id)) return true
-    val tool = try { Tools.list().first { it.id == id } } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(t("error.site")); return false }
+    val tool = Tools.list().first { it.id == id }
     val done = CompletableDeferred<Boolean>()
     Overlay.show(t("tool.$id"), { done.complete(Tools.has(id)) }) { close ->
         val scope = rememberCoroutineScope()
@@ -99,7 +99,7 @@ suspend fun need(id: String, patient: Boolean = false): Boolean {
 suspend fun canTranslate(from: String, patient: Boolean = false): Boolean {
     if (Translate.way(from) != null) return true
     val id = Translate.tool(from)
-    val size = runCatching { Tools.list().first { it.id == id }.size }.getOrNull()
+    val size = Tools.list().first { it.id == id }.size
     val done = CompletableDeferred<String>()
     Overlay.show(t("tr.title"), { done.complete("") }) { close ->
         val ways: @Composable (Modifier) -> Unit = { m ->

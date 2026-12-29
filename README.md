@@ -43,7 +43,7 @@ Nothing comes with the app. Each tool downloads when it is first needed and then
 
 The first four are small models made in Nepal. Where each came from, its licence and its limits: [MODELS.md](MODELS.md).
 
-A [school server](server/README.md) gives a whole classroom the site, the apps and every tool over local Wi-Fi, so the large files are fetched once for everyone.
+The Android and Windows apps need no server of ours. The list of tools and the small data files are inside them, and they download the large models straight from public Hugging Face repositories.
 
 ## What it does not do
 
@@ -54,12 +54,11 @@ A [school server](server/README.md) gives a whole classroom the site, the apps a
 ## How it is made
 
 ```
-spec/       what all three apps share: strings, icons, the sample page, the site's address
+spec/       what all three apps share: strings, icons, the sample page, the tool list's settings
 core/       the models' engines in C++, and the logic that all three run, in JavaScript
 web/        the site and the web app: plain HTML, CSS and JavaScript, no build step
 android/    Kotlin and Compose
 windows/    Rust, drawn by its own small interface kit
-server/     the school server: Django
 tools/      lists the models, builds the dictionary and fonts, puts releases on the site
 tests/      tests of the web app, and a stand-in for the Gemini service
 docs/       design, architecture, plans
@@ -75,10 +74,10 @@ The web app needs only a file server:
 python3 -m http.server 8000 -d web
 ```
 
-The school server, which also fetches web articles:
+With the article function, as on Cloudflare:
 
 ```bash
-pip install -r server/requirements.txt && python3 server/run.py
+node tests/serve.cjs 8000
 ```
 
 Android (JDK 17 or later, Android SDK 36, NDK 27.2):

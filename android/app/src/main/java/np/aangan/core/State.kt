@@ -38,7 +38,6 @@ object State {
     var notify by Saved(true)
     var voice by Saved("Leda")
     var model by Saved("gemini-helium")
-    var server by Saved("")
     var ready by Saved(false)
 
     fun load(context: Context) {

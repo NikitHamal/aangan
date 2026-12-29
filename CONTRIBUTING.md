@@ -19,7 +19,7 @@ Read [AGENTS.md](AGENTS.md) for the rules and [docs/architecture.md](docs/archit
 | Web app, in Chromium with Playwright | `node tests/web.cjs` |
 | Habre's logic | `node tests/teacher.mjs` |
 | The board | `node tests/board.mjs` |
-| School server | `python3 manage.py test` from `server/` |
+| The article function | `node tests/page.mjs` |
 | Native core, all models | `python3 core/tests/run.py build/core/aangan-core build/models` |
 | Android | `./gradlew :app:testReleaseUnitTest :app:lintRelease` from `android/` |
 | Windows logic and screens, on any system with Node | `cargo test` from `windows/` |

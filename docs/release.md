@@ -6,7 +6,7 @@
 
 The *Backup site* workflow puts the same folder on GitHub Pages. Turn Pages on once in the repository settings (Source: GitHub Actions) and run it by hand.
 
-The apps look for their tools at the addresses in `spec/site.json`, in order. If the site gets another address, change that file and the `og:image` line in `web/index.html`, and build the apps again.
+The native apps do not use the site: their tool list is built in, and `tools/models.py` says where each file comes from. If the site gets another address, change the `og:image` line in `web/index.html`.
 
 Files must stay under 25 MB each, which is why the larger models are in parts.
 

@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -16,43 +15,27 @@ class DownloadError(val kind: String, cause: Throwable? = null) : IOException(ki
 
 /** Downloads and files. A file is written beside its place, checked, and only then moved there. */
 object Net {
-    private lateinit var sites: List<String>
-    private var site = 0
     lateinit var files: File private set
+    /** Set by the tests only: a server with all of web/, instead of the addresses in the list of tools. */
+    var mirror = ""
 
-    fun load(context: Context) {
-        files = context.filesDir
-        val list = JSONObject(context.assets.open("site.json").use { it.reader().readText() }).getJSONArray("sites")
-        sites = List(list.length()) { list.getString(it) }
-    }
-
-    /** The school server when one is set, else the site that answered last, else the others. */
-    private fun bases() = if (State.server.isNotEmpty()) listOf(State.server) else List(sites.size) { sites[(site + it) % sites.size] }
+    private lateinit var assets: android.content.res.AssetManager
+    fun load(context: Context) { files = context.filesDir; assets = context.assets }
+    /** A file that came inside the app. */
+    fun asset(name: String): java.io.InputStream = assets.open(name)
 
     private fun connect(address: String): HttpURLConnection = (URL(address).openConnection() as HttpURLConnection).apply {
         connectTimeout = 8000; readTimeout = 20000
         setRequestProperty("User-Agent", "Aangan")
     }
 
-    private inline fun <T> ask(path: String, use: (HttpURLConnection) -> T): T {
-        var last: IOException? = null
-        for (base in bases()) try {
-            val c = connect(base + path)
-            try {
-                if (c.responseCode != 200) throw IOException("${c.responseCode}")
-                val answer = use(c)
-                sites.indexOf(base).let { if (it >= 0) site = it }
-                return answer
-            } finally { c.disconnect() }
-        } catch (e: IOException) { if (e is DownloadError && e.kind == "file") throw e; last = e }
-        throw DownloadError("net", last)
-    }
-
-    suspend fun text(path: String, server: String? = null): String = withContext(Dispatchers.IO) {
-        if (server == null) return@withContext ask(path) { it.inputStream.reader().readText() }
-        val c = connect("${server.trimEnd('/')}/$path")
-        try { if (c.responseCode != 200) throw IOException("${c.responseCode}"); c.inputStream.reader().readText() } finally { c.disconnect() }
-    }
+    private inline fun <T> ask(address: String, use: (HttpURLConnection) -> T): T = try {
+        val c = connect(address)
+        try {
+            if (c.responseCode != 200) throw IOException("${c.responseCode}")
+            use(c)
+        } finally { c.disconnect() }
+    } catch (e: IOException) { if (e is DownloadError && e.kind == "file") throw e; throw DownloadError("net", e) }
 
     /** Fetches the parts of a file into one file and checks its size and SHA-256. */
     suspend fun download(parts: List<String>, size: Long, sha256: String?, to: File, gate: suspend () -> Unit = {}, onBytes: (Long) -> Unit = {}) = withContext(Dispatchers.IO) {

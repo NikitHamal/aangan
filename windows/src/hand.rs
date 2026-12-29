@@ -106,7 +106,6 @@ impl Hands {
 /// Makes sure that one of our own models is here, or says honestly why not.
 async fn mine(k: &str) -> Result<(), Sorry> {
     if on(|a| a.tools.has(k)) { return Ok(()) }
-    if on(|a| a.tools.tool(k).is_none()) && crate::app::list().await.is_err() { return Err("It could not be downloaded: the site that Aangan downloads from does not answer. Tell the reader that, and help without it.".into()) }
     if need(k, false).await { Ok(()) } else { Err("It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.".into()) }
 }
 /// Puts a question with one button to the reader.
@@ -223,7 +222,6 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
         "translate_text" => {
             let from = lang_of(text(o, "text")).await;
             if on(|a| translate::way(a, &from)).is_none() {
-                if on(|a| a.tools.tool(translate::tool(&from)).is_none()) && crate::app::list().await.is_err() { return Err("The translator could not be downloaded: the site that Aangan downloads from does not answer. Translate it yourself and say so.".into()) }
                 if !can_translate(&from, false).await { return Err("The reader chose no way to translate. Translate it yourself and say so.".into()) }
             }
             let mut out = vec![];

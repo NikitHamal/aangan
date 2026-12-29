@@ -48,8 +48,8 @@ class Heard(val words: IntArray, val text: String)
 
 /** The engines that work on the device. Each downloads when asked for, runs on its own thread and leaves memory when it rests. */
 object Tools {
-    class Part(val name: String, val parts: List<String>, val size: Long, val sha256: String)
-    class Tool(val id: String, val credit: String, val link: String, val files: List<Part>) { val size = files.sumOf { it.size } }
+    class Part(val name: String, val parts: List<String>, /** where it downloads from */ val urls: List<String>, val bundled: Boolean, val size: Long, val sha256: String)
+    class Tool(val id: String, val credit: String, val link: String, val files: List<Part>) { /** bytes to download */ val size = files.filter { !it.bundled }.sumOf { it.size } }
 
     private fun kind(id: String) = when (id) { "voice" -> 0; "ear" -> 1; "eye" -> 2; "keys" -> 3; "ne-en", "en-ne" -> 4; else -> 5 }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -64,8 +64,8 @@ object Tools {
     private fun folder(id: String) = File(Net.files, "tool/$id")
 
     private fun read(text: String) = JSONObject(text).getJSONArray("tools").objects().map { o ->
-        Tool(o.getString("id"), o.getString("credit"), o.getString("link"), o.getJSONArray("files").objects().filter { it.optString("for") != "web" }.map { Part(it.getString("name"), it.strings("parts"), it.getLong("size"), it.getString("sha256")) })
-    }.also { known = it }
+        Tool(o.getString("id"), o.getString("credit"), o.getString("link"), o.getJSONArray("files").objects().filter { it.optString("for") != "web" }.map { Part(it.getString("name"), it.strings("parts"), it.strings("urls"), it.optBoolean("bundled"), it.getLong("size"), it.getString("sha256")) })
+    }
 
     /** The translator rewrites weights.bin as fast.bin when it is first opened, and then deletes it. */
     private fun complete(id: String, f: Part): Boolean {
@@ -76,13 +76,21 @@ object Tools {
     private fun complete(tool: Tool) = tool.files.all { complete(tool.id, it) }
 
     fun loadSaved() {
-        val f = File(Net.files, "models.json")
-        if (f.exists()) runCatching { for (tool in read(f.readText())) here[tool.id] = complete(tool) }
+        for (tool in list()) {
+            // What is wholly inside the app is put in its place at once: there is nothing to ask the reader
+            if (tool.size == 0L) for (f in tool.files) if (!complete(tool.id, f)) runCatching { unpack(tool.id, f) }
+            here[tool.id] = complete(tool)
+        }
     }
 
-    suspend fun list(): List<Tool> = known ?: Net.text("models/models.json").let { text ->
-        withContext(Dispatchers.IO) { File(Net.files, "models.json").writeText(text) }
-        read(text)
+    fun list(): List<Tool> = known ?: read(Net.asset("models.json").use { it.reader().readText() }).also { known = it }
+
+    private fun unpack(id: String, f: Part) {
+        val to = File(folder(id), f.name)
+        to.parentFile!!.mkdirs()
+        Net.asset("bundle/$id/${f.name}").use { from -> to.outputStream().use { from.copyTo(it) } }
+        if (to.length() != f.size) throw DownloadError("file")
+        File(to.path + ".ok").writeText(f.sha256)
     }
 
     fun has(id: String) = here[id] == true
@@ -100,10 +108,13 @@ object Tools {
                             val to = File(folder(id), f.name)
                             val start = before
                             File(folder(id), "fast.bin").delete()
-                            Net.download(f.parts.map { "models/$it" }, f.size, f.sha256, to, gate) { n -> val p = (start + n).toFloat() / tool.size; if (p - shown > .005f) { shown = p; scope.launch { if (id in coming) { coming[id] = p; onPart(p) } } } }
-                            File(to.path + ".ok").writeText(f.sha256)
+                            if (f.bundled) withContext(Dispatchers.IO) { unpack(id, f) } else {
+                                val at = if (Net.mirror.isEmpty()) f.urls else f.parts.map { "${Net.mirror}models/$it" }
+                                Net.download(at, f.size, f.sha256, to, gate) { n -> val p = (start + n).toFloat() / tool.size; if (p - shown > .005f) { shown = p; scope.launch { if (id in coming) { coming[id] = p; onPart(p) } } } }
+                                File(to.path + ".ok").writeText(f.sha256)
+                            }
                         }
-                        before += f.size
+                        if (!f.bundled) before += f.size
                     }
                     here[id] = true
                 } finally { coming.remove(id); jobs.remove(id) }

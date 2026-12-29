@@ -16,22 +16,22 @@ Curriculum-aligned content exists: every student has the government textbooks, a
 | | |
 |---|---|
 | Devices | any Android phone since 2014, any PC with Windows 7 or later, any current browser |
-| Internet | once for each tool; none after that. With the school server, none in the classroom |
+| Internet | once for each tool; none after that. |
 | To read, hear and look up a page | 16 MB of downloads |
 | To translate without internet | 190 MB more for each direction |
 | Running cost of the site | static files, on Cloudflare Pages' free plan |
-| Running cost in a school | one old computer as the server |
+| Running cost in a school | none |
 
-There are no accounts and no servers that grow with the number of readers, so a thousand schools cost the same to serve as one.
+There are no accounts and no servers of ours that grow with the number of readers, so a thousand schools cost the same to serve as one.
 
 ## How it grows
 
 1. **Now:** the checks in [validation.md](validation.md), with a few teachers and students.
-2. **A municipality:** school servers with every tool on them, so that a school needs no connection. Local governments write their own curriculum and can hand it out as PDFs that Aangan reads.
+2. **A municipality:** tools downloaded once on a school's devices, which then need no connection. Local governments write their own curriculum and can hand it out as PDFs that Aangan reads.
 3. **More languages:** a language of the province can be added when there is a model that its speakers have checked. Each tool is separate, so a voice alone would already be useful.
 
 ## How it lasts
 
 - The code is MIT and runs without us. If we stop, everything already downloaded keeps working, and anyone can host the site from this repository.
-- The voice may not be sold. Money can come from municipalities and partners paying for setting up servers, training and support, not from access.
+- The voice may not be sold. Money can come from municipalities and partners paying for setting up devices, training and support, not from access.
 - Habre costs us nothing, because each user brings their own key, but he depends on Google's terms and prices. Nothing else in the app does.

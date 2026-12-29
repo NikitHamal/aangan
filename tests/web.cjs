@@ -1,8 +1,8 @@
-// Uses the web app the way a student does, with the real models. Run: node tests/web.cjs   (needs Playwright with Chromium, and server/requirements.txt)
+// Uses the web app the way a student does, with the real models. Run: node tests/web.cjs   (needs Playwright with Chromium)
 const { chromium } = require('playwright'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
 const gemini = require('./gemini.cjs'), shots = process.env.SHOTS;
 const root = path.join(__dirname, '..'), port = 8300 + Math.floor(Math.random() * 500), at = `http://127.0.0.1:${port}/`, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aangan-'));
-const server = spawn('python3', [path.join(root, 'server/run.py'), port], { stdio: 'ignore' }), problems = [], wait = ms => new Promise(r => setTimeout(r, ms));
+const server = spawn(process.execPath, [path.join(__dirname, 'serve.cjs'), port], { stdio: 'ignore' }), problems = [], wait = ms => new Promise(r => setTimeout(r, ms));
 const watch = (p, name) => { p.setDefaultTimeout(15000); p.on('pageerror', e => problems.push(name + ': ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_INTERNET|Failed to fetch|status of 4(00|29)/.test(m.text()) && problems.push(name + ': ' + m.text())); };
 const step = async (name, f) => { const t = Date.now(); await f(); console.log('ok', name, Date.now() - t + ' ms'); };
 const SAID = 'पानी समुद्रमा पुग्छ ।';

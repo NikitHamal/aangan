@@ -1,5 +1,5 @@
 //! The app: what is open, what is on its way, and the frame around every screen. Nothing here knows about Windows.
-use crate::{docs::*, net::{Broken, Source}, screens::*, store::*, task::{self, on, Tasks}, teacher::Teach, tools::{Tools, Wake}, ui::{canvas::*, kit::{palette, Palette}, text::*, *}, work::Works};
+use crate::{docs::*, net::Source, screens::*, store::*, task::{self, Tasks}, teacher::Teach, tools::{Tools, Wake}, ui::{canvas::*, kit::{palette, Palette}, text::*, *}, work::Works};
 use std::{collections::HashMap, path::{Path, PathBuf}, rc::Rc, sync::mpsc::{channel, Receiver, Sender}};
 
 type Done = Box<dyn FnOnce(&mut App) + Send>;
@@ -32,7 +32,7 @@ pub struct App {
     sheet: Option<Sheet>, last_sheet: Option<Sheet>, note: Option<(String, f64)>,
     pub writings: HashMap<Id, Rc<parts::Writing>>, pub faces: HashMap<Id, face::Face>, pub boards: HashMap<Id, board::Seen>,
     /// Something is being opened.
-    pub opening: bool, /** the address in a list that is being opened */ pub opening_of: String,
+    pub opening: bool, /** the address in a list that is being opened */ pub opening_of: String, /** set by the tests only */ pub mirror: String,
     pub start: usize, pub find: words::Find, pub chat: teacher::Chat,
     /// The page that was open last.
     pub last: Option<(String, usize)>,
@@ -44,14 +44,12 @@ impl App {
         let jobs = Jobs { tx, wake: wake.clone() };
         let state = State::load(dir);
         let first = if state.ready { View::Pages } else { View::Start };
-        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), start: 0, find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
-        a.refresh();
+        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), mirror: String::new(), start: 0, find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
         Teach::begin(&mut a);
         a
     }
-    pub fn source(&self) -> Source { Source { server: self.state.server.clone() } }
+    pub fn source(&self) -> Source { Source { mirror: self.mirror.clone() } }
     /// Asks for the list of tools.
-    pub fn refresh(&mut self) { self.tasks.start(async { let _ = list().await; }); }
 
     // Where the reader is. Tabs replace each other; everything else is laid on top and taken off again.
     pub fn go(&mut self, view: View) {
@@ -197,13 +195,6 @@ impl App {
     }
 }
 
-/// The list of tools, asked for when it is not here yet.
-pub async fn list() -> Result<(), Broken> {
-    let from = on(|a| a.source());
-    let r = task::away(move || from.text("models/models.json")).await;
-    if let Ok(s) = &r { on(|a| a.tools.fetched(s)) }
-    r.map(|_| ())
-}
 fn tab_of(v: &View) -> Option<&'static str> { match v { View::Pages => Some("pages"), View::Words => Some("words"), View::Teacher => Some("teacher"), View::Settings => Some("settings"), _ => None } }
 /// The name of a screen, as the teacher knows it.
 pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Practise(_) => "practice", View::Start => "start", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }

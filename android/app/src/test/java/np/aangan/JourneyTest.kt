@@ -28,7 +28,7 @@ import kotlin.concurrent.thread
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class JourneyTest {
     @get:Rule(order = 0) val site = object : org.junit.rules.ExternalResource() {
-        override fun before() { State.server = "http://127.0.0.1:${server.localPort}/"; State.ready = false; State.app = "en"; State.both = false; Overlay.note = null; Overlay.clear(); Nav.stack.clear(); Tools.loadSaved(); Words.load() }
+        override fun before() { Net.mirror = "http://127.0.0.1:${server.localPort}/"; State.ready = false; State.app = "en"; State.both = false; Overlay.note = null; Overlay.clear(); Nav.stack.clear(); Tools.loadSaved(); Words.load() }
         override fun after() { Nav.stack.clear(); Tools.rest() }
     }
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
@@ -71,7 +71,7 @@ class JourneyTest {
         tap(t("bring.text")); rule.onNode(hasSetTextAction()).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
         wait("the text") { Nav.now is Route.Read && there("बिरालो सुत्यो।") }
         rule.onAllNodesWithText("घरमा पानी", true)[1].performTouchInput { click(Offset(20f, height / 2f)) }
-        wait("the word") { Overlay.sheet != null && there(t("dict.get")) }; tap(t("dict.get")); tap(t("tool.get", "size" to "639 KB".let { sizeText(639069) }))
+        wait("the word") { Overlay.sheet != null }  // the dictionary came inside the app
         wait("the meaning") { there("house", true) || there("home", true) }; tap(t("word.save")); shot("$tag-8-word"); assertTrue(Words.has("घर"))
         rule.runOnUiThread { Nav.go(Route.Words) }; wait("my words") { there("घर") }; shot("$tag-9-words")
         rule.onNode(hasSetTextAction()).performTextInput("water"); wait("results") { there("पानी") }; shot("$tag-10-search")
@@ -130,7 +130,7 @@ class JourneyTest {
             fun fetched(vararg ids: String) { var done = false; rule.runOnUiThread { kotlinx.coroutines.MainScope().launch { for (x in ids) Tools.get(x); done = true } }; wait("the models", 60000) { done } }
             fetched("voice", "ear", "eye")
             tell("use", "say", obj("text" to "नमस्ते। Good morning."), "o1"); assertEquals("Said.", answer("o1"))
-            tell("use", "open_link", obj("address" to State.server + "front"), "o2"); assertTrue("A headline" in answer("o2")); wait("the sheet") { Overlay.sheet?.title == t("found.title") }; shot("$tag-26-found")
+            tell("use", "open_link", obj("address" to Net.mirror + "front"), "o2"); assertTrue("A headline" in answer("o2")); wait("the sheet") { Overlay.sheet?.title == t("found.title") }; shot("$tag-26-found")
             tell("use", "open_link", obj("result" to 3), "o3"); assertTrue("Snow" in answer("o3")); wait("the article") { Overlay.sheet == null && there("Snow melts", true) }
             tell("use", "listen", obj("expected" to "पानी पर्छ"), "o4"); wait("our ear") { Teacher.call!!.busy == "listen" }
             val voice = kotlinx.coroutines.runBlocking { Tools.say("पानी पर्छ ।", "ne", .9f) }.pcm
@@ -183,7 +183,7 @@ class JourneyTest {
         val english = run { Translate.paragraph("(क) पानी कहाँबाट आउँछ? बादल कसरी बन्छ?", "ne") }
         assertTrue(english, "water" in english.lowercase() && "cloud" in english.lowercase())
         run { Tools.rest(); assertTrue(Translate.paragraph("मेरो घर ठूलो छ।", "ne").contains("house")) }  // opens again from the rewritten weights
-        val article = run { Bring.link(rule.activity, State.server + "story") }
+        val article = run { Bring.link(rule.activity, Net.mirror + "story") }
         assertEquals("Snow", article.title); assertEquals(2, article.pages[0].paras.size)
         rule.runOnUiThread { State.both = true; State.ready = true; Nav.go(Route.Pages); Nav.go(Route.Read(doc.id)) }
         rule.waitForIdle(); wait("the translation", 20000) { doc.pages[0].paras.all { it.tr != null } }; shot("phone-13-translated")

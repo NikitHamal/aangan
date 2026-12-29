@@ -1,9 +1,23 @@
 // Builds the shared C++ core and, for Windows, the icon and manifest.
 use std::{env, path::Path, process::Command};
 
+/// Packs the files that travel inside the program, or it would be too large for the site to hand out.
+fn pack(root: &Path) {
+    let models = root.join("web/models");
+    let out = env::var("OUT_DIR").unwrap();
+    let wide = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap() == "64";
+    let library: [&str; 2] = if wide { ["pdf/x64.dll", "pdf/x64-old.dll"] } else { ["pdf/x86.dll", "pdf/x86-old.dll"] };
+    for name in ["voice/frontend.json", "voice/en_lexicon.bin", "keys/vocab.json", "keys/config.json", "keys/lex_ne.tsv", "keys/direct_ne.tsv", "dict/words.tsv"].iter().chain(&library) {
+        let data = std::fs::read(models.join(name)).expect(name);
+        std::fs::write(Path::new(&out).join(name.replace('/', "-")), miniz_oxide::deflate::compress_to_vec(&data, 9)).unwrap();
+        println!("cargo:rerun-if-changed={}", models.join(name).display());
+    }
+}
+
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
     let core = root.join("core");
+    pack(&root);
     let target = env::var("TARGET").unwrap();
     let windows = target.contains("windows");
     let gcc = if target.starts_with("i686") { "i686-w64-mingw32" } else { "x86_64-w64-mingw32" };

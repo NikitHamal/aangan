@@ -9,6 +9,9 @@
    "files": [
     {
      "name": "model.q8_0.gguf",
+     "urls": [
+      "https://huggingface.co/NikitHamal/sakhiya-2-lite-bi/resolve/d71e0408b7cae9a1b3ed8f49666a989c15b72766/model.q8_0.gguf"
+     ],
      "parts": [
       "voice/model.q8_0.gguf"
      ],
@@ -17,6 +20,7 @@
     },
     {
      "name": "frontend.json",
+     "bundled": true,
      "parts": [
       "voice/frontend.json"
      ],
@@ -25,6 +29,7 @@
     },
     {
      "name": "en_lexicon.bin",
+     "bundled": true,
      "parts": [
       "voice/en_lexicon.bin"
      ],
@@ -41,6 +46,9 @@
    "files": [
     {
      "name": "model.q8_0.gguf",
+     "urls": [
+      "https://huggingface.co/NikitHamal/shrota-swara/resolve/6bdb077a5cf2586e59779b977f714cfacedc865a/model.q8_0.gguf"
+     ],
      "parts": [
       "ear/model.q8_0.gguf.0",
       "ear/model.q8_0.gguf.1"
@@ -58,6 +66,9 @@
    "files": [
     {
      "name": "det.f16.gguf",
+     "urls": [
+      "https://huggingface.co/NikitHamal/glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/det.f16.gguf"
+     ],
      "parts": [
       "eye/det.f16.gguf"
      ],
@@ -66,6 +77,9 @@
     },
     {
      "name": "glyph-core.q8_0.gguf",
+     "urls": [
+      "https://huggingface.co/NikitHamal/glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/glyph-core.q8_0.gguf"
+     ],
      "parts": [
       "eye/glyph-core.q8_0.gguf"
      ],
@@ -82,6 +96,9 @@
    "files": [
     {
      "name": "model.q8_0.gguf",
+     "urls": [
+      "https://huggingface.co/NikitHamal/transliteration-lm/resolve/ac9a8b83b795b9c981a8db4250cb46d893c03b25/v7_ultra_tiny/model.q8_0.gguf"
+     ],
      "parts": [
       "keys/model.q8_0.gguf"
      ],
@@ -90,6 +107,7 @@
     },
     {
      "name": "vocab.json",
+     "bundled": true,
      "parts": [
       "keys/vocab.json"
      ],
@@ -98,6 +116,7 @@
     },
     {
      "name": "config.json",
+     "bundled": true,
      "parts": [
       "keys/config.json"
      ],
@@ -106,6 +125,7 @@
     },
     {
      "name": "lex_ne.tsv",
+     "bundled": true,
      "parts": [
       "keys/lex_ne.tsv"
      ],
@@ -114,6 +134,7 @@
     },
     {
      "name": "direct_ne.tsv",
+     "bundled": true,
      "parts": [
       "keys/direct_ne.tsv"
      ],
@@ -167,6 +188,9 @@
     {
      "name": "index.txt",
      "for": "app",
+     "urls": [
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/index.txt"
+     ],
      "parts": [
       "ne-en/index.txt"
      ],
@@ -175,6 +199,18 @@
     },
     {
      "name": "weights.bin",
+     "urls": [
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.0",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.1",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.2",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.3",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.4",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.5",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.6",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.7",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.8",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/weights.bin.9"
+     ],
      "parts": [
       "ne-en/weights.bin.0",
       "ne-en/weights.bin.1",
@@ -192,6 +228,9 @@
     },
     {
      "name": "pieces.json",
+     "urls": [
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/ne-en/pieces.json"
+     ],
      "parts": [
       "ne-en/pieces.json"
      ],
@@ -245,6 +284,9 @@
     {
      "name": "index.txt",
      "for": "app",
+     "urls": [
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/index.txt"
+     ],
      "parts": [
       "en-ne/index.txt"
      ],
@@ -253,6 +295,18 @@
     },
     {
      "name": "weights.bin",
+     "urls": [
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.0",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.1",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.2",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.3",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.4",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.5",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.6",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.7",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.8",
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/weights.bin.9"
+     ],
      "parts": [
       "en-ne/weights.bin.0",
       "en-ne/weights.bin.1",
@@ -270,6 +324,9 @@
     },
     {
      "name": "pieces.json",
+     "urls": [
+      "https://huggingface.co/NikitHamal/aangan/resolve/main/en-ne/pieces.json"
+     ],
      "parts": [
       "en-ne/pieces.json"
      ],
@@ -286,6 +343,7 @@
    "files": [
     {
      "name": "words.tsv",
+     "bundled": true,
      "parts": [
       "dict/words.tsv"
      ],
@@ -305,6 +363,7 @@
     {
      "name": "pdfium.dll",
      "for": "x64",
+     "bundled": true,
      "parts": [
       "pdf/x64.dll"
      ],
@@ -314,6 +373,7 @@
     {
      "name": "pdfium.dll",
      "for": "x86",
+     "bundled": true,
      "parts": [
       "pdf/x86.dll"
      ],
@@ -323,6 +383,7 @@
     {
      "name": "pdfium.dll",
      "for": "x64-old",
+     "bundled": true,
      "parts": [
       "pdf/x64-old.dll"
      ],
@@ -332,6 +393,7 @@
     {
      "name": "pdfium.dll",
      "for": "x86-old",
+     "bundled": true,
      "parts": [
       "pdf/x86-old.dll"
      ],

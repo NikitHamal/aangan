@@ -1,6 +1,6 @@
 //! Downloads and questions to a server. A file is written beside its place, checked, and only then moved there.
 use sha2::{Digest, Sha256};
-use std::{fs, io::{self, Write}, path::Path, sync::{atomic::{AtomicUsize, Ordering}, Arc, Condvar, Mutex, OnceLock}};
+use std::{fs, io::{self, Write}, path::Path, sync::{Arc, Condvar, Mutex, OnceLock}};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Broken { Net, File, Stopped }
@@ -15,38 +15,12 @@ impl Gate {
     pub fn pass(&self) -> bool { let mut g = self.0.0.lock().unwrap(); while g.0 && !g.1 { g = self.0.1.wait(g).unwrap() } !g.1 }
 }
 
-/// Where files come from: the school server when one is set, else the site that answered last, else the others.
+/// Where files come from: the addresses in the list of tools. The tests set a mirror that has all of web/ instead.
 #[derive(Clone)]
-pub struct Source { pub server: String }
+pub struct Source { pub mirror: String }
 
 pub fn site() -> &'static serde_json::Value { static ALL: OnceLock<serde_json::Value> = OnceLock::new(); ALL.get_or_init(|| serde_json::from_str(include_str!("../../spec/site.json")).unwrap()) }
-fn sites() -> Vec<&'static str> { site()["sites"].as_array().unwrap().iter().filter_map(|s| s.as_str()).collect() }
-static LAST: AtomicUsize = AtomicUsize::new(0);
-
 impl Source {
-    /// Asks for a path. `take` gets the answer in pieces and says no to stop.
-    fn ask(&self, path: &str, take: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Broken> {
-        if !self.server.is_empty() { return get(&format!("{}/{path}", self.server.trim_end_matches('/')), take).map_err(|_| Broken::Net) }
-        let (all, first) = (sites(), LAST.load(Ordering::Relaxed));
-        for i in 0..all.len() {
-            let site = (first + i) % all.len();
-            let mut got = false;
-            match get(&format!("{}{path}", all[site]), &mut |b| { got = true; take(b) }) {
-                Ok(()) => { LAST.store(site, Ordering::Relaxed); return Ok(()) }
-                // Bytes already written cannot be taken back, so another site may only be asked when there were none
-                Err(_) if got => return Err(Broken::Net),
-                Err(_) => {}
-            }
-        }
-        Err(Broken::Net)
-    }
-
-    pub fn text(&self, path: &str) -> Result<String, Broken> {
-        let mut all = Vec::new();
-        self.ask(path, &mut |b| { all.extend_from_slice(b); all.len() < 16 << 20 })?;
-        String::from_utf8(all).map_err(|_| Broken::File)
-    }
-
     /// Fetches the parts of a file into one file and checks its size and SHA-256.
     pub fn download(&self, parts: &[String], size: u64, sha256: &str, to: &Path, gate: &Gate, on: &mut dyn FnMut(u64)) -> Result<(), Broken> {
         let half = crate::store::plus(to, ".part");
@@ -60,7 +34,7 @@ impl Source {
                 loop {
                     let mut wrong = None;
                     let mut skip = (at - from) as usize; // after a broken connection the part comes again, and what is here already is passed over
-                    let r = self.ask(part, &mut |b| {
+                    let r = get(part, &mut |b| {
                         if !gate.pass() { wrong = Some(Broken::Stopped); return false }
                         let old = skip.min(b.len());
                         skip -= old;
@@ -73,7 +47,7 @@ impl Source {
                         true
                     });
                     if let Some(w) = wrong { return Err(w) }
-                    match r { Ok(()) => break, Err(e) => { tries += 1; if at == from || tries > 3 { return Err(e) } std::thread::sleep(std::time::Duration::from_millis(700 * tries)) } }
+                    match r { Ok(()) => break, Err(_) => { tries += 1; if at == from || tries > 3 { return Err(Broken::Net) } std::thread::sleep(std::time::Duration::from_millis(700 * tries)) } }
                 }
             }
             drop(out);

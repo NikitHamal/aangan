@@ -1,6 +1,6 @@
-//! Settings: languages, look, downloads and the school server.
+//! Settings: languages, look and downloads.
 use super::*;
-use crate::{app::*, net::Source, store::*, task::{away, on}, tools::Tool, ui::{canvas::*, kit::*}, work};
+use crate::{app::*, store::*, tools::Tool, ui::{canvas::*, kit::*}, work};
 
 pub fn setting<T: Clone + PartialEq + 'static>(app: &mut App, key: &'static str, options: Vec<(T, String)>, now: &T, f: impl Fn(&mut App, T) + 'static) -> El {
     let (n, s) = (app.name(t(key)), app.segments(id(("set", key)), options, now, f));
@@ -18,34 +18,15 @@ pub fn view(app: &mut App) -> El {
     kids.push(setting(app, "set.online", two(), &online, |a, v| { a.state.online = v; a.state.save() }));
     let head = |app: &App, k: &str| app.head(t(k)).pads([0.0, 20.0, 0.0, 0.0]);
     kids.push(head(app, "set.tools"));
-    for tool in app.tools.list.clone() { kids.push(tool_row(app, &tool)) }
+    for tool in app.tools.list.clone().into_iter().filter(|t| t.size > 0) { kids.push(tool_row(app, &tool)) }
     kids.push(app.fine(t("set.voice.note")));
     kids.push(head(app, "set.storage"));
     kids.push(app.lead(tf("set.storage.text", &[("n", number(app.docs.count()))])));
-    kids.push(head(app, "set.server"));
-    kids.push(app.lead(t("set.server.text")));
-    let first = app.state.server.trim_end_matches('/').to_string();
-    let f = app.field(id("server"), Field { name: t("set.server"), hint: "http://192.168.1.10:8000".into(), first, enter: Some(act(server)), ..Field::default() }, |_, _| {});
-    let save = app.button(id("server save"), t("save"), Btn::Plain, None, server);
-    kids.push(row(10.0, vec![f.grow(), save]).full());
     kids.push(head(app, "set.about"));
     kids.push(app.lead(t("set.about.text")));
     kids.push(app.fine(format!("Aangan {}", env!("CARGO_PKG_VERSION"))));
     page(app, id("settings"), 760.0, 20.0, kids)
 }
-fn server(app: &mut App) {
-    let s = app.ui.edits.get(&id("server")).map(|e| e.text.split_whitespace().collect::<String>()).unwrap_or_default();
-    let url = if s.is_empty() || s.contains("://") { s } else { format!("http://{s}") };
-    let url = url.trim_end_matches('/').to_string();
-    if url.is_empty() { app.state.server.clear(); app.state.save(); return app.refresh() }
-    let url = format!("{url}/");
-    app.go_on(async move {
-        let from = Source { server: url.clone() };
-        let ok = away(move || from.text("models/models.json").is_ok_and(|s| serde_json::from_str::<serde_json::Value>(&s).is_ok_and(|v| v.is_object()))).await;
-        on(|a| { if ok { a.state.server = url; a.state.save(); a.refresh() } a.say(t(if ok { "set.server.ok" } else { "set.server.bad" })) });
-    });
-}
-
 fn tool_row(app: &mut App, tool: &Tool) -> El {
     let p = app.p;
     let here = app.tools.has(&tool.id);

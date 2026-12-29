@@ -10,6 +10,7 @@ dependencies = [
  "cc",
  "image-webp",
  "jpeg-encoder",
+ "miniz_oxide 0.8.9",
  "png",
  "rustybuzz",
  "serde_json",

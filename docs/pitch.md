@@ -7,7 +7,7 @@ Three minutes, with the product open the whole time. Bring a real textbook.
 3. **Read back (20 s).** Read one sentence aloud and show the words it heard. "It does not mark children. It only offers the missed words again."
 4. **A whole book (20 s).** Open a textbook PDF, choose Translate everything, leave the page, show the work going on.
 5. **Habre (45 s).** Internet on. Call him, ask in Nepali about the page. He opens it, points and draws. "He is optional and needs an adult's own key. Everything you saw before works without him."
-6. **The school (20 s).** Point to the second device, reading from the school server.
+6. **Any device (20 s).** Show the same page on a second device, in the Windows or web app.
 
 ## By the judging criteria
 
@@ -15,8 +15,8 @@ Three minutes, with the product open the whole time. Bring a real textbook.
 |---|---|
 | Problem understanding, 15 | the content exists but cannot be used alone: [impact.md](impact.md) |
 | Innovation, 25 | any page becomes a lesson that speaks, offline; small Nepali models on the device; a teacher who can use the app he lives in |
-| Feasibility, 20 | works on Android 5 and Windows 7, one connection per school, free hosting: [architecture.md](architecture.md) |
-| Prototype, 15 | three working apps and a server, tested: [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| Feasibility, 20 | works on Android 5 and Windows 7, one download per device, free hosting: [architecture.md](architecture.md) |
+| Prototype, 15 | three working apps, tested: [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Social impact, 15 | [impact.md](impact.md) |
 | Sustainability, 10 | no cost per user, open code: [impact.md](impact.md) |
 

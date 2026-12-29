@@ -1,4 +1,4 @@
-// Settings: languages, look, downloads and the school server.
+// Settings: languages, look and downloads.
 import * as docs from '../docs.js';
 import * as tools from '../tools.js';
 import * as jobs from '../jobs.js';
@@ -22,13 +22,6 @@ export default async function settings() {
     if (jobs.find('download', tool.id)) row.querySelector('.button').click();
     return row;
   }));
-  const address = el('input', { type: 'url', value: state.server, placeholder: 'http://192.168.1.10:8000', autocomplete: 'off', 'aria-label': t('set.server') });
-  const connect = el('form', { class: 'connect', onsubmit: async e => {
-    e.preventDefault();
-    const url = address.value.trim().replace(/\/+$/, '');
-    if (!url) return set({ server: '' });
-    try { const r = await fetch(url + '/models/models.json'); if (!r.ok) throw new Error(r.status); await r.json(); set({ server: url }); say(t('set.server.ok')); } catch { say(t('set.server.bad')); }
-  } }, address, el('button', { type: 'submit', class: 'button' }, t('save')));
   const view = el('div', { class: 'page narrow settings' }, el('header', { class: 'top' }, el('h1', {}, t('nav.settings'))),
     pick(t('set.app'), [['ne', 'नेपाली'], ['en', 'English']], 'app'),
     pick(t('set.theme'), [['auto', t('set.auto')], ['light', t('set.light')], ['dark', t('set.dark')]], 'theme'),
@@ -37,8 +30,6 @@ export default async function settings() {
     pick(t('set.online'), [[true, t('set.on')], [false, t('set.off')]], 'online'),
     el('section', {}, el('h2', {}, t('set.tools')), rows, el('p', { class: 'fine' }, t('set.voice.note'))),
     el('section', {}, el('h2', {}, t('set.storage')), el('p', {}, t('set.storage.text', { n: docs.list().length }))),
-    // A page on https may not call a plain http address, so the public site cannot offer this; the apps can
-    location.protocol === 'http:' && el('section', {}, el('h2', {}, t('set.server')), el('p', {}, t('set.server.text')), connect),
     el('section', {}, el('h2', {}, t('set.about')), el('p', {}, t('set.about.text')), el('p', { class: 'fine' }, el('a', { href: '../', target: '_blank' }, 'Aangan'))));
   return { view, title: t('nav.settings') };
 }

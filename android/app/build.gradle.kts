@@ -13,6 +13,7 @@ val shared = layout.buildDirectory.dir("shared")
 abstract class SharedFiles : DefaultTask() {
     @get:InputDirectory abstract val spec: DirectoryProperty
     @get:InputDirectory abstract val art: DirectoryProperty
+    @get:InputDirectory abstract val models: DirectoryProperty
     @get:OutputDirectory abstract val assets: DirectoryProperty
     @get:OutputDirectory abstract val res: DirectoryProperty
 
@@ -21,6 +22,13 @@ abstract class SharedFiles : DefaultTask() {
         for (n in listOf("strings", "icons", "site")) spec.get().file("$n.json").asFile.copyTo(a.resolve("$n.json"))
         spec.get().file("sample/sample.json").asFile.copyTo(a.resolve("sample.json"))
         art.get().file("sample.jpg").asFile.copyTo(a.resolve("sample.jpg"))
+        // The list of tools, and the small files that come inside the app: tools/models.py says which
+        val list = models.get().file("models.json").asFile
+        list.copyTo(a.resolve("models.json"))
+        @Suppress("UNCHECKED_CAST")
+        val tools = (groovy.json.JsonSlurper().parse(list) as Map<String, Any>)["tools"] as List<Map<String, Any>>
+        for (tool in tools) for (f in tool["files"] as List<Map<String, Any>>) if (f["bundled"] == true)
+            a.resolve("bundle/${tool["id"]}/${f["name"]}").also { it.parentFile.mkdirs() }.writeBytes((f["parts"] as List<String>).fold(ByteArray(0)) { all, p -> all + models.get().file(p).asFile.readBytes() })
         val fonts = res.get().asFile.apply { deleteRecursively() }.resolve("font").apply { mkdirs() }
         spec.get().dir("fonts").asFile.listFiles { f -> f.extension == "ttf" }!!.forEach { it.copyTo(fonts.resolve(it.name)) }
     }
@@ -28,6 +36,7 @@ abstract class SharedFiles : DefaultTask() {
 val sharedFiles = tasks.register<SharedFiles>("sharedFiles") {
     spec.set(rootDir.resolve("../spec"))
     art.set(rootDir.resolve("../web/art"))
+    models.set(rootDir.resolve("../web/models"))
 }
 androidComponents.onVariants { v ->
     v.sources.assets?.addGeneratedSourceDirectory(sharedFiles, SharedFiles::assets)
@@ -46,7 +55,7 @@ android {
         applicationId = "np.aangan"
         minSdk = 21
         targetSdk = 36
-        versionCode = 4
+        versionCode = 5
         versionName = rootDir.resolve("../VERSION").readText().trim()
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON") } }
         ndk { abiFilters += (System.getenv("AANGAN_ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64").split(",") }

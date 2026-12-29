@@ -12,7 +12,7 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <!-- Cleartext is needed for a school server, which has a local address and no certificate -->
+    <!-- Cleartext is needed for articles on sites that have no certificate -->
     <application
         android:name=".App"
         android:allowBackup="true"

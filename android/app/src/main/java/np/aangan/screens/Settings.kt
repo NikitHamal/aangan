@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,24 +11,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import np.aangan.Ask
 import np.aangan.core.*
 import np.aangan.ui.*
-import org.json.JSONObject
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> Setting(name: String, options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) = FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Text(name, Type.name, modifier = Modifier.padding(end = 24.dp)); Segments(options, chosen, onPick = onPick) }
 
-/** Settings: languages, look, downloads and the school server. */
+/** Settings: languages, look and downloads. */
 @Composable
 fun SettingsScreen() {
     val scope = rememberCoroutineScope()
-    var tools by remember { mutableStateOf(emptyList<Tools.Tool>()) }
-    LaunchedEffect(State.server) { runCatching { tools = Tools.list() } }
+    val tools = remember { Tools.list().filter { it.size > 0 } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
             Title(t("nav.settings"))
@@ -43,17 +39,6 @@ fun SettingsScreen() {
             Text(t("set.voice.note"), Type.compact, palette.third)
             Head(t("set.storage"), Modifier.padding(top = 20.dp))
             Lead(t("set.storage.text", "n" to Docs.list.size))
-            Head(t("set.server"), Modifier.padding(top = 20.dp))
-            Lead(t("set.server.text"))
-            var address by remember { mutableStateOf(State.server) }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Field(null, address, Modifier.weight(1f), name = t("set.server"), hint = "http://192.168.1.10:8000", options = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)) { address = it }
-                Button(t("save")) { scope.launch {
-                    val url = address.trim().trimEnd('/').let { if (it.isEmpty() || "://" in it) it else "http://$it" }
-                    if (url.isEmpty()) { State.server = ""; return@launch }
-                    try { JSONObject(Net.text("models/models.json", url)); State.server = "$url/"; address = url; Overlay.say(t("set.server.ok")) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Overlay.say(t("set.server.bad")) }
-                } }
-            }
             Head(t("set.about"), Modifier.padding(top = 20.dp))
             Lead(t("set.about.text"))
             val context = androidx.compose.ui.platform.LocalContext.current

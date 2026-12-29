@@ -8,10 +8,10 @@
            │            └──── core/src ─┘   C++: voice, ear, eye, keys, translation, page finding
       WebAssembly           │
            └──── core/js ───┘                pages, sentences, articles, word lookup, Habre, board, avatar
-           └── site: app/ models/ downloads/ ── Cloudflare Pages, or server/ in the school
+           └── site: app/ models/ downloads/ ── Cloudflare Pages
 ```
 
-The site is a folder of static files. The native apps read `models/models.json` from it and download the tools it lists. The school server hands out that same folder over local Wi-Fi, so an app needs only a different address.
+The site is a folder of static files, and the web app downloads its tools from it. **The native apps need no site.** `web/models/models.json` is built into them, with the small data files (about 11 MB, and PDFium on Windows). The large models come straight from public Hugging Face repositories, each pinned to a revision and checked by SHA-256; `tools/models.py` holds the addresses.
 
 ## Decisions
 
@@ -23,19 +23,19 @@ The site is a folder of static files. The native apps read `models/models.json` 
 
 **Our own engine for translation in the apps.** ONNX Runtime would make each app several times larger, and its current versions no longer support Windows 7. `core/src/translate.cpp` runs the same weights. The browser uses ONNX Runtime Web.
 
-**IndexedDB for storage, not the Cache API.** A school server is reached at `http://192.168.x.x`, where browsers switch off the Cache API, `crypto.subtle`, the camera and the microphone. Files, reading and translation still work there. Scanning and speaking need the https site or one of the native apps.
+**IndexedDB for storage, not the Cache API.** On a plain `http` address browsers switch off the Cache API, `crypto.subtle`, the camera and the microphone. Files, reading and translation still work there. Scanning and speaking need the https site or one of the native apps.
 
-**Web articles need help in a browser.** A page may not read another site, so `functions/api/page.js` on Cloudflare, or the school server, fetches the article. The native apps fetch it themselves.
+**Web articles need help in a browser.** A page may not read another site, so `functions/api/page.js` on Cloudflare fetches the article. The native apps fetch it themselves.
 
 **Rust for Windows, not Blood.** We wanted to try Blood. Its Windows interface needs Windows 10 and Direct3D 12, and the school computers we want to reach run Windows 7 on old graphics. Rust 1.77.2 is the last version whose programs start on Windows 7. The app paints with the processor and needs nothing installed.
 
-**PDF on Windows.** Windows 7 has nothing that opens a PDF, so the app downloads PDFium when the first one is opened. The current PDFium needs Windows 10; older systems get the last build that runs on them.
+**PDF on Windows.** Windows 7 has nothing that opens a PDF, so the program carries PDFium and puts it beside its data. The current PDFium needs Windows 10; older systems get the last build that runs on them.
 
 **Long work.** Reading or translating a whole document and downloads are jobs with a name, progress, pause and cancel, shown above every screen. Two jobs that need the processor wait for each other. On Android a foreground service with a notification keeps them going when the app is out of sight. On Windows they go on while the window is minimised.
 
 ## Privacy
 
-No accounts, analytics or cookies. Pages, photos, recordings, notes and words stay on the device. The apps make requests only for files from the site or the school server, for an article or news the reader asked for (themselves, or through Habre: then the search goes straight to the newspapers' own feeds or to Wikipedia), and for two things that a reader has to switch on:
+No accounts, analytics or cookies. Pages, photos, recordings, notes and words stay on the device. The apps make requests only for tool files (the web app: from its own site; the native apps: from Hugging Face), for an article or news the reader asked for (themselves, or through Habre: then the search goes straight to the newspapers' own feeds or to Wikipedia), and for two things that a reader has to switch on:
 
 - **Translation over the internet** sends the paragraph to MyMemory.
 - **Habre** sends what is said, written and shown to Google, with the reader's own key: [teacher.md](teacher.md).

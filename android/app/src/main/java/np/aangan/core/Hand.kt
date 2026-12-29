@@ -105,7 +105,6 @@ object Hand {
     /** Makes sure that one of our own models is here, or says honestly why not. */
     private suspend fun own(id: String) {
         if (Tools.has(id)) return
-        try { Tools.list() } catch (_: java.io.IOException) { throw Sorry("It could not be downloaded: the site that Aangan downloads from does not answer. Tell the reader that, and help without it.") }
         if (!need(id)) throw Sorry("It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.")
     }
     /** Puts a question with one button to the reader. */
@@ -199,7 +198,6 @@ object Hand {
             val text = o.getString("text")
             val from = Tools.ask("langOf", text) as String
             if (Translate.way(from) == null) {
-                try { Tools.list() } catch (_: java.io.IOException) { throw Sorry("The translator could not be downloaded: the site that Aangan downloads from does not answer. Translate it yourself and say so.") }
                 if (!canTranslate(from)) throw Sorry("The reader chose no way to translate. Translate it yourself and say so.")
             }
             obj("translation" to paras(cut(text, 4000)).map { Translate.paragraph(it, Tools.ask("langOf", it) as String) }.joinToString("\n\n"))

@@ -1,7 +1,7 @@
 // What this device remembers: choices, reading progress and nothing about who is reading.
 import { place } from './net.js';
 const KEY = 'aangan', here = place.base;
-const start = { app: 'ne', theme: 'auto', both: false, online: false, slow: false, notify: false, voice: 'Leda', model: 'gemini-helium', server: '', ready: false };
+const start = { app: 'ne', theme: 'auto', both: false, online: false, slow: false, notify: false, voice: 'Leda', model: 'gemini-helium', ready: false };
 export const state = { ...start };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
 
@@ -17,12 +17,11 @@ export function apply() {
   const dark = state.theme === 'dark' || (state.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.lang = state.app;
-  place.base = state.server ? state.server.replace(/\/*$/, '/') : here;
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', apply);
 
 let texts = { en: {}, ne: {} };
-/** What this site offers: { sites, teacher }. */
+/** What this site offers: { teacher }. */
 export const site = {};
 export const loadTexts = async () => { [texts] = await Promise.all([fetch(new URL('data/strings.json', here)).then(r => r.json()), fetch(new URL('data/site.json', here)).then(r => r.json()).then(s => Object.assign(site, s), () => {})]); };
 const digits = s => String(s).replace(/\d/g, d => '०१२३४५६७८९'[d]);

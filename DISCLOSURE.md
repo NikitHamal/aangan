@@ -2,7 +2,7 @@
 
 ## Made during the hackathon
 
-Everything in this repository that is not listed below was written after the hackathon opened on 29 December 2026: the three apps, the site, the school server, the shared logic, the board and the avatar, the native engine for translation, the dictionary's build, the tests and the documents.
+Everything in this repository that is not listed below was written after the hackathon opened on 29 December 2026: the three apps, the site, the shared logic, the board and the avatar, the native engine for translation, the dictionary's build, the tests and the documents.
 
 The first version, made that morning, was a library of picture books. We replaced it the same day with the page reader that is here now. The history shows both.
 
@@ -17,7 +17,7 @@ The first version, made that morning, was a library of picture books. We replace
 | Wiktionary entries, by way of kaikki.org | Wiktionary's authors | `web/models/dict` |
 | ONNX Runtime Web, PDF.js, PDFium | Microsoft, Mozilla, the PDFium authors | `web/engine/{onnx,pdf}`, `web/models/pdf` |
 | Rough.js, perfect-freehand and dagre, which draw the board; Lucide's line drawings; the Kalam typeface | their authors | `core/third_party/board`, `core/js/pictures.js`, `spec/fonts` |
-| QuickJS, Poppins, Noto Sans Devanagari, Jetpack Compose, Django, Rust crates | their authors | see `core/third_party/README.md`, `android/app/build.gradle.kts`, `windows/Cargo.toml`, `server/requirements.txt` |
+| QuickJS, Poppins, Noto Sans Devanagari, Jetpack Compose, Rust crates | their authors | see `core/third_party/README.md`, `android/app/build.gradle.kts`, `windows/Cargo.toml` |
 
 No model was trained for the event. Two files of inference code received small speed changes, noted in `core/third_party/README.md`.
 

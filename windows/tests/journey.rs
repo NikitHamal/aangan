@@ -37,9 +37,10 @@ impl Walk {
         let dir = std::env::temp_dir().join(format!("aangan-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("state.json"), format!("{{\"app\":\"{}\",\"server\":\"{}/\"}}", std::env::var("AANGAN_LANG").unwrap_or("en".into()), serve())).unwrap();
+        fs::write(dir.join("state.json"), format!("{{\"app\":\"{}\"}}", std::env::var("AANGAN_LANG").unwrap_or("en".into()))).unwrap();
         let told = Rc::new(RefCell::new(vec![]));
-        let app = App::new(&dir, Arc::new(|| {}), Rc::new(Desk { dir: dir.clone(), told: told.clone() }));
+        let mut app = App::new(&dir, Arc::new(|| {}), Rc::new(Desk { dir: dir.clone(), told: told.clone() }));
+        app.mirror = format!("{}/", serve());
         Walk { app, c: Canvas::new((w * scale) as usize, (h * scale) as usize), scale, start: Instant::now(), tag: tag.into(), dir, told }
     }
     fn frame(&mut self) { let now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; self.app.work(now); self.app.frame(&mut self.c, self.scale, now); }
@@ -85,9 +86,8 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     let r = k.page();
     k.wait("the page", |_| r.settled());
     k.shot("04-page");
-    // The dictionary, asked for from a word
-    k.word(1); k.wait("the card", |a| a.sheet() > 0); k.tap(&t("dict.get")); k.wait("the question", |a| a.ui.act_of(&tf("tool.get", &[("size", size_text(a.tools.tool("dict").unwrap().size))])).is_some()); k.shot("05-need");
-    let get = tf("tool.get", &[("size", size_text(k.app.tools.tool("dict").unwrap().size))]); k.tap(&get); k.wait("the dictionary", |a| a.tools.has("dict") && a.sheet() == 0); k.rest(300);
+    // The dictionary came inside the program
+    assert!(k.app.tools.has("dict"));
     k.word(1); k.wait("the meaning", |a| a.ui.act_of(&t("word.save")).is_some()); k.shot("06-word"); k.tap(&t("word.save")); assert_eq!(k.app.words.list().len(), 1); k.key(Key::Escape);
     // A note, another name, a corrected paragraph, a file
     k.tap(&t("page.note")); k.write("Ask about the clouds"); k.key(Key::Escape); assert_eq!(*r.doc.at(0).note.borrow(), "Ask about the clouds");
@@ -98,7 +98,7 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("close")); k.shot("09-pages");
     // Text and a link
     k.tap(&t("bring.text")); k.rest(300); k.write("The hen sits in the yard."); k.shot("10-text"); k.tap(&t("bring.read")); k.wait("the text", |a| a.page().is_some_and(|p| p.settled() && p.doc.from == "text")); k.shot("11-text"); k.key(Key::Escape);
-    k.tap(&t("bring.link")); k.rest(300); k.shot("12-link"); let at = format!("{}story", k.app.state.server); k.write(&at); k.key(Key::Enter); k.wait("the article", |a| a.page().is_some_and(|p| p.settled() && p.doc.from == "link")); k.shot("13-article");
+    k.tap(&t("bring.link")); k.rest(300); k.shot("12-link"); let at = format!("{}story", k.app.mirror); k.write(&at); k.key(Key::Enter); k.wait("the article", |a| a.page().is_some_and(|p| p.settled() && p.doc.from == "link")); k.shot("13-article");
     assert!(k.page().doc.name().contains("rain") && !k.page().doc.at(0).text().contains("News"));
     k.key(Key::Escape);
     assert_eq!(k.app.docs.count(), 3);
@@ -237,7 +237,7 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     macro_rules! answers { ($w:expr) => { { let g = std::cell::RefCell::new(&mut g); move |_: &mut App| g.borrow_mut().seen()["tools"].to_string().contains($w) } } }
     k.has(&["voice", "ear", "eye"]);
     g.say(r#"["use","say",{"text":"नमस्ते। Good morning."}]"#); k.rest(300); k.wait("what was said", answers!("Said."));
-    g.say(&format!(r#"["use","open_link",{{"address":"{}front"}}]"#, k.app.state.server)); k.wait("the headlines", |a| a.sheet() != 0); k.rest(500); k.shot("9-found");
+    g.say(&format!(r#"["use","open_link",{{"address":"{}front"}}]"#, k.app.mirror)); k.wait("the headlines", |a| a.sheet() != 0); k.rest(500); k.shot("9-found");
     g.say(r#"["use","open_link",{"result":3}]"#); k.wait("the article", |a| a.sheet() == 0 && a.page().is_some_and(|p| p.settled() && p.doc.from == "link"));
     // The tests share one microphone, so only one of them speaks into it
     if night { g.say(r#"["use","listen",{"expected":"पानी पर्छ"}]"#); k.wait("our ear", |a| a.teacher.call.as_ref().unwrap().ear.borrow().is_some()); *sound::VOICE.lock().unwrap() = Some(speech("पानी पर्छ ।")); k.wait("the words", answers!("\"heard\"")); assert!(g.seen()["tools"].to_string().contains("\"clear\":\"पानी"), "{}", g.seen()["tools"]); }

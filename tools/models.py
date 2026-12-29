@@ -27,6 +27,34 @@ WINDOWS = [
     {"id": "pdf", "credit": "PDFium", "link": "https://pdfium.googlesource.com/pdfium/", "licence": "BSD 3-Clause and Apache 2.0", "files": {"x64": "x64.dll", "x86": "x86.dll", "x64-old": "x64-old.dll", "x86-old": "x86-old.dll"}},
 ]
 
+# Where the apps get each file. The web app serves its own copies; Android and Windows have no site behind them.
+# The large ones come from public Hugging Face repositories, pinned to a revision so that a later push there changes nothing.
+HF = "https://huggingface.co/NikitHamal/"
+PUBLIC = {
+    "voice/model.q8_0.gguf": "sakhiya-2-lite-bi/resolve/d71e0408b7cae9a1b3ed8f49666a989c15b72766/model.q8_0.gguf",
+    "ear/model.q8_0.gguf": "shrota-swara/resolve/6bdb077a5cf2586e59779b977f714cfacedc865a/model.q8_0.gguf",
+    "eye/det.f16.gguf": "glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/det.f16.gguf",
+    "eye/glyph-core.q8_0.gguf": "glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/glyph-core.q8_0.gguf",
+    "keys/model.q8_0.gguf": "transliteration-lm/resolve/ac9a8b83b795b9c981a8db4250cb46d893c03b25/v7_ultra_tiny/model.q8_0.gguf",
+}
+# The translators have no public copy yet: they are fetched from here, one file for one part of web/models
+TRANSLATORS = HF + "aangan/resolve/main/"
+# The rest is small and goes inside the apps
+BUNDLED = {"voice", "keys", "dict", "pdf"}
+
+
+def source(tool, name, pieces):
+    """How an app gets this file: {"urls": [...]} to download it, {"bundled": True} when it carries it."""
+    if FOR.get(name) == "web":
+        return {}
+    key = f"{tool}/{name}"
+    if key in PUBLIC:
+        return {"urls": [HF + PUBLIC[key]]}
+    if tool in BUNDLED:
+        return {"bundled": True}
+    return {"urls": [TRANSLATORS + str(p.relative_to(MODELS)) for p in pieces]}
+
+
 # The browser runs the ONNX files; the apps have their own engine, which finds the weights with index.txt
 FOR = {"encoder.onnx": "web", "cross.onnx": "web", "next.onnx": "web", "ort-wasm-simd-threaded.wasm": "web", "index.txt": "app"}
 
@@ -51,8 +79,8 @@ else:
         for f in t["files"]:
             pieces = parts(t["id"], f)
             data = b"".join(p.read_bytes() for p in pieces)
-            files.append({"name": f, **({"for": FOR[f]} if f in FOR else {}), "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+            files.append({"name": f, **({"for": FOR[f]} if f in FOR else {}), **source(t["id"], f, pieces), "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         out.append({**t, "files": files})
-    windows = [{**t, "files": [{"name": "pdfium.dll", "for": k, "parts": [f"{t['id']}/{f}"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for k, f in t["files"].items() for data in [(MODELS / t["id"] / f).read_bytes()]]} for t in WINDOWS]
+    windows = [{**t, "files": [{"name": "pdfium.dll", "for": k, "bundled": True, "parts": [f"{t['id']}/{f}"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for k, f in t["files"].items() for data in [(MODELS / t["id"] / f).read_bytes()]]} for t in WINDOWS]
     (MODELS / "models.json").write_text(json.dumps({"format": 1, "tools": out, "windows": windows}, indent=1) + "\n")
     print({t["id"]: sum(f["size"] for f in t["files"] if f.get("for") != "web") for t in out})

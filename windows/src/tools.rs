@@ -94,8 +94,21 @@ impl Model {
 }
 pub fn list(v: &Value) -> Vec<String> { v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(Into::into).collect()).unwrap_or_default() }
 
-#[derive(Clone)] pub struct Part { name: String, parts: Vec<String>, size: u64, sha256: String }
-#[derive(Clone)] pub struct Tool { pub id: String, pub credit: String, pub link: String, files: Vec<Part>, pub size: u64 }
+#[derive(Clone)] pub struct Part { name: String, parts: Vec<String>, /** where it downloads from */ urls: Vec<String>, bundled: bool, size: u64, sha256: String }
+/// The list of tools, and the small files that come inside the program: tools/models.py says which.
+const LIST: &str = include_str!("../../web/models/models.json");
+/// build.rs packed them.
+macro_rules! inside { ($($path:literal),*) => { |name: &str| match name { $($path => Some(&include_bytes!(concat!(env!("OUT_DIR"), "/", $path))[..]),)* _ => None } } }
+fn bundled(tool: &str, f: &Part) -> Option<Vec<u8>> {
+    let small = inside!("voice-frontend.json", "voice-en_lexicon.bin", "keys-vocab.json", "keys-config.json", "keys-lex_ne.tsv", "keys-direct_ne.tsv", "dict-words.tsv");
+    #[cfg(target_pointer_width = "64")]
+    let library = inside!("pdf-x64.dll", "pdf-x64-old.dll");
+    #[cfg(target_pointer_width = "32")]
+    let library = inside!("pdf-x86.dll", "pdf-x86-old.dll");
+    let packed = if tool == "pdf" { library(&f.parts.first()?.replace('/', "-")) } else { small(&format!("{tool}-{}", f.name)) };
+    miniz_oxide::inflate::decompress_to_vec(packed?).ok()
+}
+#[derive(Clone)] pub struct Tool { pub id: String, pub credit: String, pub link: String, files: Vec<Part>, /** bytes to download */ pub size: u64 }
 
 type Job = Box<dyn FnOnce(&Result<Model, String>) + Send>;
 pub struct Tools { dir: PathBuf, pub list: Vec<Tool>, here: HashMap<String, bool>, running: HashMap<String, Sender<Job>> }
@@ -122,9 +135,12 @@ fn read(s: &str) -> Vec<Tool> {
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let build = build();
     ["tools", "windows"].iter().flat_map(|k| v[*k].as_array().into_iter().flatten()).filter_map(|o| {
-        let files: Vec<Part> = o["files"].as_array()?.iter().filter(|p| match p["for"].as_str() { None | Some("app") => true, Some(f) => f == build }).map(|p| Part { name: text(&p["name"]), parts: list(&p["parts"]).iter().map(|x| format!("models/{x}")).collect(), size: p["size"].as_u64().unwrap_or(0), sha256: text(&p["sha256"]) }).collect();
-        (!files.is_empty()).then(|| Tool { id: text(&o["id"]), credit: text(&o["credit"]), link: text(&o["link"]), size: files.iter().map(|f| f.size).sum::<u64>().max(1), files })
+        let files: Vec<Part> = o["files"].as_array()?.iter().filter(|p| match p["for"].as_str() { None | Some("app") => true, Some(f) => f == build }).map(|p| Part { name: text(&p["name"]), parts: list(&p["parts"]), urls: list(&p["urls"]), bundled: p["bundled"] == true, size: p["size"].as_u64().unwrap_or(0), sha256: text(&p["sha256"]) }).collect();
+        (!files.is_empty()).then(|| Tool { id: text(&o["id"]), credit: text(&o["credit"]), link: text(&o["link"]), size: files.iter().filter(|f| !f.bundled).map(|f| f.size).sum::<u64>(), files })
     }).collect()
+}
+fn unpack(tool: &str, f: &Part, to: &Path) -> Result<(), Broken> {
+    write(to, &bundled(tool, f).ok_or(Broken::File)?).and_then(|_| write(&plus(to, ".ok"), f.sha256.as_bytes())).map_err(|_| Broken::File)
 }
 /// The translator rewrites weights.bin as fast.bin when it is first opened, and then deletes it.
 fn is_whole(to: &Path, f: &Part) -> bool { fs::read_to_string(plus(to, ".ok")).is_ok_and(|s| s == f.sha256) && (fs::metadata(to).is_ok_and(|m| m.len() == f.size) || f.name == "weights.bin" && to.with_file_name("fast.bin").exists()) }
@@ -132,14 +148,15 @@ fn is_whole(to: &Path, f: &Part) -> bool { fs::read_to_string(plus(to, ".ok")).i
 impl Tools {
     pub fn load(dir: &Path) -> Tools {
         let mut t = Tools { dir: dir.into(), list: vec![], here: HashMap::new(), running: HashMap::new() };
-        if let Ok(s) = fs::read_to_string(dir.join("models.json")) { t.known(&s) }
+        t.list = read(LIST);
+        for tool in &t.list {
+            let dir = t.folder(&tool.id);
+            // What is wholly inside the program is put in its place at once: there is nothing to ask the reader
+            if tool.size == 0 { let _ = fs::create_dir_all(&dir); for f in &tool.files { let to = dir.join(&f.name); if !is_whole(&to, f) { let _ = unpack(&tool.id, f, &to); } } }
+            t.here.insert(tool.id.clone(), tool.files.iter().all(|f| is_whole(&dir.join(&f.name), f)));
+        }
         t
     }
-    pub fn known(&mut self, s: &str) {
-        self.list = read(s);
-        for tool in &self.list { let dir = self.folder(&tool.id); self.here.insert(tool.id.clone(), tool.files.iter().all(|f| is_whole(&dir.join(&f.name), f))); }
-    }
-    pub fn fetched(&mut self, s: &str) { if read(s).is_empty() { return } let _ = write(&self.dir.join("models.json"), s.as_bytes()); self.known(s) }
     pub fn folder(&self, id: &str) -> PathBuf { self.dir.join("tool").join(if matches!(id, "mind" | "talk" | "face") { "dict" } else { id }) }
     pub fn has(&self, id: &str) -> bool { self.here.get(id) == Some(&true) }
     pub fn arrived(&mut self, id: &str) { self.here.insert(id.into(), true); if id == "dict" { self.running.remove("mind"); } }
@@ -147,16 +164,20 @@ impl Tools {
 
     /// Fetches what is missing. Files that came whole before are kept.
     pub fn download(tool: &Tool, dir: &Path, from: &Source, gate: &Gate, on: &mut dyn FnMut(f32)) -> Result<(), Broken> {
+        fs::create_dir_all(dir).map_err(|_| Broken::File)?;
         let mut before = 0;
         for f in &tool.files {
             if !gate.pass() { return Err(Broken::Stopped) }
             let to = dir.join(&f.name);
             if !is_whole(&to, f) {
                 if f.name == "weights.bin" { let _ = fs::remove_file(dir.join("fast.bin")); }
-                from.download(&f.parts, f.size, &f.sha256, &to, gate, &mut |n| on((before + n) as f32 / tool.size as f32))?;
-                fs::write(plus(&to, ".ok"), &f.sha256).map_err(|_| Broken::File)?;
+                if f.bundled { unpack(&tool.id, f, &to)? } else {
+                    let at = if from.mirror.is_empty() { f.urls.clone() } else { f.parts.iter().map(|p| format!("{}models/{p}", from.mirror)).collect() };
+                    from.download(&at, f.size, &f.sha256, &to, gate, &mut |n| on((before + n) as f32 / tool.size as f32))?;
+                    fs::write(plus(&to, ".ok"), &f.sha256).map_err(|_| Broken::File)?;
+                }
             }
-            before += f.size;
+            if !f.bundled { before += f.size; }
         }
         Ok(())
     }

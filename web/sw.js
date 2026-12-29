@@ -1,5 +1,5 @@
 // Keeps the app's own files so that it opens without a network. Pages and tools are saved by the app itself, not here.
-const SHELL = 'shell-5';
+const SHELL = 'shell-6';
 const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'art/sample.jpg',
   ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'net', 'scan', 'sound', 'state', 'teacher', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
   ...['call', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words'].map(n => `js/screens/${n}.js`),

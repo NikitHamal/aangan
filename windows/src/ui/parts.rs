@@ -60,8 +60,6 @@ impl App {
 /// `patient` it also waits for a download that goes on after the card was closed.
 pub async fn need(key: &str, patient: bool) -> bool {
     if on(|a| a.tools.has(key)) { return true }
-    if on(|a| a.tools.tool(key).is_none()) && (crate::app::list().await.is_err() || on(|a| a.tools.tool(key).is_none())) { on(|a| a.say(t("error.site"))); return false }
-    if on(|a| a.tools.has(key)) { return true }
     let (tell, told) = once::<()>();
     let k = key.to_string();
     on(|a| a.show(t(&format!("tool.{key}")), move |_| tell.tell(()), move |a| {
@@ -82,7 +80,6 @@ pub async fn need(key: &str, patient: bool) -> bool {
 pub async fn can_translate(from: &str, patient: bool) -> bool {
     if on(|a| translate::way(a, from)).is_some() { return true }
     let key = translate::tool(from);
-    if on(|a| a.tools.tool(key).is_none()) { let _ = crate::app::list().await; if on(|a| a.tools.has(key)) { return true } }
     let (tell, told) = once::<()>();
     let choice = Rc::new(Cell::new(0));
     let c = choice.clone();

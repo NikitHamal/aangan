@@ -10,5 +10,3 @@ Before you start: open the app once with internet and download the page reader, 
 6. **Bring a PDF** of a government textbook, open the menu and choose Translate everything. Leave the page. The work goes on above every screen, and can be paused.
 7. **Words.** Type `ghar` with Roman on. Then practise the word you saved.
 8. **Call Habre**, if a key is set up and there is internet. Ask him in Nepali to explain the page. He opens it, points at the words and draws on the board. Leave the call screen: he stays with you.
-
-With a second device on the same Wi-Fi, start `python3 server/run.py`, enter its address in Settings, School server, and download a tool with no internet at all.

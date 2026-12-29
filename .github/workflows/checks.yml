@@ -12,11 +12,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: python3 tools/sync.py --check
-      - run: pip install -r server/requirements.txt
-      - run: python3 manage.py test
-        working-directory: server
       - run: npm install --no-save playwright && npx playwright install --with-deps chromium
       - run: node tests/web.cjs
+      - run: node tests/page.mjs
       - run: node tests/teacher.mjs
       - run: node tests/board.mjs
   core:

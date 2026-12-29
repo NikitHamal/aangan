@@ -11,4 +11,4 @@ First version, for the UDAAN Provincial Hackathon.
 - Habre, an optional teacher to call or write to, with your own Gemini key.
 - Habre uses Aangan's own voice, ear, page reader and translator, finds news and Wikipedia articles, and opens links, photos and files.
 - A hand-drawn board that Habre and you draw on together: flow charts, cycles, graphs, shapes, tables and more. Save it as a picture or as an Excalidraw file.
-- Web, Android 5 and later, Windows 7 and later, and a school server for classrooms without internet.
+- Web, Android 5 and later, Windows 7 and later. The Android and Windows apps need no server of ours.
