@@ -48,9 +48,25 @@ const tests = {
       await p.click('.meaning .button'); await p.click('.sheet .gold');
       await p.waitForSelector('.meaning li');
       assert.match(await p.innerText('.meaning'), /cloud/);
-      await p.click('.meaning .button'); await p.keyboard.press('Escape');
-      await p.goto(at + 'app/#/words'); await p.click('.words-due'); await p.click('.card-of > .gold'); await p.click('.card-of .actions .gold');
+      await p.click('.meaning .button'); await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' });
+      for (const w of ['पानी', 'हिउँ']) {
+        await p.locator('.word', { hasText: w }).first().click();
+        await p.waitForSelector('.meaning li');
+        await p.click('.meaning .button'); await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' });
+      }
+      const dots = () => p.evaluate(() => [...document.querySelectorAll('.practice .dots i')].map(d => d.getAttribute('data-on')));
+      await p.goto(at + 'app/#/words'); await p.click('.words-due'); await p.waitForSelector('.card-of > .gold');
+      assert.deepEqual(await dots(), ['', null, null]);
+      await p.click('.card-of > .gold'); await p.click('.card-of .actions .gold'); await p.waitForSelector('.card-of > .gold');
+      assert.deepEqual(await dots(), ['yes', '', null]);
+      await p.click('.card-of > .gold'); await p.click('.card-of .actions button >> nth=0'); await p.waitForSelector('.card-of > .gold');
+      assert.deepEqual(await dots(), ['yes', 'later', '']);
+      await p.click('.card-of > .gold'); await p.click('.card-of .actions .gold'); await p.waitForSelector('.card-of > .gold');
+      assert.deepEqual(await dots(), ['yes', 'later', 'yes']);
       await p.click('.card-of .gold');
+      await p.waitForSelector('.words-due');
+      await p.click('.words-due'); await p.click('.card-of > .gold'); await p.click('.card-of .actions .gold'); await p.click('.card-of .gold');
+      await p.waitForSelector('.kept');
       assert.equal(await p.locator('.words-due').count(), 0, 'a known word comes back later, not now');
     });
     await step('dictionary, both directions', async () => {
