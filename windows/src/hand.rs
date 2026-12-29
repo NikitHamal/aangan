@@ -24,7 +24,7 @@ fn numbered(p: &Page, most: usize) -> Vec<Value> {
     for (i, x) in p.paras().iter().enumerate() { if left == 0 { break } let s = cut(&x.text, left); left = left.saturating_sub(s.chars().count()); out.push(with(json!({"paragraph": i + 1, "text": s}), json!({"translation": x.tr().map(|t| cut(&t, 600))}))) }
     out
 }
-fn running(a: &App) -> Vec<Value> { a.works.list.iter().map(|w| json!({"work": w.kind, "of": w.name(), "done": if w.kind == "download" { format!("{}%", (w.done.get() * 100.0) as i64) } else { format!("{} of {}", w.done.get() as i64, w.total as i64) }, "state": format!("{:?}", w.state.get()).to_lowercase()})).collect() }
+fn running(a: &App) -> Vec<Value> { a.works.list.iter().map(|w| json!({"work": w.kind, "of": w.name(), "done": if w.kind == "download" { format!("{}%", (w.done.get() * 100.0) as i64) } else { format!("{} of {}", w.done.get() as i64, w.total.get() as i64) }, "state": format!("{:?}", w.state.get()).to_lowercase()})).collect() }
 
 /// One line for the start of a conversation.
 pub fn now(a: &App) -> String {

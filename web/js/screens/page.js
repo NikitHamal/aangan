@@ -133,7 +133,12 @@ export default async function page({ id, extra, go, back }) {
       blocks.push(b);
       return b.view;
     });
-    text.replaceChildren(...nodes, ...(nodes.length ? [] : [el('p', { class: 'lead' }, t('page.empty'))]),
+    text.replaceChildren(...nodes, ...(nodes.length ? [] : [
+      el('p', { class: 'lead' }, t('page.empty')),
+      el('div', { class: 'actions empty-actions' },
+        button(t('again'), () => { p.state = 'new'; draw(); }, { icon: 'again' }),
+        button(t('page.correct'), () => correct(null), { icon: 'write' })),
+    ]),
       p.note && el('button', { type: 'button', class: 'my-note', onclick: note }, icon('write'), el('span', {}, p.note)) || '');
   }
   let ready = null;
@@ -169,10 +174,12 @@ export default async function page({ id, extra, go, back }) {
   }
   const waiting = () => { view.classList.remove('reading'); text.replaceChildren(el('p', { class: 'lead' }, t('page.need')), button(t('page.read'), draw, { kind: 'gold' })); };
   const correct = para => {
-    let value = para.t;
-    const field = writing(value, x => { value = x; }, { label: t('page.correct'), lang: langOf(value) }), box = sheet(t('page.correct'), el('div', { class: 'form' }, field, button(t('save'), async () => {
-      const p = now(), at = p.paras.indexOf(para), fresh = typed(value).map((x, i) => (i ? x : { ...x, b: para.b }));
-      p.paras.splice(at, 1, ...fresh); await docs.save(doc); box.close(); picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation();
+    let value = para ? para.t : '';
+    const field = writing(value, x => { value = x; }, { label: t('page.correct'), lang: para ? langOf(value) : state.app }), box = sheet(t('page.correct'), el('div', { class: 'form' }, field, button(t('save'), async () => {
+      const p = now(), fresh = typed(value).map((x, i) => (i || !para ? x : { ...x, b: para.b }));
+      if (para) { const at = p.paras.indexOf(para); if (at >= 0) p.paras.splice(at, 1, ...fresh); }
+      else p.paras = fresh;
+      await docs.save(doc); box.close(); picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation();
     }, { kind: 'gold' })));
     box.done.then(field.close);
   };

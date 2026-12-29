@@ -19,20 +19,25 @@ import kotlinx.coroutines.sync.withLock
 
 /** Long work that goes on while the reader does something else: kind is read, translate or download. */
 class Work(val kind: String, val of: String, val name: () -> String, total: Float) {
-    enum class Is { waiting, running, paused }
+    enum class Is { waiting, running, paused, failed }
     var state by mutableStateOf(Is.waiting); internal set
     var done by mutableFloatStateOf(0f)
-    val total = total
-    private val open = MutableStateFlow(true)
+    var total by mutableFloatStateOf(total); internal set
+    var reasonKey by mutableStateOf(""); internal set
+    val reason get() = if (reasonKey.isEmpty()) "" else t(reasonKey)
+    internal val open = MutableStateFlow(true)
     private var was = Is.waiting
     internal lateinit var end: Deferred<Unit>
-    fun pause() { if (state != Is.paused) { was = state; state = Is.paused; open.value = false; Jobs.changed() } }
+    internal var rerun: (() -> Unit)? = null
+    fun pause() { if (state == Is.waiting || state == Is.running) { was = state; state = Is.paused; open.value = false; Jobs.changed() } }
     fun resume() { if (state == Is.paused) { state = was; open.value = true; Jobs.changed() } }
-    fun cancel() = end.cancel()
+    fun retry() { if (state == Is.failed) rerun?.invoke() }
+    fun dismiss() { if (state == Is.failed) { Jobs.list -= this; Jobs.changed() } }
+    fun cancel() { if (state == Is.failed) dismiss() else end.cancel() }
     /** Waits here while the work is paused. */
     suspend fun gate() { open.first { it } }
     internal fun begin() { if (state == Is.paused) was = Is.running else state = Is.running }
-    val part get() = done / total
+    val part get() = if (total > 0f) done / total else 0f
 }
 
 /** Reading and translating wait for each other, because they share the processor. Downloads run beside them. */
@@ -40,26 +45,49 @@ object Jobs {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val turn = Mutex()
     val list = mutableStateListOf<Work>()
+    /** Active (non-failed) work for foreground service and wake lock tracking. */
+    val active get() = list.filter { it.state != Work.Is.failed }
     /** The notification follows the work: [np.aangan.WorkService]. */
     var changed: () -> Unit = {}
     /** Tells how a piece of work ended: the key of the text, and the name. */
     var ended: (String, String) -> Unit = { _, _ -> }
-    fun find(kind: String, of: String) = list.find { it.kind == kind && it.of == of }
+    fun find(kind: String, of: String) = list.find { it.kind == kind && it.of == of && it.state != Work.Is.failed }
+
+    internal fun reasonOf(e: Throwable): String = when {
+        e is DownloadError && e.kind == "file" -> "error.file"
+        e is DownloadError -> "error.net"
+        e is Translate.Limit -> "tr.limit.day"
+        e is java.io.IOException -> "error.net"
+        e is IllegalStateException && e.message == "no page reader" -> "job.no.reader"
+        else -> "job.stopped"
+    }
 
     private fun add(w: Work, work: suspend (Work) -> Unit): Work {
-        w.end = scope.async(start = CoroutineStart.LAZY) {
-            try {
-                val run = suspend { w.gate(); w.begin(); changed(); work(w); w.gate() }
-                if (w.kind == "download") run() else turn.withLock { run() }
-                list -= w
-                if (w.kind != "download") ended("job.done.${w.kind}", w.name())
-            } catch (e: Throwable) {
-                list -= w
-                if (e !is CancellationException) { android.util.Log.w("aangan", e); if (w.kind != "download") ended("job.failed", w.name()) }
-                throw e
-            } finally { changed() }
+        list.removeAll { it.kind == w.kind && it.of == w.of && it.state == Work.Is.failed }
+        fun launch() {
+            w.state = Work.Is.waiting; w.reasonKey = ""; w.done = 0f; w.open.value = true
+            w.end = scope.async(start = CoroutineStart.LAZY) {
+                try {
+                    val run = suspend { w.gate(); w.begin(); changed(); work(w); w.gate() }
+                    if (w.kind == "download") run() else turn.withLock { run() }
+                    list -= w
+                    if (w.kind != "download") ended("job.done.${w.kind}", w.name())
+                } catch (e: Throwable) {
+                    if (e is CancellationException) {
+                        list -= w
+                    } else {
+                        android.util.Log.w("aangan", e)
+                        w.reasonKey = reasonOf(e)
+                        w.state = Work.Is.failed
+                        if (w.kind != "download") ended("job.failed", w.name())
+                    }
+                    throw e
+                } finally { changed() }
+            }
+            w.end.start(); changed()
         }
-        list += w; w.end.start(); changed()
+        w.rerun = { launch() }
+        list += w; launch()
         return w
     }
     /** Downloads a tool. Asking twice gives the same download. */
@@ -70,8 +98,10 @@ object Jobs {
     }
     /** Reads every page of a document that is not read yet. */
     fun readAll(doc: Doc): Work? {
-        val left = doc.pages.filter { !it.read }
-        return if (left.isEmpty()) null else find("read", doc.id) ?: add(Work("read", doc.id, { doc.name }, left.size.toFloat())) { w ->
+        val first = doc.pages.filter { !it.read }
+        return if (first.isEmpty()) null else find("read", doc.id) ?: add(Work("read", doc.id, { doc.name }, first.size.toFloat())) { w ->
+            val left = doc.pages.filter { !it.read }
+            w.total = maxOf(1, left.size).toFloat(); w.done = 0f
             left.forEachIndexed { k, p ->
                 w.gate()
                 if (Docs.find(doc.id) == null) return@add

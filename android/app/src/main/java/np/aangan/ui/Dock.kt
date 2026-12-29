@@ -48,17 +48,23 @@ private fun Arrive(content: @Composable () -> Unit) { val here = remember { Muta
 
 @Composable
 private fun JobRow(j: Work) {
+    val failed = j.state == Work.Is.failed
     val paused = j.state == Work.Is.paused
     val ink = palette.translit.ink
     val shape = RoundedCornerShape(22.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(palette.ground).border(1.dp, palette.line, shape).drawBehind { val h = 4.dp.toPx(); drawRect(ink, Offset(0f, size.height - h), Size(size.width * j.part, h)) }.heightIn(min = 60.dp).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Icon(when (j.kind) { "read" -> "text"; "translate" -> "translate"; else -> "download" })
+    Row(Modifier.fillMaxWidth().clip(shape).background(palette.ground).border(1.dp, palette.line, shape).drawBehind { if (!failed) { val h = 4.dp.toPx(); drawRect(ink, Offset(0f, size.height - h), Size(size.width * j.part, h)) } }.heightIn(min = 60.dp).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Icon(when (j.kind) { "read" -> "text"; "translate" -> "translate"; else -> "download" }, if (failed) palette.accent else palette.ink)
         Column(Modifier.weight(1f)) {
             Text(j.name(), Type.label, lines = 1)
-            Text(when { paused -> t("job.paused"); j.state == Work.Is.waiting -> t("job.waiting"); j.kind == "download" -> t("downloading", "p" to (j.done * 100).toInt()); else -> t("job.${j.kind}") + " · " + t("job.of", "n" to minOf(j.total.toInt(), j.done.toInt() + 1), "total" to j.total.toInt()) }, Type.compact, palette.second, lines = 1)
+            Text(when { failed -> j.reason.ifEmpty { t("job.stopped") }; paused -> t("job.paused"); j.state == Work.Is.waiting -> t("job.waiting"); j.kind == "download" -> t("downloading", "p" to (j.done * 100).toInt()); else -> t("job.${j.kind}") + " · " + t("job.of", "n" to minOf(j.total.toInt(), j.done.toInt() + 1), "total" to j.total.toInt()) }, Type.compact, if (failed) palette.accent else palette.second, lines = if (failed) 2 else 1)
         }
-        IconButton(if (paused) "play" else "pause", t(if (paused) "job.continue" else "job.pause")) { if (paused) j.resume() else j.pause() }
-        IconButton("close", t("job.cancel")) { j.cancel() }
+        if (failed) {
+            IconButton("again", t("again")) { j.retry() }
+            IconButton("close", t("close")) { j.dismiss() }
+        } else {
+            IconButton(if (paused) "play" else "pause", t(if (paused) "job.continue" else "job.pause")) { if (paused) j.resume() else j.pause() }
+            IconButton("close", t("job.cancel")) { j.cancel() }
+        }
     }
 }
 

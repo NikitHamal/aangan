@@ -198,12 +198,12 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         }
     }
 
-    fun correct(b: Block) = Overlay.show(t("page.correct")) { close ->
-        var value by remember { mutableStateOf(b.para.text) }
+    fun correct(b: Block? = null) = Overlay.show(t("page.correct")) { close ->
+        var value by remember { mutableStateOf(b?.para?.text ?: "") }
         Writing(value, t("page.correct")) { value = it }
         Button(t("save"), look = Look.gold) { scope.launch {
-            val fresh = (Tools.ask("typed", value) as JSONArray).objects().mapIndexed { i, o -> Para(o.getString("t"), if (i == 0) b.para.box else null) }
-            page.paras = page.paras.flatMap { if (it === b.para) fresh else listOf(it) }
+            val fresh = (Tools.ask("typed", value) as JSONArray).objects().mapIndexed { i, o -> Para(o.getString("t"), if (i == 0) b?.para?.box else null) }
+            page.paras = if (b == null) fresh else page.paras.flatMap { if (it === b.para) fresh else listOf(it) }
             Docs.save(doc); close(); draw()
         } }
     }
@@ -311,7 +311,15 @@ private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
                 Stage.need -> { Lead(t("page.need")); Spacer(Modifier.height(16.dp)); Button(t("page.read"), look = Look.gold) { r.open() } }
                 Stage.failed -> { Lead(t("page.failed")); Spacer(Modifier.height(16.dp)); Button(t("again"), icon = "again") { r.open() } }
                 Stage.ready -> {
-                    if (r.blocks.isEmpty()) Lead(t("page.empty"))
+                    if (r.blocks.isEmpty()) {
+                        Lead(t("page.empty"))
+                        Spacer(Modifier.height(16.dp))
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(t("again"), icon = "again") { r.page.read = false; r.open() }
+                            Button(t("page.correct"), icon = "write") { r.correct(null) }
+                        }
+                    }
                     var from = 0
                     r.blocks.forEachIndexed { i, b -> val at = from; key(r.n, i) { Paragraph(r, b, i, at) }; from += b.sents.size }
                 }

@@ -10,14 +10,25 @@ let screen = '', go = () => {}, face = null;
 const rows = new Map();
 
 function jobRow(j) {
-  const name = el('strong'), note = el('small'), pause = iconButton('pause', t('job.pause'), () => (j.state === 'paused' ? j.resume() : j.pause()));
-  const row = el('div', { class: 'job' }, icon({ read: 'text', translate: 'translate', download: 'download' }[j.kind]), el('div', { class: 'what' }, name, note), pause, iconButton('close', t('job.cancel'), j.cancel));
+  const name = el('strong'), note = el('small');
+  const first = iconButton('pause', t('job.pause'), () => (j.state === 'failed' ? j.retry() : j.state === 'paused' ? j.resume() : j.pause()));
+  const second = iconButton('close', t('job.cancel'), () => (j.state === 'failed' ? j.dismiss() : j.cancel()));
+  const row = el('div', { class: 'job' }, icon({ read: 'text', translate: 'translate', download: 'download' }[j.kind]), el('div', { class: 'what' }, name, note), first, second);
   let was = '';
   row.draw = () => {
+    const failed = j.state === 'failed';
     name.textContent = j.name();
-    note.textContent = j.state === 'paused' ? t('job.paused') : j.state === 'waiting' ? t('job.waiting') : j.kind === 'download' ? t('downloading', { p: Math.round(j.done * 100) }) : `${t('job.' + j.kind)} · ${t('job.of', { n: Math.min(j.total, Math.floor(j.done) + 1), total: j.total })}`;
-    row.style.setProperty('--part', j.done / j.total);
-    if (was !== j.state) { was = j.state; pause.replaceChildren(icon(j.state === 'paused' ? 'play' : 'pause')); const label = t(j.state === 'paused' ? 'job.continue' : 'job.pause'); pause.setAttribute('aria-label', label); pause.title = label; }
+    note.textContent = failed ? (j.reason ? j.reason() : t('job.stopped')) : j.state === 'paused' ? t('job.paused') : j.state === 'waiting' ? t('job.waiting') : j.kind === 'download' ? t('downloading', { p: Math.round(j.done * 100) }) : `${t('job.' + j.kind)} · ${t('job.of', { n: Math.min(j.total, Math.floor(j.done) + 1), total: j.total })}`;
+    row.classList.toggle('failed', failed);
+    row.style.setProperty('--part', failed ? 0 : j.done / j.total);
+    if (was !== j.state) {
+      was = j.state;
+      const glyph = failed ? 'again' : j.state === 'paused' ? 'play' : 'pause';
+      const label = t(failed ? 'again' : j.state === 'paused' ? 'job.continue' : 'job.pause');
+      first.replaceChildren(icon(glyph)); first.setAttribute('aria-label', label); first.title = label;
+      const endLabel = t(failed ? 'close' : 'job.cancel');
+      second.setAttribute('aria-label', endLabel); second.title = endLabel;
+    }
   };
   return row;
 }

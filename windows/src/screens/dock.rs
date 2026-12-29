@@ -18,14 +18,24 @@ fn come(app: &mut App, name: Id, e: El) -> El { let c = app.ui.enter(name, 0.0, 
 
 fn job(app: &mut App, w: &Rc<Work>, n: usize) -> El {
     let p = app.p;
+    let failed = w.state.get() == Is::Failed;
     let paused = w.state.get() == Is::Paused;
-    let part = app.ui.anim(id(("job part", n)), w.part(), 300.0);
-    let words = col(0.0, vec![text(w.name(), LABEL, p.ink).lines(1), text(w.says(), COMPACT, p.second).lines(1)]).grow();
+    let part = app.ui.anim(id(("job part", n)), if failed { 0.0 } else { w.part() }, 300.0);
+    let words = col(0.0, vec![text(w.name(), LABEL, p.ink).lines(1), text(w.says(), COMPACT, if failed { p.accent } else { p.second }).lines(if failed { 2 } else { 1 })]).grow();
     let (a, b) = (w.clone(), w.clone());
-    let hold = app.round(id(("job hold", n)), if paused { "play" } else { "pause" }, t(if paused { "job.continue" } else { "job.pause" }), 44.0, None, move |x| { a.pause(!paused); x.ui.live = true });
-    let end = app.round(id(("job end", n)), "close", t("job.cancel"), 44.0, None, move |x| b.cancel(x));
-    let row = row(10.0, vec![icon(match w.kind { "read" => "text", "translate" => "translate", _ => "download" }, p.ink, 24.0), words, hold, end]).full().least(0.0, 60.0).pads([16.0, 6.0, 6.0, 6.0]);
-    let mut e = col(0.0, vec![draw(move |d, r| { d.fill(r, 22.0, p.ground); d.clipped(Rect::new(r.x, r.b() - 4.0, r.w * part, 4.0), |d| d.fill(r, 22.0, p.translit.ink)); d.border(r, 22.0, 1.0, p.line) }).full(), row]).full();
+    let (first, second) = if failed {
+        (
+            app.round(id(("job retry", n)), "again", t("again"), 44.0, None, move |x| a.retry(x)),
+            app.round(id(("job dismiss", n)), "close", t("close"), 44.0, None, move |x| b.dismiss(x)),
+        )
+    } else {
+        (
+            app.round(id(("job hold", n)), if paused { "play" } else { "pause" }, t(if paused { "job.continue" } else { "job.pause" }), 44.0, None, move |x| { a.pause(!paused); x.ui.live = true }),
+            app.round(id(("job end", n)), "close", t("job.cancel"), 44.0, None, move |x| b.cancel(x)),
+        )
+    };
+    let row = row(10.0, vec![icon(match w.kind { "read" => "text", "translate" => "translate", _ => "download" }, if failed { p.accent } else { p.ink }, 24.0), words, first, second]).full().least(0.0, 60.0).pads([16.0, 6.0, 6.0, 6.0]);
+    let mut e = col(0.0, vec![draw(move |d, r| { d.fill(r, 22.0, p.ground); if !failed { d.clipped(Rect::new(r.x, r.b() - 4.0, r.w * part, 4.0), |d| d.fill(r, 22.0, p.translit.ink)); } d.border(r, 22.0, 1.0, p.line) }).full(), row]).full();
     e.kind = Kind::Under;
     e
 }

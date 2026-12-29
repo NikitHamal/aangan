@@ -182,6 +182,36 @@ fn work() {
     assert!(other.at(2).paras().iter().any(|x| x.tr().is_none()));
 }
 
+/// Failed background jobs stay in the dock with cause, retry and dismiss; empty OCR pages offer retry and text entry.
+#[test]
+fn recovery() {
+    let mut k = Walk::new("recovery", 340.0, 600.0, 2.0);
+    k.app.state.ready = true;
+    k.app.go(View::Pages);
+    // Failed read_all without page reader stays in dock with localized cause
+    let pic = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../web/art/sample.jpg")).unwrap();
+    let scan = k.app.docs.add(Fresh { title: "Chapter 4".into(), from: "scan", pages: vec![Rc::new(Page::default())], pictures: vec![pic], ..Fresh::default() }).unwrap();
+    assert!(aangan::work::read_all(&mut k.app, &scan));
+    k.wait("failed job stays", |a| a.works.list.first().is_some_and(|w| w.state.get() == Is::Failed));
+    assert!(!k.app.works.active());
+    assert_eq!(k.app.works.list[0].says(), t("job.no.reader"));
+    assert!(k.app.works.find("read", &scan.id).is_none());
+    k.rest(200); k.shot("failed-dock");
+    // Dismiss removes the failed row
+    k.tap(&t("close"));
+    k.wait("dismissed", |a| a.works.list.is_empty());
+    // Empty OCR page offers Try again and Correct the text
+    let empty = k.app.docs.add(Fresh { title: "Blank scan".into(), from: "scan", pages: vec![Page::written(vec![])], ..Fresh::default() }).unwrap();
+    pages::show(&mut k.app, &empty, None);
+    k.wait("empty page ready", |a| a.page().is_some_and(|p| p.settled()));
+    k.rest(200); k.shot("empty-page");
+    k.tap(&t("page.correct"));
+    k.wait("correct sheet", |a| a.sheet() != 0);
+    k.write("Water falls from the clouds.");
+    k.tap(&t("save"));
+    k.wait("saved paragraph", |_| empty.at(0).text().contains("Water falls"));
+}
+
 /// Something that speaks like Google's service. Node runs it.
 struct Fake { child: Child, out: BufReader<std::process::ChildStdout> }
 impl Fake {

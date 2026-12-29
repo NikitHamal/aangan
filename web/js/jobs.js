@@ -19,39 +19,50 @@ const notify = (key, name) => {
   if (document.hidden && state.notify && self.Notification?.permission === 'granted') new Notification(t('app'), { body: t(key, { name }), icon: new URL('../art/icon-192.png', import.meta.url).href });
   else say(t(key, { name }));
 };
+function reasonKey(e) {
+  if (e?.kind === 'file') return 'error.file';
+  if (e?.kind === 'net' || e?.message === 'net' || e instanceof TypeError) return 'error.net';
+  if (e?.message === 'limit') return 'tr.limit';
+  if (e?.message === 'no page reader') return 'job.no.reader';
+  return 'job.stopped';
+}
+const drop = j => { const i = all.indexOf(j); if (i >= 0) all.splice(i, 1); };
 function add(job, work) {
-  const j = { done: 0, total: 1, state: 'waiting', ...job, id: job.kind + ':' + job.of };
+  const id = job.kind + ':' + job.of;
+  for (let i = all.length - 1; i >= 0; i--) if (all[i].id === id && all[i].state === 'failed') all.splice(i, 1);
+  const j = { done: 0, total: 1, state: 'waiting', reason: null, ...job, id };
   /** Waits here while the job is paused. Ends the work when it was cancelled. */
   j.gate = async () => { while (j.state === 'paused') await new Promise(r => { j.go = r; }); if (j.state === 'cancelled') throw new Cancelled(); };
   j.pause = () => { if (j.state === 'running' || j.state === 'waiting') { j.was = j.state; j.state = 'paused'; tell(); } };
   j.resume = () => { if (j.state === 'paused') { j.state = j.was; j.go?.(); tell(); } };
-  j.cancel = () => { j.state = 'cancelled'; j.go?.(); all.splice(all.indexOf(j) >>> 0, 1); tell(); };
+  j.dismiss = () => { if (j.state === 'failed') { drop(j); tell(); } };
+  j.cancel = () => { if (j.state === 'failed') return j.dismiss(); j.state = 'cancelled'; j.go?.(); drop(j); tell(); };
   j.step = (done, total = j.total) => { j.done = done; j.total = total; tell(); };
-  all.push(j); tell();
   const run = async () => {
     try {
       await j.gate(); j.state = 'running'; tell();
       const out = await work(j);
       await j.gate();
-      j.state = 'done'; all.splice(all.indexOf(j), 1); tell();
+      j.state = 'done'; drop(j); tell();
       if (!j.quiet) notify('job.done.' + j.kind, j.name());
       return out;
     } catch (e) {
-      if (all.includes(j)) all.splice(all.indexOf(j), 1);
-      tell();
-      if (e instanceof Cancelled || j.state === 'cancelled') return null;
-      j.state = 'failed'; console.error(e);
+      if (e instanceof Cancelled || j.state === 'cancelled') { drop(j); tell(); return null; }
+      const key = reasonKey(e);
+      j.state = 'failed'; j.reason = () => t(key); console.error(e); tell();
       if (!j.quiet) notify('job.failed', j.name());
       throw e;
     }
   };
   const lane = job.kind === 'download' ? null : 'work';
-  j.end = lane ? (busy = busy.then(run, run)) : run();
-  j.end.catch(() => {});
+  const enqueue = () => { j.end = lane ? (busy = busy.then(run, run)) : run(); j.end.catch(() => {}); };
+  j.retry = () => { if (j.state !== 'failed') return; j.state = 'waiting'; j.done = 0; j.reason = null; tell(); enqueue(); };
+  all.push(j); tell();
+  enqueue();
   return j;
 }
 let busy = Promise.resolve();
-export const find = (kind, of) => all.find(j => j.id === kind + ':' + of);
+export const find = (kind, of) => all.find(j => j.id === kind + ':' + of && j.state !== 'failed');
 
 /** Downloads a tool. Asking twice gives the same download. onProgress gets 0 to 1. Resolves to true when the tool is here. */
 export function download(id, onProgress = () => {}) {
@@ -61,8 +72,11 @@ export function download(id, onProgress = () => {}) {
 }
 /** Reads every page of a document that is not read yet. */
 export function readAll(doc) {
-  const left = doc.pages.map((p, i) => i).filter(i => doc.pages[i].state !== 'read');
-  return !left.length ? null : find('read', doc.id) || add({ kind: 'read', of: doc.id, doc, total: left.length, name: () => bring.nameOf(doc) }, async j => {
+  const unread = () => doc.pages.map((p, i) => i).filter(i => doc.pages[i].state !== 'read');
+  const first = unread();
+  return !first.length ? null : find('read', doc.id) || add({ kind: 'read', of: doc.id, doc, total: first.length, name: () => bring.nameOf(doc) }, async j => {
+    const left = unread();
+    j.step(0, left.length || 1);
     for (const [k, i] of left.entries()) {
       await j.gate();
       if (!docs.find(doc.id)) return;

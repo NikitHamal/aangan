@@ -137,7 +137,7 @@ object Tools {
         scope.launch(r.thread) { if (r.handle != 0L) Native.close(r.handle); r.handle = 0 }.invokeOnCompletion { r.thread.close() }
     }
     /** Called when the app is hidden or memory is short. A tool opens again in well under a second. */
-    fun rest() { if (Jobs.list.isEmpty()) running.keys.filter { it != "talk" }.forEach(::close) }
+    fun rest() { if (Jobs.active.isEmpty()) running.keys.filter { it != "talk" }.forEach(::close) }
 
     private suspend fun <T> use(id: String, f: (Long) -> T): T {
         val r = running.getOrPut(id) { Running(Executors.newSingleThreadExecutor { task -> Thread({ Process.setThreadPriority(if (id == "talk") Process.THREAD_PRIORITY_DISPLAY else Process.THREAD_PRIORITY_DEFAULT); task.run() }, id) }.asCoroutineDispatcher()) }

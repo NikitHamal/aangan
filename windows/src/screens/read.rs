@@ -183,6 +183,27 @@ impl Reading {
         self.clean();
         self.draw().await;
     }
+    /// Replaces the text of an empty page with typed paragraphs.
+    pub async fn set_text(self: &Rc<Self>, text: &str) {
+        let p = self.page();
+        let fresh: Vec<Rc<Para>> = ask("typed", json!([text])).await.as_array().into_iter().flatten().map(|o| Rc::new(Para { text: o["t"].as_str().unwrap_or("").into(), at: None, tr: RefCell::new(None) })).collect();
+        *p.paras.borrow_mut() = fresh;
+        on(|a| { a.docs.save(&self.doc); self.quiet(a) });
+        self.clean();
+        self.draw().await;
+    }
+    pub fn correct_empty(self: &Rc<Self>, app: &mut App) {
+        let value = Rc::new(RefCell::new(String::new()));
+        let me = self.clone();
+        app.ui.edits.remove(&id("correct"));
+        app.show(t("page.correct"), |_| {}, move |a| {
+            let (v, w, me) = (value.clone(), value.clone(), me.clone());
+            let f = a.writing(id("correct"), t("page.correct"), Box1::default(), move |_, s| *v.borrow_mut() = s);
+            let b = a.button(id("correct save"), t("save"), Btn::Gold, None, move |a| { let (me, s) = (me.clone(), w.borrow().clone()); a.close(); a.go_on(async move { me.set_text(&s).await }); });
+            vec![f, b]
+        });
+        app.ui.focus = Some(id("correct"));
+    }
     pub fn correct(self: &Rc<Self>, app: &mut App, i: usize) {
         let first = self.inside().blocks[i].para.text.clone();
         let value = Rc::new(RefCell::new(first.clone()));
@@ -340,7 +361,18 @@ fn written(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
         Stage::Opening => kids.push(app.lead(t("page.opening"))),
         Stage::Reading => { kids.push(app.lead(if of > 0 { tf("page.reading", &[("n", number(at)), ("total", number(of))]) } else { t("page.opening") })); kids.push(app.meter(id("reading"), if of > 0 { at as f32 / of as f32 } else { 0.0 }, 6.0, 3.0).pads([0.0, 14.0, 0.0, 0.0]).high(20.0)) }
         s @ (Stage::Need | Stage::Failed) => { let me = r.clone(); let need = s == Stage::Need; kids.push(app.lead(t(if need { "page.need" } else { "page.failed" }))); kids.push(app.button(id("try"), t(if need { "page.read" } else { "again" }), if need { Btn::Gold } else { Btn::Plain }, if need { None } else { Some("again") }, move |a| me.open(a))); }
-        Stage::Ready => { let all = r.inside(); if all.blocks.is_empty() { kids.push(app.lead(t("page.empty"))) } for i in 0..all.blocks.len() { kids.push(paragraph(app, r, &all, i)) } }
+        Stage::Ready => {
+            let all = r.inside();
+            if all.blocks.is_empty() {
+                let (a, b) = (r.clone(), r.clone());
+                kids.push(app.lead(t("page.empty")));
+                kids.push(flow(10.0, 8.0, vec![
+                    app.button(id("empty again"), t("again"), Btn::Plain, Some("again"), move |x| { a.page().read.set(false); a.open(x) }),
+                    app.button(id("empty correct"), t("page.correct"), Btn::Plain, Some("write"), move |x| b.correct_empty(x)),
+                ]).full().pads([0.0, 16.0, 0.0, 0.0]));
+            }
+            for i in 0..all.blocks.len() { kids.push(paragraph(app, r, &all, i)) }
+        }
     }
     let ready = r.stage.get() == Stage::Ready;
     let note = r.page().note.borrow().clone();

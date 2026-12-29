@@ -32,27 +32,27 @@ class WorkService : Service() {
         super.onCreate()
         awake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aangan:work").apply { setReferenceCounted(false) }
         show()
-        scope.launch { snapshotFlow { Jobs.list.map { listOf(it, it.state, (it.part * 200).toInt()) } }.conflate().collect { all ->
+        scope.launch { snapshotFlow { Jobs.active.map { listOf(it, it.state, (it.part * 200).toInt()) } }.conflate().collect { all ->
             if (all.isEmpty()) return@collect finish()
             show()
-            if (Jobs.list.any { it.state != Work.Is.paused }) awake?.acquire(30 * 60_000L) else awake?.release()
+            if (Jobs.active.any { it.state != Work.Is.paused }) awake?.acquire(30 * 60_000L) else awake?.release()
             delay(400)
         } }
     }
     override fun onStartCommand(intent: Intent?, flags: Int, id: Int): Int {
-        val all = Jobs.list.toList()
+        val all = Jobs.active
         when (intent?.action) { "pause" -> all.forEach { it.pause() }; "continue" -> all.forEach { it.resume() }; "cancel" -> all.forEach { it.cancel() } }
         show()
-        if (Jobs.list.isEmpty()) finish()
+        if (Jobs.active.isEmpty()) finish()
         return START_NOT_STICKY
     }
     /** Android 15 gives this kind of work six hours a day. */
-    override fun onTimeout(id: Int, type: Int) { Jobs.list.toList().forEach { it.pause() }; finish() }
+    override fun onTimeout(id: Int, type: Int) { Jobs.active.forEach { it.pause() }; finish() }
     private fun finish() { @Suppress("DEPRECATION") stopForeground(true); stopSelf() }
     override fun onDestroy() { scope.cancel(); awake?.release(); on = false; if (!(application as App).shown) Tools.rest(); super.onDestroy() }
 
     private fun show() {
-        val j = Jobs.list.firstOrNull { it.state == Work.Is.running } ?: Jobs.list.firstOrNull()
+        val j = Jobs.active.firstOrNull { it.state == Work.Is.running } ?: Jobs.active.firstOrNull()
         val b = builder(this)
         if (j != null) {
             val paused = j.state == Work.Is.paused
@@ -77,7 +77,7 @@ class WorkService : Service() {
         }
         /** Called whenever work starts, stops or pauses. */
         fun follow(c: Context) {
-            if (Jobs.list.isEmpty()) { if (!on && !(c as App).shown) Tools.rest(); return }
+            if (Jobs.active.isEmpty()) { if (!on && !(c as App).shown) Tools.rest(); return }
             if (on) return
             val i = Intent(c, WorkService::class.java)
             // Refused when the app is not on the screen: then the work goes on for as long as the system lets it

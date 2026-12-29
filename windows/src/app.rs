@@ -191,7 +191,7 @@ impl App {
     /// The window is minimised or closing, or it came back.
     pub fn hidden(&mut self, away: bool) {
         Teach::hidden(self, away);
-        if away { if let View::Read(r) = &*self.view() { r.quiet(self); } if self.works.list.is_empty() { self.tools.rest() } }
+        if away { if let View::Read(r) = &*self.view() { r.quiet(self); } if !self.works.active() { self.tools.rest() } }
     }
 }
 
