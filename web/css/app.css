@@ -102,8 +102,9 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:.9375
 
 /* Words in a text */
 .word { border-radius:.3em; padding:.04em .12em; margin:-.04em -.12em; -webkit-box-decoration-break:clone; box-decoration-break:clone; transition:background .16s,color .16s; }
-.word.now { background:var(--cs-voice-tide); color:var(--cs-ink); } .word.ask { background:var(--cs-surface-2); }
+.word.ask { background:var(--cs-surface-2); }
 .word.good { background:var(--cs-translit-tide); color:var(--cs-ink); } .word.soft { background:var(--cs-recognition-tide); color:var(--cs-ink); }
+.word.now { background:var(--cs-voice-tide); color:var(--cs-ink); }
 
 /* Full screens share one frame: header, work, footer */
 .doc-view,.practice { height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) auto; }

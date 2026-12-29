@@ -365,14 +365,29 @@ private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modif
             val h = minOf(box.height, style.fontSize.toPx() * 1.5f)
             drawRoundRect(when (m) { Mark.now -> pal.voice.tide; Mark.ask -> pal.surface2; Mark.good -> pal.translit.tide; Mark.soft -> pal.recognition.tide }, Offset(box.left - air, box.center.y - h / 2), Size(box.width + air * 2, h), CornerRadius(7.dp.toPx()))
         }
-    }.pointerInput(b) { detectTapGestures { at ->
-        val offset = layout?.getOffsetForPosition(at) ?: return@detectTapGestures
-        for ((i, s) in b.sents.withIndex()) for (w in s.words.indices) if (offset >= s.starts[w] && offset <= s.starts[w] + s.words[w].length) { r.scope.launch {
+    }.pointerInput(b) {
+        fun hit(at: Offset): Triple<Int, Sent, Int>? {
+            val offset = layout?.getOffsetForPosition(at) ?: return null
+            for ((i, s) in b.sents.withIndex()) for (w in s.words.indices) if (offset >= s.starts[w] && offset <= s.starts[w] + s.words[w].length) return Triple(i, s, w)
+            return null
+        }
+        fun open(i: Int, s: Sent, w: Int) { r.scope.launch {
             val k = from + i to w
-            r.stop(); r.clean(); r.marks[k] = Mark.now
-            wordCard(s.words[w], Tools.ask("clean", s.words[w]) as String, s.text, { if (r.marks[k] == Mark.now && !r.hearing) r.marks.remove(k) }, { r.hear(from + i) }, { r.aloud(from + i) }, { r.correct(b) })
-        }; return@detectTapGestures }
-    } }.semantics { role = Role.Button }, style = style.copy(color = palette.ink), onTextLayout = { layout = it })
+            val clean = Tools.ask("clean", s.words[w]) as String
+            r.stop()
+            if (r.result == null) { r.clean(); r.marks[k] = Mark.now }
+            wordCard(s.words[w], clean, s.text, { if (r.marks[k] == Mark.now && !r.hearing) r.marks.remove(k) }, { r.hear(from + i) }, { r.aloud(from + i) }, { r.correct(b) })
+        } }
+        detectTapGestures(
+            onLongPress = { at -> if (!r.speaking) hit(at)?.let { (i, s, w) -> open(i, s, w) } },
+            onTap = { at ->
+                if (r.speaking) return@detectTapGestures
+                val (i, s, w) = hit(at) ?: return@detectTapGestures
+                if (r.result != null) r.scope.launch { r.speak((Tools.ask("clean", s.words[w]) as String).ifEmpty { s.words[w] }) }
+                else open(i, s, w)
+            }
+        )
+    }.semantics { role = Role.Button }, style = style.copy(color = palette.ink), onTextLayout = { layout = it })
     if (State.both) {
         val tr = b.para.tr ?: if (r.coming == index) r.part else null
         if (tr != null) Row(Modifier.padding(top = 4.dp)) {

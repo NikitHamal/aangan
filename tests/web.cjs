@@ -121,9 +121,24 @@ const tests = {
     });
     await step('reading aloud', async () => {
       await p.fill('.sheet textarea', SAID.replace(' ।', '।')); await p.click('.sheet .form > .gold'); await p.waitForSelector('.para');
+      await p.evaluate(async () => (await import('/js/tools.js')).get('voice'));
       await p.click('.act >> nth=1');
       await p.waitForSelector('.word.good', { timeout: 40000 });
-      assert((await p.locator('.word.good').count()) >= 2, 'most words are followed');
+      const good = await p.locator('.word.good').count();
+      assert(good >= 2, 'most words are followed');
+      assert(await p.locator('.message button', { hasText: 'Try again' }).isVisible());
+      await p.locator('.word').first().click();
+      await p.waitForSelector('.word.now', { timeout: 10000 });
+      assert.equal(await p.locator('.word-sheet').count(), 0, 'dictionary sheet does not open during read-aloud feedback');
+      assert.equal(await p.locator('.word.good').count(), good, 'good marks stay intact while speaking');
+      assert(await p.locator('.message button', { hasText: 'Try again' }).isVisible(), 'Try again stays visible');
+      await p.waitForSelector('.word.now', { state: 'detached', timeout: 15000 });
+      assert.equal(await p.locator('.word.good').count(), good, 'good marks stay intact after speaking');
+      await p.click('.message .icon-button');
+      assert.equal(await p.locator('.word.good').count(), 0);
+      await p.locator('.word').first().click();
+      await p.waitForSelector('.word-sheet');
+      await p.keyboard.press('Escape');
     });
     await b.close();
   },

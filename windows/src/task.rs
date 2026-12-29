@@ -14,6 +14,7 @@ pub struct Tasks { all: HashMap<u64, Fut>, last: u64, woken: Arc<Woken>, timers:
 #[derive(Clone, Default)] pub struct Task(Rc<Cell<u64>>);
 impl Task {
     pub fn cancel(&self, app: &mut App) { let id = self.0.replace(0); if id != 0 { app.tasks.end(id) } }
+    pub fn active(&self, app: &App) -> bool { let id = self.0.get(); id != 0 && app.tasks.all.contains_key(&id) }
 }
 thread_local! { static ENDED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; static NOW: Cell<*mut App> = const { Cell::new(std::ptr::null_mut()) } }
 

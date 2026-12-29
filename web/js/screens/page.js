@@ -5,6 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
+import { clean } from '../../engine/shared/meaning.js';
 import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
@@ -61,15 +62,27 @@ export default async function page({ id, extra, go, back }) {
     stop();
     return true;
   }
-  const speak = async x => { if (await need('voice')) { stop(); const s = await tools.say(x, langOf(x)); await sound.playSpeech(s); } };
+  const speak = async (x, span = null) => {
+    if (!await need('voice')) return;
+    stop();
+    const me = playing;
+    span?.classList.add('now');
+    try {
+      const s = await tools.say(x, langOf(x));
+      if (me !== playing) return;
+      await sound.playSpeech(s);
+    } finally {
+      if (me === playing) span?.classList.remove('now');
+    }
+  };
 
   // Reading back
   const back2 = el('div', { class: 'message', 'aria-live': 'polite' });
-  let recorder = null;
+  let recorder = null, feedback = false;
   async function aloud(index) {
     if (recorder) return;
     if (!await need('ear')) return;
-    stop(); tools.warm('ear');
+    stop(); feedback = false; tools.warm('ear');
     const all = blocks.flatMap(b => b.sents), s = all[index], list = words(s.text);
     view.querySelectorAll('.good,.soft,.ask').forEach(x => x.classList.remove('good', 'soft', 'ask'));
     s.spans.forEach(x => x.classList.add('ask')); s.spans[0].scrollIntoView({ block: 'center' });
@@ -85,8 +98,9 @@ export default async function page({ id, extra, go, back }) {
       if (!r?.text) return back2.replaceChildren(el('p', {}, t('ear.none')), again);
       let at = 0;
       const good = list.map(w => { const k = w.split('\u00a0').length; return Math.max(...r.heard.slice(at, (at += k)), 0) >= 60; }), right = good.filter(Boolean).length;
+      feedback = true;
       s.spans.forEach((x, i) => setTimeout(() => x.classList.add(good[i] ? 'good' : 'soft'), calm() ? 0 : i * 60));
-      back2.replaceChildren(el('p', {}, right === list.length ? t('ear.all') : t('ear.result', { n: right, total: list.length })), el('div', { class: 'actions' }, again, index + 1 < all.length && button(t('reader.nextsentence'), () => aloud(index + 1), { icon: 'mic' }), iconButton('close', t('close'), () => { back2.replaceChildren(); view.querySelectorAll('.good,.soft').forEach(x => x.classList.remove('good', 'soft')); })));
+      back2.replaceChildren(el('p', {}, right === list.length ? t('ear.all') : t('ear.result', { n: right, total: list.length })), el('div', { class: 'actions' }, again, index + 1 < all.length && button(t('reader.nextsentence'), () => aloud(index + 1), { icon: 'mic' }), iconButton('close', t('close'), () => { feedback = false; back2.replaceChildren(); view.querySelectorAll('.good,.soft').forEach(x => x.classList.remove('good', 'soft')); })));
     };
     try { recorder = await sound.record({ onLevel: v => end.style.setProperty('--loud', v), onQuiet: finish, most: 22 }); } catch { back2.replaceChildren(); s.spans.forEach(x => x.classList.remove('ask')); say(t('mic.denied')); }
   }
@@ -115,12 +129,18 @@ export default async function page({ id, extra, go, back }) {
   // The page
   function drawText() {
     const p = now();
-    blocks = []; back2.replaceChildren();
+    blocks = []; feedback = false; back2.replaceChildren();
     const nodes = (p.paras || []).map((para, i) => {
       const b = { para, sents: [] }, node = el('p', { lang: langOf(para.t) });
       for (const s of sentences(para.t)) {
         const spans = words(s).map(w => el('span', { class: 'word' }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
-        spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
+        spans.forEach(x => {
+          x.onclick = () => {
+            if (recorder) return;
+            if (feedback) { speak(clean(x.textContent) || x.textContent, x); return; }
+            stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) });
+          };
+        });
         node.append(...spans.flatMap(x => [x, ' ']));
         b.sents.push({ text: s, spans });
       }
@@ -140,7 +160,7 @@ export default async function page({ id, extra, go, back }) {
   const draw = () => (ready = drawNow());
   async function drawNow() {
     const mine = n, p = now(); hands.opened(doc, n);
-    stop(); blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
+    stop(); feedback = false; blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     count.textContent = t('page.of', { n: n + 1, total: doc.pages.length });
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
     doc.page = n; doc.open = Date.now();

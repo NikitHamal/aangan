@@ -198,4 +198,37 @@ class JourneyTest {
         rule.waitForIdle(); wait("the translation", 20000) { doc.pages[0].paras.all { it.tr != null } }; shot("phone-13-translated")
         run { Docs.remove(doc); Docs.remove(article); Tools.remove("eye"); Tools.remove("ne-en") }
     }
+
+    /** Tapping a word during read-aloud feedback speaks it inline and keeps feedback visible. */
+    @Test fun aloudWordTap() {
+        fun <T> run(work: suspend () -> T): T { var out: Result<T>? = null; rule.runOnUiThread { kotlinx.coroutines.MainScope().launch { out = runCatching { work() } } }; wait("work", 60000) { out != null }; return out!!.getOrThrow() }
+        org.robolectric.shadows.ShadowAudioRecord.setSourceProvider { object : org.robolectric.shadows.ShadowAudioRecord.AudioRecordSource {
+            override fun readInByteArray(to: ByteArray, at: Int, size: Int, wait: Boolean): Int { Thread.sleep(size / 64L); to.fill(0, at, at + size); synchronized(said) { repeat(minOf(size, said.size)) { to[at + it] = said.removeFirst() } }; return size }
+        } }
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        run { for (id in listOf("voice", "ear")) Tools.get(id) }
+        val doc = run { Bring.text("Aloud", "पानी समुद्रमा पुग्छ।") }
+        try {
+            rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); Nav.go(Route.Read(doc.id)) }
+            wait("the page") { Nav.now is Route.Read && there("पानी समुद्रमा पुग्छ।") }
+            val voice = runBlocking { Tools.say("पानी समुद्रमा पुग्छ ।", "ne", .9f) }.pcm
+            synchronized(said) { said.clear(); for (i in 0 until voice.size - 2 step 3) for (v in listOf((voice[i] + voice[i + 1]) / 2, voice[i + 2].toInt())) { said += v.toByte(); said += (v shr 8).toByte() } }
+            tap(t("reader.aloud"))
+            wait("the feedback", 40000) { there(t("again")) }
+            val para = rule.onAllNodesWithText("पानी समुद्रमा", true).let { it[it.fetchSemanticsNodes().lastIndex] }
+            para.performTouchInput { click(Offset(20f, height / 2f)) }
+            rule.waitForIdle(); Thread.sleep(400); org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertNull("dictionary sheet should not open during read-aloud feedback", Overlay.sheet)
+            assertTrue("Try again should stay visible", there(t("again")))
+            // Closing the feedback bar restores normal dictionary word tap
+            val closes = rule.onAllNodesWithContentDescription(t("close"))
+            closes[closes.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick)
+            wait("feedback closed") { !there(t("again")) }
+            para.performTouchInput { click(Offset(20f, height / 2f)) }
+            wait("the word card") { Overlay.sheet != null }
+            rule.runOnUiThread { Overlay.clear() }
+        } finally {
+            run { Docs.remove(doc) }
+        }
+    }
 }

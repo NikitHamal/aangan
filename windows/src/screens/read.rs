@@ -73,6 +73,9 @@ impl Reading {
     fn only(&self, s: usize, w: usize) { self.unmark(); self.marks.borrow_mut().insert((s, w), Mark::Now); on(|a| a.ui.live = true) }
     fn clean(&self) { self.marks.borrow_mut().clear(); self.result.set(None); self.pointed.set(None) }
     pub fn stop(&self, app: &mut App) { self.sound.borrow().cancel(app); self.unmark(); app.ui.live = true }
+    pub fn speak(&self, app: &mut App, text: String) { self.stop(app); let task = app.go_on(async move { say_it(&text).await }); *self.sound.borrow_mut() = task }
+    pub fn marks_len(&self) -> usize { self.marks.borrow().len() }
+    pub fn sounding(&self, app: &App) -> bool { self.sound.borrow().active(app) }
     /// Nothing is heard and nobody listens.
     pub fn quiet(&self, app: &mut App) { self.stop(app); self.aloud.borrow().cancel(app) }
 
@@ -392,9 +395,18 @@ fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
         *marks = mine.iter().map(|(k, m)| { let (a, z) = place(k); (a, z, match m { Mark::Now => p.voice.tide, Mark::Ask => p.surface2, Mark::Good => p.translit.tide, Mark::Soft => p.recognition.tide }) }).collect();
         let (me, all) = (r.clone(), all.clone());
         *tap = Some((starts, Rc::new(move |a, n| {
+            if me.mic.borrow().is_some() { return }
             let k = words[n];
             let s = &all.sents[k.0];
             let (me, word, sentence) = (me.clone(), s.words[k.1].clone(), s.text.clone());
+            if me.result.get().is_some() {
+                a.go_on(async move {
+                    let clean = ask("clean", json!([word])).await.as_str().unwrap_or("").to_string();
+                    let plain = if clean.is_empty() { word } else { clean };
+                    on(|a| me.speak(a, plain));
+                });
+                return
+            }
             me.stop(a); me.clean(); me.marks.borrow_mut().insert(k, Mark::Now);
             a.go_on(async move {
                 let clean = ask("clean", json!([word])).await.as_str().unwrap_or("").to_string();
@@ -410,7 +422,7 @@ fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
             let s = tr.clone();
             let speaker = stack(vec![icon("speaker", p.indigo.ink, 24.0)]).mid().size(44.0, 44.0).named(t("reader.listen")).moved(-10.0, -6.0);
             let me = r.clone();
-            let speaker = speaker.on(&mut app.ui, id(("translation", i)), move |a| { me.stop(a); let s = s.clone(); let task = a.go_on(async move { say_it(&s).await }); *me.sound.borrow_mut() = task });
+            let speaker = speaker.on(&mut app.ui, id(("translation", i)), move |a| me.speak(a, s.clone()));
             let words = if tr.is_empty() { app.ui.live = true; let a = 0.65 + 0.35 * ((app.ui.now / 700.0 * std::f64::consts::PI).sin() as f32); stack(vec![space(56.0, 12.0).fill(p.indigo.fill, 6.0).fade(a)]).pads([0.0, 8.0, 0.0, 0.0]) } else { text(tr, BODY, p.second) };
             kids.push(row(0.0, vec![speaker, words.grow()]).align(Side::Start).full().pads([0.0, 4.0, 0.0, 0.0]));
         }

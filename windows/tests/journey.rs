@@ -134,6 +134,13 @@ fn engines() {
     let s = m.say(&first, "ne", 0.9).unwrap();
     *sound::VOICE.lock().unwrap() = Some(s.pcm.chunks_exact(3).flat_map(|c| [((c[0] as i32 + c[1] as i32) / 2) as i16, c[2]]).chain([0; 32000]).collect());
     r.aloud(&mut k.app, 1); k.wait("the answer", |a| a.ui.act_of(&t("again")).is_some()); k.rest(1500); k.shot("aloud");
+    let marks = r.marks_len(); assert!(marks > 0);
+    k.word(1); k.wait("inline word speech", |a| r.sounding(a));
+    assert_eq!(k.app.sheet(), 0); assert!(k.app.ui.act_of(&t("again")).is_some()); assert_eq!(r.marks_len(), marks);
+    k.wait("inline word speech done", |a| !r.sounding(a));
+    assert_eq!(k.app.sheet(), 0); assert!(k.app.ui.act_of(&t("again")).is_some()); assert_eq!(r.marks_len(), marks);
+    k.click(&t("close")); k.wait("feedback closed", |a| a.ui.act_of(&t("again")).is_none() && r.marks_len() == 0);
+    k.word(1); k.wait("the word card", |a| a.sheet() > 0); k.key(Key::Escape);
     // Roman typing
     k.app.go(View::Words); k.frame(); k.tap(&t("write.roman")); k.rest(400); k.app.ui.focus = Some(id("find")); k.write("ghar"); k.wait("choices", |a| a.ui.act_of("घर").is_some()); k.shot("roman"); k.tap("घर"); k.wait("the word", |a| a.ui.edits[&id("find")].text == "घर");
     // A PDF, where the test was given a PDFium for this system
