@@ -87,14 +87,4 @@ object Net {
             if (!half.renameTo(to)) throw IOException("rename")
         } catch (e: Broken) { throw DownloadError("net", e) } finally { half.delete() }
     }
-
-    suspend fun send(path: String, data: File) = withContext(Dispatchers.IO) {
-        val c = connect("${State.server.trimEnd('/')}/$path")
-        try {
-            c.requestMethod = "POST"; c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/zip"); c.setFixedLengthStreamingMode(data.length())
-            c.outputStream.use { o -> data.inputStream().use { it.copyTo(o) } }
-            if (c.responseCode !in 200..299) throw IOException("${c.responseCode}")
-        } finally { c.disconnect() }
-    }
 }

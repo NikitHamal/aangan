@@ -12,17 +12,20 @@ export async function list() {
       const r = await fetch(new URL('models/models.json', place.base));
       if (!r.ok) throw new Error(r.status);
       const text = await r.text();
-      manifest = JSON.parse(text).tools;
+      manifest = forWeb(JSON.parse(text).tools);
       await kept.put('models.json', text);
     } catch (e) {
       const saved = await kept.get('models.json');
       if (!saved) throw e;
-      manifest = JSON.parse(new TextDecoder().decode(saved)).tools;
+      manifest = forWeb(JSON.parse(new TextDecoder().decode(saved)).tools);
     }
   }
   return manifest;
 }
 const name = (tool, file) => `tool/${tool.id}/${file.sha256.slice(0, 16)}/${file.name}`;
+
+/** The files that a browser needs. The rest are for the apps. */
+export const forWeb = tools => tools.map(t => { const files = t.files.filter(f => f.for !== 'app'); return { ...t, files, size: files.reduce((a, f) => a + f.size, 0) }; });
 
 export async function has(id) {
   try {

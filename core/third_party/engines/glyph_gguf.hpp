@@ -9,6 +9,7 @@
  * Emscripten WebAssembly with -msimd128.
  */
 
+#include <functional>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -688,7 +689,7 @@ inline void conv2d_dw_nhwc_f32(
     const Conv2dWeights& cw,
     int sH, int sW, int pH, int pW,
     float* __restrict__ Y, int& OH, int& OW,
-    int act = 0
+    int act = 0, int from = 0, int to = -1
 ) {
     const int kH = cw.kh, kW = cw.kw;
     OH = (H + 2 * pH - kH) / sH + 1;
@@ -696,7 +697,8 @@ inline void conv2d_dw_nhwc_f32(
     const float* __restrict__ w_dw = cw.w_dw.data();
     const float* __restrict__ bias = cw.b.data();
 
-    for (int oh = 0; oh < OH; ++oh) {
+    if (to < 0) to = OH;
+    for (int oh = from; oh < to; ++oh) {
         const int ih0 = oh * sH - pH;
         for (int ow = 0; ow < OW; ++ow) {
             const int iw0 = ow * sW - pW;
@@ -744,14 +746,14 @@ inline void conv2d_nhwc_f32(
     int sH, int sW, int pH, int pW, int groups,
     float* __restrict__ Y, int& OH, int& OW,
     ConvScratch& sc,
-    int act = 0
+    int act = 0, int from = 0, int to = -1
 ) {
     if (cw.kh == 1 && cw.kw == 1 && pH == 0 && pW == 0 && groups == 1) {
         conv2d_1x1_nhwc_f32(X, Cin, H, W, sH, sW, cw, Y, OH, OW, act);
         return;
     }
     if (groups == Cin && groups == cw.cout) {
-        conv2d_dw_nhwc_f32(X, Cin, H, W, cw, sH, sW, pH, pW, Y, OH, OW, act);
+        conv2d_dw_nhwc_f32(X, Cin, H, W, cw, sH, sW, pH, pW, Y, OH, OW, act, from, to);
         return;
     }
 
@@ -760,7 +762,9 @@ inline void conv2d_nhwc_f32(
     const int K = KS * Cin;
     OH = (H + 2 * pH - kH) / sH + 1;
     OW = (W + 2 * pW - kW) / sW + 1;
-    const int P = OH * OW;
+    if (to < 0) to = OH;
+    const int P = (to - from) * OW;
+    Y += (size_t)from * OW * Cout;
 
     if (static_cast<int>(sc.zero_row.size()) < Cin) sc.zero_row.assign(Cin, 0.0f);
     const float* zptr = sc.zero_row.data();
@@ -768,11 +772,11 @@ inline void conv2d_nhwc_f32(
     // Build indirection table: ind[p * KS + ks] -> pointer to Cin contiguous floats
     sc.ind.resize((size_t)P * KS);
     const float** ind = sc.ind.data();
-    for (int oh = 0; oh < OH; ++oh) {
+    for (int oh = from; oh < to; ++oh) {
         const int ih0 = oh * sH - pH;
         for (int ow = 0; ow < OW; ++ow) {
             const int iw0 = ow * sW - pW;
-            const float** ip = ind + ((size_t)oh * OW + ow) * KS;
+            const float** ip = ind + ((size_t)(oh - from) * OW + ow) * KS;
             for (int kh = 0; kh < kH; ++kh) {
                 const int ih = ih0 + kh;
                 if (ih < 0 || ih >= H) {
@@ -1277,6 +1281,9 @@ inline float hsum_f32x4(v128_t v) {
 }
 #endif
 
+// Set by the host when the processor has something faster for this. Four rows against two; the sums must be the same.
+inline void (*fast_dots)(const int16_t* q, const int8_t* w, const int32_t* rsum, int K, int32_t* out) = nullptr;
+
 inline void qlinear_forward(const QLinear& lin, const QuantAct& qa, int T, float* Y) {
     const int K = lin.in_dim;
     const int N = lin.out_dim;
@@ -1300,6 +1307,16 @@ inline void qlinear_forward(const QLinear& lin, const QuantAct& qa, int T, float
         float* y3 = Y + (size_t)(t + 3) * N;
 
         int n = 0;
+        if (fast_dots) for (; n + 2 <= N; n += 2) {
+            int32_t s[8];
+            fast_dots(q0, W + (size_t)n * K, rsum + n, K, s);
+            const int32_t z0 = zp * rsum[n + 0], z1 = zp * rsum[n + 1];
+            const float b0 = B[n + 0], b1 = B[n + 1];
+            y0[n + 0] = static_cast<float>(s[0] - z0) * sc + b0; y0[n + 1] = static_cast<float>(s[1] - z1) * sc + b1;
+            y1[n + 0] = static_cast<float>(s[2] - z0) * sc + b0; y1[n + 1] = static_cast<float>(s[3] - z1) * sc + b1;
+            y2[n + 0] = static_cast<float>(s[4] - z0) * sc + b0; y2[n + 1] = static_cast<float>(s[5] - z1) * sc + b1;
+            y3[n + 0] = static_cast<float>(s[6] - z0) * sc + b0; y3[n + 1] = static_cast<float>(s[7] - z1) * sc + b1;
+        }
         for (; n + 2 <= N; n += 2) {
             const int8_t* w0 = W + (size_t)(n + 0) * K;
             const int8_t* w1 = W + (size_t)(n + 1) * K;
@@ -1971,6 +1988,13 @@ struct GlyphDetModel {
         return true;
     }
 
+    // Shares out the rows of a layer. Left empty, one thread does them all.
+    std::function<void(int, const std::function<void(int, int)>&)> share;
+    template <class F> void rows(int n, F f) {
+        auto part = [&](int from, int to) { static thread_local ConvScratch sc; f(from, to, sc); };
+        if (share) share(n, part); else part(0, n);
+    }
+
     bool forward(const float* img, int H, int W, std::vector<float>& out_prob) {
         if (H <= 0 || W <= 0 || num_slots <= 0) return false;
         // Convert input NCHW [3, H, W] -> NHWC [H, W, 3] once
@@ -1998,10 +2022,16 @@ struct GlyphDetModel {
                     int ow = (x.w + 2 * op.pad - cw.kw) / op.stride + 1;
                     dst.c = cw.cout; dst.h = oh; dst.w = ow;
                     dst.data.resize((size_t)cw.cout * oh * ow);
-                    int rH = 0, rW = 0;
-                    conv2d_nhwc_f32(x.data.data(), x.c, x.h, x.w, cw,
-                                    op.stride, op.stride, op.pad, op.pad, op.group,
-                                    dst.data.data(), rH, rW, conv_sc, op.act);
+                    const bool point = cw.kh == 1 && cw.kw == 1 && op.pad == 0 && op.group == 1;
+                    rows(oh, [&](int from, int to, ConvScratch& sc) {
+                        int rH = 0, rW = 0;
+                        if (point)
+                            conv2d_1x1_nhwc_f32(x.data.data() + (size_t)from * op.stride * x.w * x.c, x.c, (to - from - 1) * op.stride + 1, x.w,
+                                                op.stride, op.stride, cw, dst.data.data() + (size_t)from * ow * cw.cout, rH, rW, op.act);
+                        else
+                            conv2d_nhwc_f32(x.data.data(), x.c, x.h, x.w, cw, op.stride, op.stride, op.pad, op.pad, op.group,
+                                            dst.data.data(), rH, rW, sc, op.act, from, to);
+                    });
                     break;
                 }
                 case DetOpKind::CONVT: {
@@ -2011,10 +2041,13 @@ struct GlyphDetModel {
                     int ow = (x.w - 1) * op.stride - 2 * op.pad + cw.kw;
                     dst.c = cw.ct_cout; dst.h = oh; dst.w = ow;
                     dst.data.resize((size_t)cw.ct_cout * oh * ow);
-                    int rH = 0, rW = 0;
-                    conv_transpose2d_nhwc_f32(x.data.data(), x.h, x.w, cw,
-                                              op.stride, op.stride, op.pad, op.pad,
-                                              dst.data.data(), rH, rW, conv_sc, op.act);
+                    const bool twice = cw.kh == 2 && cw.kw == 2 && op.stride == 2 && op.pad == 0;
+                    auto part = [&](int from, int to, ConvScratch& sc) {
+                        int rH = 0, rW = 0;
+                        conv_transpose2d_nhwc_f32(x.data.data() + (size_t)from * x.w * x.c, to - from, x.w, cw, op.stride, op.stride, op.pad, op.pad,
+                                                  dst.data.data() + (size_t)from * 2 * ow * cw.ct_cout, rH, rW, sc, op.act);
+                    };
+                    if (twice) rows(x.h, part); else part(0, x.h, conv_sc);
                     break;
                 }
                 case DetOpKind::RELU:

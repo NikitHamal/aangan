@@ -38,6 +38,8 @@ private val Night = Palette(
 )
 val Action = Color(0xFF171411)
 val Gold = Color(0xFFC08B33)
+/** Over print that is being read. Old devices draw blended colours wrongly, so it is only see-through. */
+val Lit = Color(0x4DE6A52E)
 val HomeGreen = Color(0xFF4FA96A)
 val SchoolAmber = Color(0xFFE6A52E)
 

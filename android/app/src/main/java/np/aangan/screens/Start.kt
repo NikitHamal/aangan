@@ -1,92 +1,130 @@
 package np.aangan.screens
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import np.aangan.Nav
 import np.aangan.Route
-import np.aangan.core.Books
-import np.aangan.core.State
-import np.aangan.core.strings
-import np.aangan.core.t
+import np.aangan.core.*
 import np.aangan.ui.*
 import org.json.JSONObject
 
-/** Getting started: five steps along the painted wall. */
+private fun sample(context: Context) = JSONObject(context.assets.open("sample.json").use { it.reader().readText() })
+private suspend fun openSample(context: Context) {
+    val o = sample(context)
+    val doc = Docs.list.find { it.sample } ?: Docs.add(o.getString("title"), "scan", listOf(Page(o.getInt("w"), o.getInt("h"), true, o.getJSONArray("paras").objects().map(Docs::para))), pictures = listOf(context.assets.open("sample.jpg").use { it.readBytes() }), sample = true)
+    State.ready = true
+    Nav.go(Route.Pages); Nav.go(Route.Read(doc.id))
+}
+
+/** Getting started: one printed page, and what Aangan does with it. */
 @Composable
 fun StartScreen() {
     var at by remember { mutableIntStateOf(0) }
-    val finish = { State.ready = true; Nav.stack.clear(); Nav.stack += Route.Read }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     BackHandler(at > 0) { at-- }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(gutter(), 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text("आँगन", Type.head.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+            Text("आँगन", Type.head.copy(fontWeight = FontWeight.Medium))
             Segments(listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
         }
-        Frieze(at, Modifier.fillMaxWidth().height((LocalSpace.current.height * if (wide()) .38f else .29f).coerceIn(150f, 440f).coerceAtMost((LocalSpace.current.height - 550f).coerceAtLeast(150f)).dp))
-        AnimatedContent(at, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(tween(200, 120)), fadeOut(tween(120))) }) { step ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(gutter(), 22.dp), if (wide()) Arrangement.Center else Arrangement.Top, Alignment.CenterHorizontally) {
-                Column(Modifier.widthIn(max = 700.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp)) { Step(step, finish) }
+        Stage(at, Modifier.weight(1f).fillMaxWidth())
+        AnimatedContent(at, Modifier.fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(tween(200, 120)), fadeOut(tween(120))) }) { step ->
+            Column(Modifier.fillMaxWidth().padding(gutter(), 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().heightIn(min = 144.dp), Arrangement.spacedBy(18.dp)) {
+                    val name = listOf("hello", "two", "four")[step]
+                    Title(t("$name.title"), Modifier.arrive(0))
+                    if (step < 2) Lead(t("$name.text"), Modifier.arrive(2)) else Button(t("four.sample"), Modifier.arrive(2), Look.gold) { scope.launch { openSample(context) } }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(gutter(), 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { if (at > 0) IconButton("back", t("back"), size = 52.dp) { at-- } }
-            Row(horizontalArrangement = Arrangement.spacedBy(if (LocalSpace.current.width < 360) 6.dp else 8.dp)) { for (i in 0..4) { val w by animateDpAsState(if (i == at) 28.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else palette.surface3)) } }
-            Box(Modifier.weight(1f), Alignment.CenterEnd) { Button(t(when (at) { 0 -> "hello.start"; 4 -> "skip"; else -> "next" }), Modifier.widthIn(min = 112.dp), if (at == 4) Look.plain else Look.gold) { if (at < 4) at++ else finish() } }
+            Dots(3, at)
+            Box(Modifier.weight(1f), Alignment.CenterEnd) { Button(t(when (at) { 0 -> "hello.start"; 2 -> "four.own"; else -> "next" }), Modifier.widthIn(min = 112.dp), if (at == 2) Look.plain else Look.gold, side = if (LocalSpace.current.width < 360) 8.dp else 14.dp) { if (at < 2) at++ else { State.ready = true; Nav.go(Route.Pages) } } }
         }
     }
 }
 
+/** The page is read from top to bottom, its first lines are spoken, and then they stand beside their English. */
 @Composable
-private fun Rows(options: List<Pair<Any, String>>, chosen: Any, columns: Int, onPick: (Any) -> Unit) = Column(Modifier.widthIn(max = 544.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
-    for (row in options.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((v, name) in row) Chosen(v == chosen, { onPick(v) }, palette.recognition.fill, palette.recognition.ink, palette.surface, Modifier.weight(1f).heightIn(min = 56.dp), 20.dp) { ink -> Text(name, if (v == chosen) Type.name else Type.body, ink, Modifier.fillMaxWidth()) }
-    }
-}
-
-@Composable
-private fun Step(n: Int, finish: () -> Unit) {
+private fun Stage(at: Int, modifier: Modifier) {
     val context = LocalContext.current
-    when (n) {
-        0 -> { Title(t("hello.title"), Modifier.arrive(0)); Lead(t("hello.text"), Modifier.arrive(2)) }
-        1 -> {
-            Title(t("home.title"), Modifier.arrive(0))
-            Box(Modifier.arrive(2)) { Rows(listOf("thl" to t("thl"), "thr" to t("thr"), "ne" to t("home.ne")), State.home, 1) { State.pickHome(it as String) } }
-            var open by remember { mutableStateOf(false) }
-            Column(Modifier.arrive(4)) { Text(t("home.other"), Type.body.copy(textDecoration = TextDecoration.Underline), palette.second, Modifier.press { open = !open }.heightIn(min = 44.dp).padding(vertical = 8.dp)); if (open) Text(t("home.other.text")) }
-        }
-        2 -> { Title(t("class.title"), Modifier.arrive(0)); Box(Modifier.arrive(2)) { Rows(listOf(1, 2, 3, 4, 0).map { it to t(if (it == 0) "class.any" else "class.$it") }, State.level, 2) { State.level = it as Int } } }
-        3 -> {
-            // Two printed lines from the books, not written for this screen
-            val demo = remember(State.home) { JSONObject(context.assets.open("demo.json").use { it.reader().readText() }).strings(State.home) }
-            Title(t("bridge.title"), Modifier.arrive(0)); Lead(t("bridge.text"), Modifier.arrive(1))
-            Bridge(State.bridge, Modifier.arrive(2)) { State.bridge = it }
-            Box(Modifier.arrive(3).heightIn(min = 168.dp), Alignment.CenterStart) { Crossing(demo[0], demo[1], State.home, State.school, State.bridge) }
-        }
-        else -> {
-            Title(t("first.title"), Modifier.arrive(0)); Lead(t("first.text"), Modifier.arrive(1))
-            val mine = Books.all.filter { State.home in it.langs && it.id != "603230bd" }
-            val fit = mine.filter { State.level == 0 || it.level == State.level }.ifEmpty { mine }.sortedBy { it.size }.take(3)
-            if (fit.isEmpty()) Text(t("error.catalog"))
-            Row(Modifier.arrive(2), Arrangement.spacedBy(12.dp)) { for (b in fit) BookCard(b, Modifier.weight(1f), small = true, direct = true) { finish(); Nav.go(Route.Reader(b.id)) } }
+    val page = remember { sample(context) }
+    val picture = remember { runCatching { context.assets.open("sample.jpg").use { BitmapFactory.decodeStream(it).asImageBitmap() } }.getOrNull() }
+    val w = page.getInt("w").toFloat()
+    val h = page.getInt("h").toFloat()
+    val lines = remember { page.getJSONArray("lines").let { a -> List(a.length()) { i -> a.getJSONArray(i).let { b -> FloatArray(4) { b.getDouble(it).toFloat() } } } } }
+    val low = LocalSpace.current.height < 640
+    val first = remember { page.getJSONArray("paras").getJSONObject(1) }
+    fun part(s: String, end: Char) = if (low) s.substringBefore(end) + end else s   // the first sentence is enough for a low screen
+    val words = remember { part(first.getString("t"), '।').split(' ') }
+    val beam = remember { Animatable(0f) }
+    var said by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(at) {
+        said = -1
+        if (at != 0) { beam.snapTo(1f); return@LaunchedEffect }
+        beam.snapTo(0f)
+        launch { beam.animateTo(1f, tween(2200, easing = LinearEasing)) }
+        delay(1200)
+        for (i in words.indices) { said = i; delay(220) }
+        said = -1
+    }
+    val wide = wide()
+    BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.Center) {
+        val tall = minOf(maxHeight, 560.dp)
+        val paper = if (wide) tall * (w / h) else minOf(if (at == 2) maxWidth * .7f else maxWidth * .42f, tall * (w / h))
+        Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 48.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            val red = palette.accent
+            Box(Modifier.width(paper).aspectRatio(w / h).clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, palette.line, RoundedCornerShape(14.dp)).drawWithContent {
+                drawContent()
+                val k = size.width / w
+                for (b in lines) { val part = ((beam.value * h - b[1]) / 160f).coerceIn(0f, 1f); if (part > 0) drawRoundRect(Lit, Offset(b[0] * k, b[1] * k), Size(b[2] * k * part, b[3] * k), CornerRadius(4.dp.toPx())) }
+                if (beam.value < 1f) drawRect(red, Offset(0f, beam.value * size.height), Size(size.width, 4.dp.toPx()))
+            }) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
+            if (at < 2) Column(Modifier.widthIn(max = 416.dp).weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+                val style = Type.body.copy(fontSize = if (wide) 23.sp else if (low) 14.sp else 16.sp, lineHeight = if (wide) 39.sp else if (low) 23.sp else 27.sp, color = palette.ink)
+                val lit = palette.voice.tide
+                BasicText(buildAnnotatedString { words.forEachIndexed { i, x -> if (i == said) withStyle(SpanStyle(background = lit)) { append(x) } else append(x); append(' ') } }, style = style)
+                AnimatedVisibility(at == 1, enter = fadeIn(open(600)) + expandVertically(open(600)), exit = fadeOut(tween(100))) { Text(part(first.getString("en"), '.'), if (wide) Type.body else if (low) Type.compact else Type.small, palette.indigo.ink, Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(if (wide) 18.dp else 13.dp, if (wide) 16.dp else 11.dp)) }
+            }
         }
     }
 }

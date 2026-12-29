@@ -17,10 +17,14 @@ TOOLS = [
     {"id": "keys", "credit": "TransliterationLM by Nikit Hamal", "link": "https://github.com/NikitHamal/transliteration", "licence": "MIT",
      "files": ["model.q8_0.gguf", "vocab.json", "config.json", "lex_ne.tsv", "direct_ne.tsv"]},
     *({"id": d, "credit": "IndicTrans2 by AI4Bharat", "link": "https://github.com/AI4Bharat/IndicTrans2", "licence": "MIT",
-       "files": ["encoder.onnx", "cross.onnx", "next.onnx", "weights.bin", "pieces.json", "ort-wasm-simd-threaded.wasm"]} for d in ("ne-en", "en-ne")),
+       "files": ["encoder.onnx", "cross.onnx", "next.onnx", "ort-wasm-simd-threaded.wasm", "index.txt", "weights.bin", "pieces.json"]} for d in ("ne-en", "en-ne")),
     {"id": "dict", "credit": "Wiktionary, and IndicTrans2 for words it does not have", "link": "https://en.wiktionary.org/wiki/Category:Nepali_language", "licence": "CC BY-SA 4.0",
      "files": ["words.tsv"]},
 ]
+
+
+# The browser runs the ONNX files; the apps have their own engine, which finds the weights with index.txt
+FOR = {"encoder.onnx": "web", "cross.onnx": "web", "next.onnx": "web", "ort-wasm-simd-threaded.wasm": "web", "index.txt": "app"}
 
 
 def parts(tool, name):
@@ -43,7 +47,7 @@ else:
         for f in t["files"]:
             pieces = parts(t["id"], f)
             data = b"".join(p.read_bytes() for p in pieces)
-            files.append({"name": f, "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
-        out.append({**t, "size": sum(f["size"] for f in files), "files": files})
+            files.append({"name": f, **({"for": FOR[f]} if f in FOR else {}), "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+        out.append({**t, "files": files})
     (MODELS / "models.json").write_text(json.dumps({"format": 1, "tools": out}, indent=1) + "\n")
-    print({t["id"]: t["size"] for t in out})
+    print({t["id"]: sum(f["size"] for f in t["files"] if f.get("for") != "web") for t in out})

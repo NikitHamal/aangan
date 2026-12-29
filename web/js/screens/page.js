@@ -144,7 +144,7 @@ export default async function page({ id, extra, go, back }) {
     await photo();
     if (p.state !== 'read') {
       view.classList.add('reading');
-      const status = el('p', { class: 'lead' }, t('page.reading')), sofar = el('div');
+      const status = el('p', { class: 'lead' }, t('page.opening')), sofar = el('div');
       text.replaceChildren(status, sofar);
       if (doc.from !== 'pdf' && !await need('eye')) return waiting();
       let done = null;

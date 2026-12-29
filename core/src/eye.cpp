@@ -1,5 +1,6 @@
 // Reading print: Glyph OCR's detector and recogniser, with the page work of the web version (shadows, line boxes, crops).
 #include "core.hpp"
+#include "dots.hpp"
 #include "pool.hpp"
 
 // Glyph's fast paths are written for WebAssembly SIMD. SIMDe maps them to NEON or SSE one to one.
@@ -270,11 +271,15 @@ void quote(std::string& out, const std::string& s) {
 
 }  // namespace
 
+static std::atomic<int> lines_read{0}, lines_found{0};
+
 extern "C" {
+int an_eye_progress(int* total) { *total = lines_found; return lines_read; }
 
 an_handle* an_eye_open(const char* dir, char* err, int err_len) {
     try {
         auto e = std::make_unique<Eye>();
+        glyph::fast_dots = best_dots();
         std::vector<uint8_t> data;
         const std::string folder = dir;
         if (!read_file(folder + "/det.f16.gguf", data) || !e->finder.load(data.data(), data.size()) ||
@@ -335,12 +340,15 @@ const char* an_eye_read(an_handle* handle, const uint8_t* rgba, int w, int h) {
                 }
             }
         }
+        e->finder.share = [e](int n, const std::function<void(int, int)>& f) { e->pool.share(n, std::max(1, n / 24), f); };
         if (!e->finder.forward(in.data(), mh, mw, map)) throw std::runtime_error("finding the text failed");
         const std::vector<Box> lines = boxes(map, mh, mw, w, h);
         const Plane page = flatten(rgba, w, h);
         std::vector<Reading> read(lines.size());
         std::vector<size_t> letters(lines.size(), 0);
         std::atomic<bool> bad{false};
+        lines_read = 0;
+        lines_found = int(lines.size());
         e->pool.share(int(lines.size()), 1, [&](int from, int to) {
             glyph::GlyphCoreModel* reader;
             { std::lock_guard<std::mutex> l(e->turn); reader = e->free.back(); e->free.pop_back(); }
@@ -355,6 +363,7 @@ const char* an_eye_read(an_handle* handle, const uint8_t* rgba, int w, int h) {
                     letters[size_t(i)] += r.text.size();
                 }
             } catch (const std::exception&) { bad = true; }
+            lines_read += to - from;
             std::lock_guard<std::mutex> l(e->turn);
             e->free.push_back(reader);
         });

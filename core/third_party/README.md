@@ -8,4 +8,4 @@
 | `engines/tlm_gguf.hpp`, `transliteration/tlm.js` | [TransliterationLM](https://github.com/NikitHamal/transliteration) by Nikit Hamal | MIT |
 | `quickjs/` | [quickjs-ng](https://github.com/quickjs-ng/quickjs) 0.8 by Fabrice Bellard, Charlie Gordon and others | MIT |
 
-Local changes: `glyph_gguf.hpp`, `shrota_gguf.hpp` and `tlm_gguf.hpp` also take their WebAssembly SIMD paths when `engines/simd_from_wasm.h` provides those operations for SSE2 or NEON. Nothing else was changed.
+Local changes: `glyph_gguf.hpp`, `shrota_gguf.hpp` and `tlm_gguf.hpp` also take their WebAssembly SIMD paths when `engines/simd_from_wasm.h` provides those operations for SSE2 or NEON. In `glyph_gguf.hpp` two convolutions also take a range of rows, so that the text finder can share its work between cores; the numbers are the same, and `fast_dots` lets the host put in its own dot products. Nothing else was changed.

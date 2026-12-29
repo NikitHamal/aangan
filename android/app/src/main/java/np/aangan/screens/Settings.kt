@@ -32,25 +32,24 @@ fun SettingsScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
             Title(t("nav.settings"))
-            Setting(t("set.home"), listOf("thl", "thr", "ne").map { it to t(it) }, State.home, State::pickHome)
-            Setting(t("set.class"), (0..4).map { it to t(if (it == 0) "class.any" else "class.$it") }, State.level) { State.level = it }
             Setting(t("set.app"), listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
             Setting(t("set.theme"), listOf("auto", "light", "dark").map { it to t("set.$it") }, State.theme) { State.theme = it }
+            Setting(t("set.speed"), listOf(false to t("set.normal"), true to t("set.slow")), State.slow) { State.slow = it }
+            Setting(t("set.online"), listOf(true to t("set.on"), false to t("set.off")), State.online) { State.online = it }
             Head(t("set.tools"), Modifier.padding(top = 20.dp))
             for (tool in tools) ToolRow(tool) { scope.launch { fetchTool(tool.id) } }
             Text(t("set.voice.note"), Type.compact, palette.third)
             Head(t("set.storage"), Modifier.padding(top = 20.dp))
-            val here = Books.all.filter { Books.isHere(it.id) }
-            Lead(t("set.storage.text", "n" to here.size, "size" to sizeText(here.sumOf { it.size })))
+            Lead(t("set.storage.text", "n" to Docs.list.size))
             Head(t("set.server"), Modifier.padding(top = 20.dp))
             Lead(t("set.server.text"))
             var address by remember { mutableStateOf(State.server) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Field(null, address, Modifier.weight(1f), options = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)) { address = it }
+                Field(null, address, Modifier.weight(1f), name = t("set.server"), hint = "http://192.168.1.10:8000", options = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)) { address = it }
                 Button(t("save")) { scope.launch {
                     val url = address.trim().trimEnd('/').let { if (it.isEmpty() || "://" in it) it else "http://$it" }
                     if (url.isEmpty()) { State.server = ""; return@launch }
-                    try { JSONObject(Net.text("content/catalog.json", url)); State.server = "$url/"; address = url; Overlay.say(t("set.server.ok")) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Overlay.say(t("set.server.bad")) }
+                    try { JSONObject(Net.text("models/models.json", url)); State.server = "$url/"; address = url; Overlay.say(t("set.server.ok")) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Overlay.say(t("set.server.bad")) }
                 } }
             }
             Head(t("set.about"), Modifier.padding(top = 20.dp))

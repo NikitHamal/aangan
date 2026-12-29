@@ -44,6 +44,9 @@ const char *an_eye_read(an_handle *h, const uint8_t *rgba, int w, int h_px);
 const char *an_keys_convert(an_handle *h, const char *text);
 const char *an_keys_choices(an_handle *h, const char *word);
 
+/* How far the page that is being read now has come, in lines. May be called from any thread. */
+int an_eye_progress(int *total);
+
 /* Nepali to English or English to Nepali, one sentence at a time. The folder decides which. The first opening rewrites
  * the downloaded weights once (weights.bin becomes fast.bin). */
 an_handle *an_translate_open(const char *dir, char *err, int err_len);

@@ -9,7 +9,7 @@ plugins {
 val spec = rootDir.resolve("../spec")
 val shared = layout.buildDirectory.dir("shared")
 
-// Words, icons, fonts and the painted wall are written once for all three apps, in spec/ and web/art
+// Words, icons, fonts and the sample page are written once for all three apps, in spec/ and web/art
 abstract class SharedFiles : DefaultTask() {
     @get:InputDirectory abstract val spec: DirectoryProperty
     @get:InputDirectory abstract val art: DirectoryProperty
@@ -18,9 +18,9 @@ abstract class SharedFiles : DefaultTask() {
 
     @TaskAction fun copy() {
         val a = assets.get().asFile.apply { deleteRecursively(); mkdirs() }
-        for (n in listOf("strings", "icons", "demo", "site")) spec.get().file("$n.json").asFile.copyTo(a.resolve("$n.json"))
-        art.get().file("frieze.json").asFile.copyTo(a.resolve("frieze.json"))
-        for (n in listOf("village", "family", "children", "journey", "friends")) art.get().file("$n.webp").asFile.copyTo(a.resolve("$n.webp"))
+        for (n in listOf("strings", "icons", "site")) spec.get().file("$n.json").asFile.copyTo(a.resolve("$n.json"))
+        spec.get().file("sample/sample.json").asFile.copyTo(a.resolve("sample.json"))
+        art.get().file("sample.jpg").asFile.copyTo(a.resolve("sample.jpg"))
         val fonts = res.get().asFile.apply { deleteRecursively() }.resolve("font").apply { mkdirs() }
         spec.get().dir("fonts").asFile.listFiles { f -> f.extension == "ttf" }!!.forEach { it.copyTo(fonts.resolve(it.name)) }
     }
@@ -46,7 +46,7 @@ android {
         applicationId = "np.aangan"
         minSdk = 21
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = rootDir.resolve("../VERSION").readText().trim()
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON") } }
         ndk { abiFilters += (System.getenv("AANGAN_ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64").split(",") }
@@ -70,7 +70,7 @@ android {
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     buildFeatures { compose = true }
     packaging { resources.excludes += listOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin") }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("AANGAN_SHOTS") ?: ""); it.systemProperty("root", rootDir.parentFile.path); System.getenv("ROBOLECTRIC_JARS")?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("AANGAN_SHOTS") ?: ""); it.systemProperty("root", rootDir.parentFile.path); it.systemProperty("java.library.path", rootDir.resolve("../build/jni").path); System.getenv("ROBOLECTRIC_JARS")?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) } } } }
     lint { abortOnError = true; disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
 }
 

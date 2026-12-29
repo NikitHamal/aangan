@@ -38,7 +38,7 @@ document.documentElement.lang = 'en';
 
 (async () => {
   await loadTexts();
-  const list = (await json('models/models.json')).tools;
+  const list = (await json('models/models.json')).tools.map(x => ({ ...x, size: x.files.reduce((a, f) => a + (f.for === 'app' ? 0 : f.size), 0) }));
   $('tools').append(...list.map(x => el('tr', {}, el('th', { scope: 'row' }, t('tool.' + x.id)), el('td', {}, t(`tool.${x.id}.text`)), el('td', {}, `${x.size < 1e6 ? (x.size / 1e6).toFixed(1) : (x.size / 1e6).toFixed(x.size < 1e8 ? 1 : 0)} MB`))));
 })();
 

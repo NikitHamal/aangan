@@ -1,6 +1,6 @@
 package np.aangan.core
 
-import android.content.Context
+import android.graphics.Bitmap
 import android.os.Process
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.CoroutineScope
@@ -10,12 +10,18 @@ import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.util.concurrent.Executors
+
+fun JSONObject.strings(key: String): List<String> = optJSONArray(key)?.strings() ?: emptyList()
+fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
+fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
 
 internal object Native {
     init { System.loadLibrary("aangan") }
@@ -26,21 +32,27 @@ internal object Native {
     @JvmStatic external fun marks(h: Long): IntArray
     @JvmStatic external fun follow(h: Long, pcm: FloatArray, expected: ByteArray): ByteArray?
     @JvmStatic external fun heardText(h: Long): ByteArray?
-    @JvmStatic external fun readPage(h: Long, argb: IntArray, w: Int, height: Int): ByteArray?
+    @JvmStatic external fun readPage(h: Long, page: Bitmap): ByteArray?
+    @JvmStatic external fun progress(): Long
+    @JvmStatic external fun paperCorners(picture: Bitmap): FloatArray?
+    @JvmStatic external fun paperSize(w: Int, h: Int, corners: FloatArray?, most: Int): IntArray
+    @JvmStatic external fun paperFlatten(from: Bitmap, corners: FloatArray?, to: Bitmap)
+    @JvmStatic external fun translate(h: Long, text: ByteArray): ByteArray?
+    @JvmStatic external fun ask(h: Long, name: ByteArray, given: ByteArray): ByteArray?
     @JvmStatic external fun convert(h: Long, text: ByteArray): ByteArray?
     @JvmStatic external fun choices(h: Long, word: ByteArray): ByteArray?
 }
 
 class Speech(val pcm: ShortArray, val marks: IntArray)
 class Heard(val words: IntArray, val text: String)
-class PrintLine(val text: String, val x: Float, val y: Float, val w: Float, val h: Float)
 
-/** The four on-device models. Each downloads when asked for, runs on its own thread and leaves memory when it rests. */
+/** The engines that work on the device. Each downloads when asked for, runs on its own thread and leaves memory when it rests. */
 object Tools {
     class Part(val name: String, val parts: List<String>, val size: Long, val sha256: String)
-    class Tool(val id: String, val credit: String, val link: String, val files: List<Part>, val size: Long)
+    class Tool(val id: String, val credit: String, val link: String, val files: List<Part>) { val size = files.sumOf { it.size } }
 
-    private val order = listOf("voice", "ear", "eye", "keys")
+    private val order = listOf("voice", "ear", "eye", "keys", "ne-en", "en-ne", "mind")
+    private fun kind(id: String) = order.indexOf(id).let { if (it > 3) it - (if (id == "ne-en") 0 else 1) else it }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var known: List<Tool>? = null
     private val jobs = HashMap<String, Deferred<Unit>>()
@@ -53,10 +65,16 @@ object Tools {
     private fun folder(id: String) = File(Net.files, "tool/$id")
 
     private fun read(text: String) = JSONObject(text).getJSONArray("tools").objects().map { o ->
-        Tool(o.getString("id"), o.getString("credit"), o.getString("link"), o.getJSONArray("files").objects().map { Part(it.getString("name"), it.strings("parts"), it.getLong("size"), it.getString("sha256")) }, o.getLong("size"))
+        Tool(o.getString("id"), o.getString("credit"), o.getString("link"), o.getJSONArray("files").objects().filter { it.optString("for") != "web" }.map { Part(it.getString("name"), it.strings("parts"), it.getLong("size"), it.getString("sha256")) })
     }.also { known = it }
 
-    private fun complete(tool: Tool) = tool.files.all { File(folder(tool.id), it.name).length() == it.size && File(folder(tool.id), it.name + ".ok").let { ok -> ok.exists() && ok.readText() == it.sha256 } }
+    /** The translator rewrites weights.bin as fast.bin when it is first opened, and then deletes it. */
+    private fun complete(id: String, f: Part): Boolean {
+        val at = File(folder(id), f.name)
+        val ok = File(at.path + ".ok")
+        return ok.exists() && ok.readText() == f.sha256 && (at.length() == f.size || f.name == "weights.bin" && File(folder(id), "fast.bin").exists())
+    }
+    private fun complete(tool: Tool) = tool.files.all { complete(tool.id, it) }
 
     fun loadSaved() {
         val f = File(Net.files, "models.json")
@@ -79,12 +97,12 @@ object Tools {
                     var before = 0L
                     var shown = 0f
                     for (f in tool.files) {
-                        val to = File(folder(id), f.name)
-                        val ok = File(to.path + ".ok")
-                        if (!(ok.exists() && ok.readText() == f.sha256 && to.length() == f.size)) {
+                        if (!complete(id, f)) {
+                            val to = File(folder(id), f.name)
                             val start = before
+                            File(folder(id), "fast.bin").delete()
                             Net.download(f.parts.map { "models/$it" }, f.size, f.sha256, to) { n -> val p = (start + n).toFloat() / tool.size; if (p - shown > .005f) { shown = p; scope.launch { if (id in coming) coming[id] = p } } }
-                            ok.writeText(f.sha256)
+                            File(to.path + ".ok").writeText(f.sha256)
                         }
                         before += f.size
                     }
@@ -96,12 +114,13 @@ object Tools {
 
     fun remove(id: String) {
         here[id] = false
-        close(id)
+        close(if (id == "dict") "mind" else id)
         scope.launch(Dispatchers.IO) { folder(id).deleteRecursively() }
     }
 
     private fun close(id: String) {
         val r = running.remove(id) ?: return
+        if (id == "mind") book = false
         scope.launch(r.thread) { if (r.handle != 0L) Native.close(r.handle); r.handle = 0 }.invokeOnCompletion { r.thread.close() }
     }
     /** Called when the app is hidden or memory is short. A tool opens again in well under a second. */
@@ -110,7 +129,7 @@ object Tools {
     private suspend fun <T> use(id: String, f: (Long) -> T): T {
         val r = running.getOrPut(id) { Running(Executors.newSingleThreadExecutor { task -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT); task.run() }, id) }.asCoroutineDispatcher()) }
         return withContext(r.thread) {
-            if (r.handle == 0L) r.handle = Native.open(order.indexOf(id), folder(id).path.toByteArray())
+            if (r.handle == 0L) r.handle = Native.open(kind(id), folder(if (id == "mind") "dict" else id).path.toByteArray())
             f(r.handle)
         }
     }
@@ -119,9 +138,20 @@ object Tools {
     fun warm(id: String) { if (has(id)) scope.launch { runCatching { use(id) {} } } }
     suspend fun say(text: String, lang: String, rate: Float = 1f) = use("voice") { h -> Speech(Native.say(h, text.toByteArray(), lang.toByteArray(), rate).orFail(h), Native.marks(h)) }
     suspend fun follow(wave: FloatArray, expected: String) = use("ear") { h -> Heard(Native.follow(h, wave, expected.toByteArray()).orFail(h).let { b -> IntArray(b.size) { b[it].toInt() and 255 } }, Native.heardText(h)?.let { String(it) } ?: "") }
-    suspend fun readPage(argb: IntArray, w: Int, h: Int) = use("eye") { at ->
-        JSONArray(String(Native.readPage(at, argb, w, h).orFail(at))).objects().map { o -> val b = o.getJSONArray("b"); PrintLine(o.getString("t"), b.getDouble(0).toFloat() / w, b.getDouble(1).toFloat() / h, b.getDouble(2).toFloat() / w, b.getDouble(3).toFloat() / h) }
+    /** Speech to text. */
+    suspend fun dictate(wave: FloatArray) = follow(wave, "").text
+    /** The lines of a page as the scripts take them: text, how sure, and place. onLine hears how far it has come. */
+    suspend fun readPage(page: Bitmap, onLine: (Int, Int) -> Unit): JSONArray {
+        val watch = scope.launch { delay(120); while (true) { val n = Native.progress(); if (n and 0xffffffff > 0) onLine((n shr 32).toInt(), n.toInt()); delay(90) } }
+        try { return use("eye") { h -> JSONArray(String(Native.readPage(h, page).orFail(h))) } } finally { watch.cancel() }
     }
+    suspend fun translate(id: String, sentence: String) = use(id) { h -> String(Native.translate(h, sentence.toByteArray()).orFail(h)) }
+    /** Asks the scripts that all three apps share: core/js/mind.js. */
+    suspend fun ask(name: String, vararg given: Any): Any = use("mind") { h ->
+        if (name == "look" || name == "find") if (!book) { Native.ask(h, "open".toByteArray(), "[]".toByteArray()).orFail(h); book = true }
+        JSONTokener(String(Native.ask(h, name.toByteArray(), JSONArray(given.toList()).toString().toByteArray()).orFail(h))).nextValue()
+    }
+    @Volatile private var book = false
     suspend fun convert(text: String) = use("keys") { h -> String(Native.convert(h, text.toByteArray()).orFail(h)) }
     suspend fun choices(word: String) = use("keys") { h -> JSONArray(String(Native.choices(h, word.toByteArray()).orFail(h))).let { a -> List(a.length()) { a.getString(it) } } }
 }

@@ -31,8 +31,7 @@
      "size": 2013007,
      "sha256": "fec16a3e320de43c7a72386ca0e8eb95bde72574a7ccafae6784579dbac63199"
     }
-   ],
-   "size": 7498482
+   ]
   },
   {
    "id": "ear",
@@ -49,8 +48,7 @@
      "size": 30561632,
      "sha256": "4bfd6f7a4be2a6ee5ccbcbeee1328c384365d9004fc3c804302054ce955c4626"
     }
-   ],
-   "size": 30561632
+   ]
   },
   {
    "id": "eye",
@@ -74,8 +72,7 @@
      "size": 7052164,
      "sha256": "3bb171cecf04e6083cad399bdbb9f31593fa88904b67a276b1cfa8fcfab7a86e"
     }
-   ],
-   "size": 8229896
+   ]
   },
   {
    "id": "keys",
@@ -123,8 +120,7 @@
      "size": 19325,
      "sha256": "42a8177915b0cbe4652befb8bd0611e35ccba4bd2a359c9dac6ecd643d043866"
     }
-   ],
-   "size": 7245467
+   ]
   },
   {
    "id": "ne-en",
@@ -134,6 +130,7 @@
    "files": [
     {
      "name": "encoder.onnx",
+     "for": "web",
      "parts": [
       "ne-en/encoder.onnx"
      ],
@@ -142,6 +139,7 @@
     },
     {
      "name": "cross.onnx",
+     "for": "web",
      "parts": [
       "ne-en/cross.onnx"
      ],
@@ -150,11 +148,30 @@
     },
     {
      "name": "next.onnx",
+     "for": "web",
      "parts": [
       "ne-en/next.onnx"
      ],
      "size": 787323,
      "sha256": "6618c2294a128eb0340b34200c1052e1df731c4f96e9004a726eb1bc18242c22"
+    },
+    {
+     "name": "ort-wasm-simd-threaded.wasm",
+     "for": "web",
+     "parts": [
+      "engine/onnx/ort-wasm-simd-threaded.wasm"
+     ],
+     "size": 14848852,
+     "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    },
+    {
+     "name": "index.txt",
+     "for": "app",
+     "parts": [
+      "ne-en/index.txt"
+     ],
+     "size": 26940,
+     "sha256": "e1cfa39f43c4ae0040b04d132eda4decf45a584f098f930d3b58b8c7b9df5cf8"
     },
     {
      "name": "weights.bin",
@@ -180,17 +197,8 @@
      ],
      "size": 2970308,
      "sha256": "6298edcce850b3ee2ad5a7663e01ee320c3e49a314b55acdfe59d93863dc071d"
-    },
-    {
-     "name": "ort-wasm-simd-threaded.wasm",
-     "parts": [
-      "engine/onnx/ort-wasm-simd-threaded.wasm"
-     ],
-     "size": 14848852,
-     "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
     }
-   ],
-   "size": 205827659
+   ]
   },
   {
    "id": "en-ne",
@@ -200,6 +208,7 @@
    "files": [
     {
      "name": "encoder.onnx",
+     "for": "web",
      "parts": [
       "en-ne/encoder.onnx"
      ],
@@ -208,6 +217,7 @@
     },
     {
      "name": "cross.onnx",
+     "for": "web",
      "parts": [
       "en-ne/cross.onnx"
      ],
@@ -216,11 +226,30 @@
     },
     {
      "name": "next.onnx",
+     "for": "web",
      "parts": [
       "en-ne/next.onnx"
      ],
      "size": 787376,
      "sha256": "30cdbe4b6bcd49db52558b4a1d16e7d122995a9b5d91eb5245020054b03ed8de"
+    },
+    {
+     "name": "ort-wasm-simd-threaded.wasm",
+     "for": "web",
+     "parts": [
+      "engine/onnx/ort-wasm-simd-threaded.wasm"
+     ],
+     "size": 14848852,
+     "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    },
+    {
+     "name": "index.txt",
+     "for": "app",
+     "parts": [
+      "en-ne/index.txt"
+     ],
+     "size": 26938,
+     "sha256": "a54077cfd78c83be5679da751960a3e11ad0c2142bdc09285b94b42697119838"
     },
     {
      "name": "weights.bin",
@@ -246,17 +275,8 @@
      ],
      "size": 1092888,
      "sha256": "1d01d6cf1f26788428875bfc2cd513c00c428cedb5226487b9fc9fd88af32734"
-    },
-    {
-     "name": "ort-wasm-simd-threaded.wasm",
-     "parts": [
-      "engine/onnx/ort-wasm-simd-threaded.wasm"
-     ],
-     "size": 14848852,
-     "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
     }
-   ],
-   "size": 206601876
+   ]
   },
   {
    "id": "dict",
@@ -272,8 +292,7 @@
      "size": 639069,
      "sha256": "ea0e71c9475dbd05814f47879c6802d62b07fe96e636ca9e02461fb40d8415f1"
     }
-   ],
-   "size": 639069
+   ]
   }
  ]
 }

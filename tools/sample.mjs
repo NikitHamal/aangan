@@ -1,5 +1,5 @@
 // Lines up the known text of the sample page with the boxes the page reader found: sample.mjs <reader output.json>
-import { paragraphs } from '../web/js/page.js';
+import { paragraphs } from '../core/js/page.js';
 import fs from 'fs';
 const r = JSON.parse(fs.readFileSync(process.argv[2])), p = paragraphs(r.lines);
 const T = ['पानीको चक्र', 'घामले तताएपछि खोला, पोखरी र समुद्रको पानी बाफ बन्छ। बाफ माथि गएर चिसिन्छ र स-साना थोपा बन्छन्। धेरै थोपा मिलेर बादल बन्छ।', 'थोपा ठूलो र गह्रौँ भएपछि पानी पर्छ। पहाडमा धेरै चिसो भए हिउँ पर्छ। वर्षाको पानी खोला हुँदै फेरि समुद्रमा पुग्छ। केही पानी जमिनमुनि पनि जान्छ।', 'अभ्यास', '१. बादल कसरी बन्छ?', '२. तपाईंको गाउँमा पानी कहाँबाट आउँछ? साथीसँग कुरा गर्नुहोस्।'];

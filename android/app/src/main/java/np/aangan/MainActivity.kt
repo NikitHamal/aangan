@@ -2,6 +2,7 @@ package np.aangan
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,15 +12,19 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -32,62 +37,80 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import np.aangan.core.*
 import np.aangan.screens.*
 import np.aangan.ui.*
-import java.io.File
 
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
         State.load(this); Net.load(this); Icons.load(this)
-        Books.loadSaved(); Tools.loadSaved()
+        Tools.loadSaved(); Words.load()
+        MainScope().launch { Docs.load() }
+        Tools.warm("mind")
     }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { Tools.rest(); Pictures.clear() } }
 }
 
 sealed class Route(val tab: String? = null) {
     data object Start : Route()
-    data object Read : Route("read")
-    data object Practise : Route("practise")
-    data object Studio : Route("studio")
+    data object Pages : Route("pages")
+    data object Words : Route("words")
     data object Settings : Route("settings")
-    data class Reader(val id: String) : Route()
-    data class Quiz(val id: String, val end: Boolean = false) : Route()
-    data object PickBook : Route()
-    data object Photo : Route()
-    data class Begin(val book: String, val lang: String? = null) : Route()
-    data class Edit(val layer: String) : Route()
+    data class Read(val id: String, val page: Int? = null) : Route()
+    data class Scan(val into: String? = null) : Route()
+    data object Practise : Route()
 }
-val TABS = listOf(Route.Read, Route.Practise, Route.Studio, Route.Settings)
+val TABS = listOf(Route.Pages, Route.Words, Route.Settings)
 
 /** Where the reader is. Tabs replace each other; everything else is laid on top and taken off again. */
 object Nav {
     val stack = mutableStateListOf<Route>()
     val now get() = stack.last()
-    fun go(r: Route) { if (r.tab != null) { stack.clear(); if (r != Route.Read) stack += Route.Read; stack += r } else stack += r }
-    fun swap(r: Route) { stack[stack.lastIndex] = r }
+    fun go(r: Route) { Overlay.clear(); if (r.tab != null) { stack.clear(); if (r != Route.Pages) stack += Route.Pages; stack += r } else stack += r }
+    fun swap(r: Route) { Overlay.clear(); stack[stack.lastIndex] = r }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+}
+
+/** What only the system can answer: a permission, a file, a place to save. */
+object Ask {
+    private var answer: CompletableDeferred<Any?>? = null
+    private var permission: ActivityResultLauncher<String>? = null
+    private var files: ActivityResultLauncher<Array<String>>? = null
+    private var place: ActivityResultLauncher<String>? = null
+    private lateinit var allowed: (String) -> Boolean
+    fun join(a: ComponentActivity) {
+        allowed = { Build.VERSION.SDK_INT < 23 || a.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        permission = a.registerForActivityResult(ActivityResultContracts.RequestPermission()) { answer?.complete(it) }
+        files = a.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { answer?.complete(it) }
+        place = a.registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { answer?.complete(it) }
+    }
+    private suspend fun wait(start: () -> Unit): Any? { answer?.complete(null); val a = CompletableDeferred<Any?>(); answer = a; try { start() } catch (_: android.content.ActivityNotFoundException) { return null }; return a.await() }
+    suspend fun allow(name: String) = allowed(name) || wait { permission?.launch(name) } == true
+    @Suppress("UNCHECKED_CAST")
+    suspend fun files(): List<Uri> = wait { files?.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/markdown")) } as? List<Uri> ?: emptyList()
+    suspend fun saveAs(name: String) = wait { place?.launch(name) } as? Uri
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        if (Nav.stack.isEmpty()) Nav.stack += if (State.ready) Route.Read else Route.Start
+        Ask.join(this)
+        if (Nav.stack.isEmpty()) Nav.stack += if (State.ready) Route.Pages else Route.Start
         setContent {
             AanganTheme {
-                val dark = palette.dark
+                val dark = palette.dark || Nav.now is Route.Scan
                 LaunchedEffect(dark) {
                     val clear = android.graphics.Color.TRANSPARENT
                     val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, 0x66000000)
                     enableEdgeToEdge(bars, bars)
                 }
-                val reading = Nav.now is Route.Reader
-                LaunchedEffect(reading) { if (reading) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-                LaunchedEffect(State.server) { Books.refresh() }
+                val awake = Nav.now is Route.Read || Nav.now is Route.Scan
+                LaunchedEffect(awake) { if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 Shell()
             }
         }
@@ -96,24 +119,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
 
+    /** Something shared from another app: a file, photos, a link from a browser, or selected text. */
     @Suppress("DEPRECATION")
     private fun receive(intent: Intent?) {
-        val uri: Uri = when (intent?.action) { Intent.ACTION_VIEW -> intent.data; Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM); else -> null } ?: return
-        lifecycleScope.launch { openShared(this@MainActivity, uri) }
+        val files = when (intent?.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> emptyList()
+        }
+        val text = (intent?.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: if (Build.VERSION.SDK_INT >= 23) intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) else null)?.toString()?.trim().orEmpty()
+        if (files.isEmpty() && text.isEmpty()) return
+        State.ready = true
+        if (Nav.now == Route.Start) Nav.go(Route.Pages)
+        lifecycleScope.launch { opening { if (files.isNotEmpty()) Bring.files(this@MainActivity, files) else Regex("https?://\\S+").find(text).let { link -> if (link != null && text.length - link.value.length < 200) Bring.link(this@MainActivity, link.value) else Bring.text("", text) } } }
     }
 }
 
-suspend fun openShared(context: android.content.Context, uri: Uri) {
-    try {
-        val id = withContext(Dispatchers.IO) {
-            val f = File(context.cacheDir, "shared.zip")
-            context.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
-            f
-        }.let { f -> try { Books.openShared(f) } finally { f.delete() } }
-        Overlay.say(t("studio.opened"))
-        Books.book(id)?.let { runCatching { Books.get(it) } }
-        if (State.ready) Nav.go(Route.Studio)
-    } catch (_: Exception) { Overlay.say(t("studio.badfile")) }
+/** True while a file, a photo or an article is being opened. */
+var opens by mutableStateOf(false)
+    private set
+suspend fun opening(work: suspend () -> Doc?): Boolean {
+    opens = true
+    try { val doc = work() ?: return false; Nav.go(Route.Read(doc.id)); return true } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(t("bring." + ((e as? BringError)?.kind ?: "bad"))); return false } finally { opens = false }
 }
 
 @Composable
@@ -124,14 +152,13 @@ fun Shell() = BoxWithConstraints(Modifier.fillMaxSize().background(palette.groun
         BackHandler(Overlay.sheet != null || Nav.stack.size > 1) { if (Overlay.sheet != null) Overlay.close() else Nav.back() }
         AnimatedContent(Nav.now, Modifier.fillMaxSize(), transitionSpec = {
             val rise = if (targetState.tab == null) 28 else 10
-            ContentTransform(fadeIn(open(420)) + slideInVertically(open(420)) { (rise * density()).toInt() }, fadeOut(tween(120)) + slideOutVertically(tween(120)) { 0 }, sizeTransform = SizeTransform(clip = false))
+            ContentTransform(fadeIn(open(420)) + slideInVertically(open(420)) { (rise * density()).toInt() }, fadeOut(tween(120)), sizeTransform = SizeTransform(clip = false))
         }, contentKey = { it }) { route ->
             val sides = WindowInsets.safeDrawing
-            Box(Modifier.fillMaxSize().padding(start = if (route.tab != null && wide) 104.dp else 0.dp).windowInsetsPadding(if (route is Route.Start || route.tab == null) sides else sides.only(WindowInsetsSides.Horizontal))) {
+            Box(Modifier.fillMaxSize().padding(start = if (route.tab != null && wide) 104.dp else 0.dp).then(if (route is Route.Scan) Modifier else Modifier.windowInsetsPadding(if (route.tab == null) sides else sides.only(WindowInsetsSides.Horizontal)))) {
                 when (route) {
-                    Route.Start -> StartScreen(); Route.Read -> LibraryScreen(); Route.Practise -> PractisePick(); Route.Studio -> StudioHome(); Route.Settings -> SettingsScreen()
-                    is Route.Reader -> ReaderScreen(route.id); is Route.Quiz -> QuizScreen(route.id, route.end)
-                    Route.PickBook -> PickBook(); Route.Photo -> PhotoScreen(); is Route.Begin -> BeginLayer(route.book, route.lang); is Route.Edit -> EditLayer(route.layer)
+                    Route.Start -> StartScreen(); Route.Pages -> PagesScreen(); Route.Words -> WordsScreen(); Route.Settings -> SettingsScreen()
+                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Practise -> PractiseScreen()
                 }
             }
         }
@@ -151,15 +178,11 @@ private fun density() = android.content.res.Resources.getSystem().displayMetrics
 @Composable
 private fun Tab(r: Route, now: String, modifier: Modifier = Modifier) {
     val on = r.tab == now
-    Column(modifier.selectable(on, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Tab) { if (!on) Nav.go(r) }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-        Chosen(on, palette.recognition, Modifier.size(64.dp, 36.dp)) { Icon(r.tab!!, it) }
+    val tone = palette.recognition
+    val corner by animateDpAsState(if (on) 18.dp else 10.dp, open(350))
+    val back by animateColorAsState(if (on) tone.fill else palette.ground, tween(160))
+    Column(modifier.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { if (!on) Nav.go(r) }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(corner)).background(back), Alignment.Center) { Icon(r.tab!!, if (on) tone.ink else palette.second) }
         Text(t("nav." + r.tab), if (on) Type.compact.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else Type.compact, if (on) palette.ink else palette.second, lines = 1)
     }
-}
-
-@Composable
-private fun Chosen(on: Boolean, tone: Tone, modifier: Modifier, content: @Composable (androidx.compose.ui.graphics.Color) -> Unit) {
-    val corner by androidx.compose.animation.core.animateDpAsState(if (on) 18.dp else 10.dp, open(350))
-    val back by androidx.compose.animation.animateColorAsState(if (on) tone.fill else palette.ground, tween(160))
-    Box(modifier.clip(RoundedCornerShape(corner)).background(back), Alignment.Center) { content(if (on) tone.ink else palette.second) }
 }

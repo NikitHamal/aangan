@@ -13,12 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Playing and recording. Playing stops when its coroutine is cancelled; the microphone is only open inside [record]. */
@@ -56,22 +52,6 @@ object Sound {
         } } finally { withContext(NonCancellable + Dispatchers.IO) { runCatching { track.pause() }; track.release() } }
     }
 
-    suspend fun playWav(wav: ByteArray) {
-        if (wav.size < 46 || String(wav, 0, 4) != "RIFF") return
-        val b = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
-        var at = 12
-        var rate = 16000
-        while (at + 8 <= wav.size) {
-            val size = b.getInt(at + 4)
-            when (String(wav, at, 4)) {
-                "fmt " -> { if (b.getShort(at + 8).toInt() != 1 || b.getShort(at + 10).toInt() != 1 || b.getShort(at + 22).toInt() != 16) return; rate = b.getInt(at + 12) }
-                "data" -> { val n = min(size, wav.size - at - 8) / 2; return play(ShortArray(n) { b.getShort(at + 8 + it * 2) }, rate.coerceIn(8000, 48000)) }
-            }
-            at += 8 + size + (size and 1)
-            if (size < 0) return
-        }
-    }
-
     /** Records 16 kHz mono until the coroutine is told to stop, 60 seconds pass, or, with [pause], a silence follows speech. */
     @SuppressLint("MissingPermission")
     suspend fun record(pause: Boolean, most: Int = 60, going: () -> Boolean, onLevel: (Float) -> Unit): FloatArray? = withContext(Dispatchers.IO) {
@@ -101,14 +81,5 @@ object Sound {
             }
             out.copyOf(size)
         } finally { runCatching { mic.stop() }; mic.release() }
-    }
-
-    fun toWav(samples: FloatArray, rate: Int = 16000): ByteArray {
-        var peak = .05f
-        for (s in samples) peak = max(peak, abs(s))
-        val b = ByteBuffer.allocate(44 + samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-        b.put("RIFF".toByteArray()).putInt(36 + samples.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(samples.size * 2)
-        for (s in samples) b.putShort((s / peak * 29000).roundToInt().toShort())  // even loudness across speakers
-        return b.array()
     }
 }
