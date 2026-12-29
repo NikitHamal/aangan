@@ -1,8 +1,22 @@
 # Five minutes with Aangan
 
-Before you start: open the app once with internet and download the page reader, the voice, the dictionary and Nepali to English in Settings.
+## Instant 1-tap curriculum demo (no setup or internet needed)
 
-1. **Scan.** Tap Scan pages and hold the phone over a textbook page. It is found, straightened and taken without a tap. No book at hand: Settings, or the sample page on the first screen.
+Open the landing page (`https://nikithamal.github.io/aangan/`) or the web app (`app/`). Three Nepal curriculum sample pages are preloaded offline:
+
+- **Grade 5 Science** — पानीको चक्र (The water cycle), with textbook page photo and paragraph regions
+- **Grade 6 Social Studies** — सुदूरपश्चिम प्रदेश (Sudurpashchim Province)
+- **Grade 6 Mathematics** — भिन्न र प्रतिशत (Fractions and percentages)
+
+1. **One tap to open.** Click **Try sample textbook page** on the landing page (or pick any of the three cards on the home screen). Side-by-side Nepali and English translations are already visible.
+2. **Listen.** Tap **Listen**. Words highlight one by one immediately offline (using the Sakhiya neural voice if downloaded, or instant offline word-by-word highlighting otherwise).
+3. **Tap a word.** Tap any Nepali word (such as `बादल`, `समुद्र`, `हिमाल`, or `प्रतिशत`) to open its meaning offline and save it for spaced review.
+
+## Full walkthrough with on-device models
+
+For live scanning, full dictionary lookup, and on-device translation, open Settings once with internet and download the page reader, voice, dictionary, and Nepali-to-English translator.
+
+1. **Scan.** Tap Scan pages and hold the phone over a textbook page. It is found, straightened and taken without a tap.
 2. **Listen.** Tap Listen. Each word lights as it is said, and its paragraph lights on the photo.
 3. **Tap a word.** Its meaning opens. Save it.
 4. **Translate.** The English comes under each paragraph. On the phone this needs internet and asks first; in the web app, with the translator downloaded, it also works without.
