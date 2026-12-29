@@ -1,0 +1,310 @@
+package np.aangan.core
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** A thing on the board: kind is text, step, sum, answer, ask or drawing. */
+class Chalk(val kind: String, val n: String, val text: String, val shapes: List<Shape>, val h: Float)
+class Shape(val colour: String, val strokes: List<FloatArray>, val dash: Boolean, val full: Boolean, val text: String, val x: Float, val y: Float)
+class Board(val raw: JSONObject) {
+    val title: String = raw.optString("title")
+    val turn = raw.optInt("turn")
+    val items = raw.getJSONArray("items").objects().map { o ->
+        Chalk(o.getString("kind"), o.optString("n"), o.optString("text"), o.optJSONArray("shapes")?.objects().orEmpty().map { s ->
+            Shape(s.optString("colour"), s.getJSONArray("d").let { d -> List(d.length()) { i -> d.getJSONArray(i).let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } } }, s.optBoolean("dash"), s.optBoolean("full"), s.optString("text"), s.optDouble("x", .0).toFloat(), s.optDouble("y", .0).toFloat())
+        }, o.optDouble("h", 60.0).toFloat())
+    }
+}
+/** One message of the conversation. who is me or teacher. */
+class Message(val who: String, text: String, val photo: Boolean = false, board: Board? = null, error: String = "") {
+    var text by mutableStateOf(text)
+    var error by mutableStateOf(error)
+    var board by mutableStateOf(board)
+}
+class Line(val who: String, val text: String)
+/** What a tool may do to the conversation it is used in. */
+interface Hands { fun board(given: JSONObject); suspend fun <T> hold(work: suspend () -> T): T; fun end() }
+
+/**
+ * Habre: the key, the conversation, the call and the written answers. All of it lives here and not in a screen, so a call goes on
+ * while the reader looks around. core/js/teacher.js decides what is said and when; it runs in the native core.
+ */
+object Teacher {
+    class Model(val id: String, val name: String)
+    val voices = listOf("Leda", "Kore", "Aoede", "Puck", "Charon")
+    var models = listOf<Model>(); private set
+    var liveModel = ""; private set
+    /** Other addresses, for the tests. */
+    var live: String? = null
+    var chat: String? = null
+    var offered by mutableStateOf(true); private set
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var app: Context
+    private val folder by lazy { File(app.noBackupFilesDir, "teacher") }
+    private var key by mutableStateOf("")
+    private lateinit var about: JSONObject
+    val thread = mutableStateListOf<Message>()
+    var used by mutableStateOf(JSONObject()); private set
+    /** Says something to the reader, whatever is on the screen. */
+    var say: (String) -> Unit = {}
+
+    suspend fun load(context: Context) {
+        app = context
+        offered = JSONObject(context.assets.open("site.json").use { it.reader().readText() }).optBoolean("teacher")
+        if (!offered) return
+        about = own("about") as JSONObject
+        models = about.getJSONArray("models").objects().map { Model(it.getString("id"), it.getString("name")) }
+        liveModel = about.getString("live")
+        withContext(Dispatchers.IO) { Triple(read("key"), read("thread"), read("used")) }.let { (k, all, u) ->
+            key = k?.optString("key").orEmpty()
+            thread += all?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let(::Board), it.optString("error")) }
+            used = u ?: JSONObject()
+        }
+        count()
+    }
+    private fun read(name: String) = runCatching { JSONObject(File(folder, "$name.json").readText()) }.getOrNull()
+    private fun write(name: String, what: JSONObject) { val text = what.toString(); scope.launch(Dispatchers.IO) { synchronized(folder) { folder.mkdirs(); val half = File(folder, "$name.part"); half.writeText(text); half.renameTo(File(folder, "$name.json")) } } }
+    private suspend fun own(name: String, vararg given: Any): Any = JSONTokener(Tools.own("talk", name, JSONArray(given.toList()).toString())).nextValue()
+    private fun keep() = write("thread", JSONObject().put("all", JSONArray(thread.takeLast(120).map { m -> JSONObject().put("who", m.who).put("text", m.text).put("photo", m.photo).put("error", m.error).put("board", m.board?.raw) })))
+
+    val ready get() = key.isNotEmpty()
+    fun forget() { hangUp(); answer?.stop(); key = ""; File(folder, "key.json").delete() }
+    fun clear() { answer?.stop(); thread.clear(); keep() }
+    suspend fun count(add: JSONObject = JSONObject()) {
+        used = own("count", used, System.currentTimeMillis(), add) as JSONObject
+        if (add.length() > 0) write("used", used)
+    }
+    private fun spend(vararg add: Pair<String, Any>) { scope.launch { count(JSONObject().apply { add.forEach { put(it.first, it.second) } }) } }
+
+    /** Asks Google whether the key works and keeps it if it does. Returns an empty text or what went wrong. */
+    suspend fun saveKey(typed: String): String {
+        val k = typed.filter { it in '!'..'~' }
+        if (k.length < 20) return "key"
+        val (code, text) = try { withContext(Dispatchers.IO) {
+            val c = URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection() as HttpURLConnection
+            try { c.connectTimeout = 10000; c.readTimeout = 15000; c.setRequestProperty("x-goog-api-key", k); c.responseCode to (if (c.responseCode == 200) "" else c.errorStream?.reader()?.readText().orEmpty()) } finally { c.disconnect() }
+        } } catch (_: IOException) { return "net" }
+        if (code != 200) return (own("failure", JSONObject().put("http", code).put("message", text)) as JSONObject).getString("kind").replace("refused", "key")
+        keepKey(k)
+        return ""
+    }
+    fun keepKey(k: String) { key = k; write("key", JSONObject().put("key", k)) }
+
+    /** The machine of a call or an answer: one step at a time, in the order in which things happened. */
+    internal abstract class Talk(private val kind: String) {
+        var n = 0
+        var over = false
+        abstract fun act(todo: JSONObject)
+        abstract fun show(r: JSONObject)
+        suspend fun begin(given: JSONObject) { n = own("begin", kind, given) as Int; step("start") }
+        fun step(what: String, vararg given: Any) { scope.launch { take(own("talk", n, what, *given)) } }
+        private fun take(r: Any) { if (r !is JSONObject || over) return; show(r); for (x in r.getJSONArray("do").objects()) act(x) }
+    }
+    private suspend fun settings() = JSONObject().put("app", State.app).put("now", Hand.now()).put("before", JSONArray(thread.takeLast(24).map { JSONObject().put("who", it.who).put("text", it.text) }))
+
+    // The call
+    class Call internal constructor() {
+        val from = System.currentTimeMillis()
+        var state by mutableStateOf("connecting"); internal set
+        var lines by mutableStateOf(emptyList<Line>()); internal set
+        var busy by mutableStateOf(""); internal set
+        var muted by mutableStateOf(false); internal set
+        var board by mutableStateOf<Board?>(null); internal set
+        var camera by mutableStateOf(0); internal set  // 0 off, 1 the back, 2 the front
+        var glad by mutableStateOf(false); internal set
+        internal var held = 0
+        internal var ready = false
+        internal lateinit var sound: CallSound
+        internal var socket: WebSocket? = null
+        internal val talk = CallTalk(this)
+        val mic get() = sound.mic
+        val voice get() = sound.voice
+        val bright get() = sound.bright
+        fun seconds() = ((System.currentTimeMillis() - from) / 1000).toInt()
+        internal val sends get() = ready && !muted && held == 0
+        internal fun smile(ms: Long) { glad = true; scope.launch { delay(ms); glad = false } }
+        /** A camera picture for the teacher, as base64 JPEG. */
+        fun picture(b64: String) { if (ready) socket?.send(frame[0] + b64 + frame[1]) }
+        internal val frame = about.getJSONArray("frame").strings()
+        internal val piece = about.getJSONArray("sound").strings()
+    }
+    var call by mutableStateOf<Call?>(null); private set
+    private val main = Handler(Looper.getMainLooper())
+
+    internal class CallTalk(private val me: Call) {
+        private var seen = 0L
+        private var tick: Job? = null
+        private var glad = false
+        val run = object : Talk("call") {
+            override fun show(r: JSONObject) {
+                val v = r.getJSONObject("view")
+                me.ready = r.getBoolean("ready"); me.state = v.getString("state")
+                me.lines = v.getJSONArray("lines").objects().map { Line(it.getString("who"), it.getString("text")) }
+                me.busy = v.getJSONArray("busy").let { if (it.length() > 0) it.getJSONObject(0).getString("name") else "" }
+                val tokens = v.getLong("tokens")
+                if (tokens > seen) { spend("model" to liveModel, "tokens" to tokens - seen); seen = tokens }
+            }
+            override fun act(todo: JSONObject) {
+                when {
+                    todo.has("open") -> {
+                        lateinit var w: WebSocket
+                        w = WebSocket("${live ?: about.getString("socket")}?key=${java.net.URLEncoder.encode(key, "UTF-8")}", { main.post { if (me.socket === w) step("opened") } }, { m -> main.post { if (me.socket === w) step("message", m) } }, { http, close, why -> main.post { if (me.socket === w) { me.socket = null; me.ready = false; step("closed", JSONObject().put("http", http).put("close", close).put("message", why)) } } })
+                        me.socket = w
+                    }
+                    todo.has("close") -> { me.ready = false; me.socket?.close(); me.socket = null }
+                    todo.has("send") -> me.socket?.send(todo.getString("send"))
+                    todo.has("play") -> { if (!glad) { glad = true; me.smile(2200) }; me.sound.play(todo.getString("play")) }
+                    todo.has("hush") -> me.sound.hush()
+                    todo.has("tool") -> todo.getJSONObject("tool").let { x -> scope.launch {
+                        val r = Hand.act(x.getString("name"), x.getJSONObject("args"), hands)
+                        if (x.getString("name") == "save_word") me.smile(1500)
+                        if (call === me) step("done", x.getString("id"), r.result, r.image)
+                    } }
+                    todo.has("wake") -> scope.launch { delay(todo.getLong("wake")); if (call === me) step("woke") }
+                    todo.has("over") -> finish(todo.getString("over"))
+                }
+            }
+        }
+        private val hands = object : Hands {
+            override fun board(given: JSONObject) { scope.launch { me.board = Board(own("board", me.board?.raw ?: JSONObject.NULL, given) as JSONObject) } }
+            // The app's own voice speaks: the microphone waits, or the teacher would hear it
+            override suspend fun <T> hold(work: suspend () -> T): T { me.held++; try { return work() } finally { me.held-- } }
+            override fun end() { scope.launch { delay(900); while (call === me && me.state == "speaking") delay(300); if (call === me) hangUp() } }
+        }
+        suspend fun begin() {
+            run.begin(settings().put("voice", State.voice).put("before", JSONArray(thread.takeLast(12).map { JSONObject().put("who", it.who).put("text", it.text) })))
+            tick = scope.launch { while (true) { delay(1000); run.step("second", me.muted || me.held > 0) } }
+        }
+        private fun finish(why: String) {
+            if (call !== me) return
+            call = null; run.over = true; tick?.cancel(); me.camera = 0; me.sound.close(); me.socket?.close()
+            val s = me.seconds()
+            spend("model" to liveModel, "seconds" to s, "requests" to 1, "full" to (why == "limit"))
+            thread += me.lines.filter { it.text.isNotBlank() }.map { Message(it.who, it.text.trim()) }
+            me.board?.let { if (it.items.isNotEmpty()) thread += Message("teacher", "", board = it) }
+            keep()
+            say(if (why.isEmpty()) t("call.ended", "time" to clock(s)) else t("teacher.error.$why"))
+        }
+    }
+    fun clock(s: Int) = "${number(s / 60)}:${if (s % 60 < 10) number(0) else ""}${number(s % 60)}"
+
+    /** Starts a call. The microphone must be allowed by now. */
+    suspend fun startCall(): Boolean {
+        if (call != null || !ready) return call != null
+        answer?.stop()
+        val me = Call()
+        me.sound = CallSound(app, { b -> if (me.sends) me.socket?.send(me.piece[0] + b + me.piece[1]) }, { on -> if (call === me) me.talk.run.step("sounding", on) })
+        if (!withContext(Dispatchers.IO) { me.sound.open() }) { say(t("call.nomic")); return false }
+        call = me
+        me.talk.begin()
+        return true
+    }
+    fun hangUp() { call?.talk?.run?.step("end") }
+    fun mute(on: Boolean) { call?.let { it.muted = on; it.sound.mute(on) } }
+    fun write(text: String) { call?.talk?.run?.step("write", text) }
+    fun camera(which: Int) { call?.camera = which }
+
+    /** The app is out of sight: nothing is heard or seen, and after a moment the call ends. */
+    private var away: Job? = null
+    fun hidden(on: Boolean) {
+        away?.cancel()
+        val me = call ?: return
+        me.sound.mute(on || me.muted)
+        if (on) { me.camera = 0; away = scope.launch { delay(20000); hangUp(); say(t("call.left")) } }
+    }
+
+    // Written answers
+    class Answer internal constructor(val reply: Message) {
+        var state by mutableStateOf("thinking"); internal set
+        var doing by mutableStateOf(""); internal set
+        internal var stopper: () -> Unit = {}
+        fun stop() = stopper()
+    }
+    var answer by mutableStateOf<Answer?>(null); private set
+
+    fun ask(text: String, photo: String = "") {
+        if (!ready || answer != null || call != null || text.isBlank() && photo.isEmpty()) return
+        val mine = Message("me", text.trim().ifEmpty { t("teacher.photo.added") }, photo.isNotEmpty())
+        val reply = Message("teacher", "")
+        val me = Answer(reply)
+        answer = me
+        val hands = object : Hands {
+            override fun board(given: JSONObject) { scope.launch { reply.board = Board(own("board", reply.board?.raw ?: JSONObject.NULL, given) as JSONObject) } }
+            override suspend fun <T> hold(work: suspend () -> T) = work()
+            override fun end() = Unit
+        }
+        var net: Job? = null
+        val run = object : Talk("answer") {
+            var tokens = 0L; var requests = 0
+            override fun show(r: JSONObject) {
+                val v = r.getJSONObject("view")
+                reply.text = v.getString("text").trim(); me.state = v.getString("state"); me.doing = v.getJSONArray("used").strings().lastOrNull().orEmpty()
+                tokens = v.getLong("tokens"); requests = v.getInt("requests")
+            }
+            override fun act(todo: JSONObject) {
+                when {
+                    todo.has("fetch") -> todo.getJSONObject("fetch").let { f -> net = scope.launch { send(this@launch, f.getString("url"), f.getString("body")) } }
+                    todo.has("tool") -> todo.getJSONObject("tool").let { x -> scope.launch { val r = Hand.act(x.getString("name"), x.getJSONObject("args"), hands); if (answer === me) step("done", x.getString("id"), r.result, r.image) } }
+                    todo.has("over") -> {
+                        val why = todo.getString("over")
+                        over = true; answer = null; net?.cancel()
+                        spend("model" to State.model, "requests" to requests, "tokens" to tokens, "full" to (why == "limit"))
+                        reply.error = why
+                        if (reply.text.isEmpty() && why.isEmpty() && reply.board == null) thread -= reply
+                        keep()
+                    }
+                }
+            }
+            private suspend fun send(within: CoroutineScope, url: String, body: String) {
+                var c: HttpURLConnection? = null
+                // Reading blocks, so stopping closes the connection from outside
+                val stop = within.launch { try { kotlinx.coroutines.awaitCancellation() } finally { val open = c; if (open != null) kotlin.concurrent.thread { open.disconnect() } } }
+                try {
+                    withContext(Dispatchers.IO) {
+                        val h = (URL(chat ?: url).openConnection() as HttpURLConnection).also { c = it }
+                        h.connectTimeout = 10000; h.readTimeout = 60000; h.requestMethod = "POST"; h.doOutput = true
+                        h.setRequestProperty("Content-Type", "application/json"); h.setRequestProperty("x-goog-api-key", key)
+                        val bytes = body.toByteArray()
+                        h.setFixedLengthStreamingMode(bytes.size); h.outputStream.use { it.write(bytes) }
+                        val code = h.responseCode
+                        if (code != 200) { val why = h.errorStream?.reader()?.readText().orEmpty(); withContext(Dispatchers.Main) { step("failed", JSONObject().put("http", code).put("message", why)) } }
+                        else { h.inputStream.bufferedReader().useLines { all -> for (l in all) if (l.startsWith("data:")) withContext(Dispatchers.Main) { step("line", l) } }; withContext(Dispatchers.Main) { step("ended") } }
+                    }
+                } catch (_: IOException) { if (answer === me) step("failed", JSONObject().put("message", "")) } finally { stop.cancel() }
+            }
+        }
+        me.stopper = { if (run.n > 0) run.step("stop") }
+        scope.launch {
+            val given = settings().put("model", State.model).put("ask", mine.text).put("image", photo)
+            thread += mine; thread += reply; keep()
+            run.begin(given)
+        }
+    }
+    /** The face Habre makes now. */
+    val mood: String get() {
+        val c = call
+        val a = answer
+        return if (c != null) (if (c.glad) "happy" else if (c.muted && c.state == "listening") "muted" else c.state) else a?.state ?: "idle"
+    }
+}

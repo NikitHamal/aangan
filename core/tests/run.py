@@ -64,6 +64,7 @@ if (models / "ne-en").exists():
     line, time = core("translate", "मेरो घर ठूलो छ।")
     check("translator", "house" in line or "home" in line, line.strip(), time)
 if (models / "dict").exists():
-    line, time = core("ask", "look", '["घरमा"]')
+    line, time = core("ask", "open", "[]", "look", '["घरमा"]')
+    line = line.strip().split("\n")[-1]
     check("dictionary", json.loads(line)["word"] == "घर", line[:80], time)
 sys.exit(failed > 0)

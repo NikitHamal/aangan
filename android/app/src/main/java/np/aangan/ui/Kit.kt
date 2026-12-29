@@ -92,7 +92,7 @@ object Icons {
             val n = FloatArray(p.length() - 1) { p.getDouble(it + 1).toFloat() }
             when (p.getString(0)) {
                 "L" -> { moveTo(n[0], n[1]); for (k in 2 until n.size step 2) lineTo(n[k], n[k + 1]) }
-                "B" -> { moveTo(n[0], n[1]); cubicTo(n[2], n[3], n[4], n[5], n[6], n[7]) }
+                "B" -> { moveTo(n[0], n[1]); for (k in 2 until n.size - 5 step 6) cubicTo(n[k], n[k + 1], n[k + 2], n[k + 3], n[k + 4], n[k + 5]) }
                 "C" -> addOval(Rect(Offset(n[0], n[1]), n[2]))
                 "R" -> addRoundRect(androidx.compose.ui.geometry.RoundRect(n[0], n[1], n[0] + n[2], n[1] + n[3], CornerRadius(n[4])))
                 "A" -> arcTo(Rect(Offset(n[0], n[1]), n[2]), n[3], n[4] - n[3], true)
@@ -171,17 +171,17 @@ fun Meter(part: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, corner:
 }
 
 @Composable
-fun Field(label: String?, value: String, modifier: Modifier = Modifier, single: Boolean = true, style: TextStyle = Type.body, options: KeyboardOptions = KeyboardOptions.Default, name: String? = label, hint: String = "", onChange: (String) -> Unit) = Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+fun Field(label: String?, value: String, modifier: Modifier = Modifier, single: Boolean = true, style: TextStyle = Type.body, options: KeyboardOptions = KeyboardOptions.Default, name: String? = label, hint: String = "", hide: Boolean = false, onChange: (String) -> Unit) = Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
     label?.let { Text(it, Type.name) }
     val source = remember { MutableInteractionSource() }
-    BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier), textStyle = style.copy(color = palette.ink), singleLine = single, keyboardOptions = options, cursorBrush = SolidColor(palette.accent), interactionSource = source) { inner -> Boxed(source, single) { if (value.isEmpty()) Text(hint, style, palette.third); inner() } }
+    BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier), textStyle = style.copy(color = palette.ink), singleLine = single, keyboardOptions = options, visualTransformation = if (hide) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, cursorBrush = SolidColor(palette.accent), interactionSource = source) { inner -> Boxed(source, single) { if (value.isEmpty()) Text(hint, style, palette.third); inner() } }
 }
 
 @Composable
-fun Boxed(source: MutableInteractionSource, single: Boolean, content: @Composable () -> Unit) {
+fun Boxed(source: MutableInteractionSource, single: Boolean, least: Dp = if (single) 52.dp else 112.dp, content: @Composable () -> Unit) {
     var focus by remember { mutableStateOf(false) }
     LaunchedEffect(source) { source.interactions.collect { if (it is androidx.compose.foundation.interaction.FocusInteraction) focus = it is androidx.compose.foundation.interaction.FocusInteraction.Focus } }
-    Box(Modifier.fillMaxWidth().border(1.5.dp, if (focus) palette.ink else palette.line, RoundedCornerShape(12.dp)).heightIn(min = if (single) 52.dp else 112.dp).padding(16.dp, 12.dp), if (single) Alignment.CenterStart else Alignment.TopStart) { content() }
+    Box(Modifier.fillMaxWidth().border(1.5.dp, if (focus) palette.ink else palette.line, RoundedCornerShape(12.dp)).heightIn(min = least).padding(16.dp, 12.dp), if (single) Alignment.CenterStart else Alignment.TopStart) { content() }
 }
 
 // Messages and sheets, shown above whatever screen is open

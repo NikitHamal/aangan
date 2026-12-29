@@ -57,7 +57,8 @@ static JSValue js_text(JSContext* ctx, JSValueConst, int argc, JSValueConst* arg
 static JSModuleDef* load_module(JSContext* ctx, const char* name, void*) {
     static const struct { const char *name, *begin, *end; } known[] = {
         {"tlm.js", an_js_tlm, an_js_tlm_end}, {"keys.js", an_js_keys, an_js_keys_end}, {"page.js", an_js_page, an_js_page_end},
-        {"phrase.js", an_js_phrase, an_js_phrase_end}, {"article.js", an_js_article, an_js_article_end}, {"meaning.js", an_js_meaning, an_js_meaning_end}};
+        {"phrase.js", an_js_phrase, an_js_phrase_end}, {"article.js", an_js_article, an_js_article_end}, {"meaning.js", an_js_meaning, an_js_meaning_end},
+        {"teacher.js", an_js_teacher, an_js_teacher_end}, {"board.js", an_js_board, an_js_board_end}, {"avatar.js", an_js_avatar, an_js_avatar_end}};
     const char *begin = nullptr, *end = nullptr;
     for (const auto& k : known) if (std::strstr(name, k.name)) { begin = k.begin; end = k.end - 1; }
     if (!begin) { JS_ThrowReferenceError(ctx, "no module %s", name); return nullptr; }

@@ -3,7 +3,7 @@
 import * as docs from './docs.js';
 import * as bring from './bring.js';
 import * as tools from './tools.js';
-import { translate } from './translate.js';
+import { translate, way } from './translate.js';
 import { langOf } from '../engine/shared/page.js';
 import { say } from './ui.js';
 import { state, t } from './state.js';
@@ -81,7 +81,7 @@ export function translateAll(doc) {
       if (!docs.find(doc.id)) return;
       if (!await bring.read(doc, k)) throw new Error('no page reader');
       const todo = p.paras.filter(x => !x.tr);
-      for (const [i, x] of todo.entries()) { await j.gate(); const r = await translate(x.t, langOf(x.t)); x.tr = r.text; x.by = r.by; j.step(k + (i + 1) / todo.length); }
+      for (const [i, x] of todo.entries()) { await j.gate(); if (await way(langOf(x.t))) { const r = await translate(x.t, langOf(x.t)); x.tr = r.text; x.by = r.by; } j.step(k + (i + 1) / todo.length); }
       j.step(k + 1);
       await docs.save(doc);
     }

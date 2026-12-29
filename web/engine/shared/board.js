@@ -37,7 +37,7 @@ function shape(row) {
   if (kind === 'oval') return out([ring(a, b, c, e)], b + e);
   if (kind === 'box') return out([straight([a, b, a + c, b, a + c, b + e, a, b + e, a, b])], b + e);
   if (kind === 'poly') return out([straight([...n.slice(0, n.length & ~1), a, b])], Math.max(...n.filter((_, i) => i % 2)));
-  if (kind === 'curve') return out([[a, b, third(a, c, 2 / 3), third(b, e, 2 / 3), third(f, c, 2 / 3), third(g, e, 2 / 3), f, g]], Math.max(b, e, g));
+  if (kind === 'curve') return out([[a, b, third(a, c, 2 / 3), third(b, e, 2 / 3), third(f, c, 2 / 3), third(g, e, 2 / 3), f, g]], Math.max(b, g, ...[.25, .5, .75].map(t => (1 - t) ** 2 * b + 2 * t * (1 - t) * e + t * t * g)));
   if (kind === 'dot') return { ...out([ring(a, b, 1.1, 1.1)], b + 2), full: true };
   if (kind === 'arc') { const pts = [], at = v => [a + c * Math.cos(v * Math.PI / 180), b + c * Math.sin(v * Math.PI / 180)]; for (let i = 0; i <= 16; i++) pts.push(...at(third(e, f, i / 16))); return out([straight(pts)], b + c); }
   return { colour, d: [], text: w.join(' '), x: a, y: b, low: b + 3 };

@@ -35,6 +35,9 @@ object State {
     var both by Saved(false)
     var online by Saved(false)
     var slow by Saved(false)
+    var notify by Saved(true)
+    var voice by Saved("Leda")
+    var model by Saved("gemini-helium")
     var server by Saved("")
     var ready by Saved(false)
 

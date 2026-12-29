@@ -49,11 +49,13 @@ object Bring {
         return if (turn % 360 == 0) map else Bitmap.createBitmap(map, 0, 0, map.width, map.height, Matrix().apply { postRotate(turn.toFloat()) }, true)
     }
     @Suppress("DEPRECATION")
+    private fun turned(f: File) = when (runCatching { android.media.ExifInterface(f.path).getAttributeInt("Orientation", 1) }.getOrDefault(1)) { 3 -> 180; 6 -> 90; 8 -> 270; else -> 0 }
     private fun photo(f: File): Shot {
-        val turn = when (runCatching { android.media.ExifInterface(f.path).getAttributeInt("Orientation", 1) }.getOrDefault(1)) { 3 -> 180; 6 -> 90; 8 -> 270; else -> 0 }
-        val map = open({ BitmapFactory.decodeFile(f.path, it) }, turn)
+        val map = open({ BitmapFactory.decodeFile(f.path, it) }, turned(f))
         return shot(flatten(map, corners(map)))
     }
+    /** A photo as it is, the right way up. */
+    fun look(context: Context, uri: Uri): Bitmap = copy(context, uri, "look").let { f -> try { open({ BitmapFactory.decodeFile(f.path, it) }, turned(f)) } finally { f.delete() } }
     private fun copy(context: Context, uri: Uri, name: String) = File(context.cacheDir, name).also { f -> (context.contentResolver.openInputStream(uri) ?: throw IOException("file")).use { i -> f.outputStream().use { i.copyTo(it) } } }
 
     suspend fun shots(shots: List<Shot>) = Docs.add("", "scan", shots.map { Page(it.w, it.h) }, pictures = shots.map { it.picture })

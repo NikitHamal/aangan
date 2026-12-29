@@ -2,6 +2,7 @@ package np.aangan.core
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -11,7 +12,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-private class Broken(cause: Throwable) : RuntimeException(cause)
 class DownloadError(val kind: String, cause: Throwable? = null) : IOException(kind, cause)
 
 /** Downloads and files. A file is written beside its place, checked, and only then moved there. */
@@ -34,7 +34,7 @@ object Net {
         setRequestProperty("User-Agent", "Aangan")
     }
 
-    private fun <T> ask(path: String, use: (HttpURLConnection) -> T): T {
+    private inline fun <T> ask(path: String, use: (HttpURLConnection) -> T): T {
         var last: IOException? = null
         for (base in bases()) try {
             val c = connect(base + path)
@@ -55,36 +55,42 @@ object Net {
     }
 
     /** Fetches the parts of a file into one file and checks its size and SHA-256. */
-    suspend fun download(parts: List<String>, size: Long, sha256: String?, to: File, onBytes: (Long) -> Unit = {}) = withContext(Dispatchers.IO) {
+    suspend fun download(parts: List<String>, size: Long, sha256: String?, to: File, gate: suspend () -> Unit = {}, onBytes: (Long) -> Unit = {}) = withContext(Dispatchers.IO) {
         to.parentFile!!.mkdirs()
         val half = File(to.path + ".part")
         try {
             val sum = MessageDigest.getInstance("SHA-256")
             var at = 0L
             half.outputStream().use { out ->
-                for (part in parts) ask(part) { c ->
-                    val buffer = ByteArray(64 * 1024)
+                for (part in parts) {
                     val from = at
-                    try {
-                        c.inputStream.use { input ->
-                            while (true) {
-                                val n = input.read(buffer)
-                                if (n < 0) break
-                                coroutineContext.ensureActive()
-                                at += n
-                                if (size in 1..<at) throw DownloadError("file")
-                                sum.update(buffer, 0, n); out.write(buffer, 0, n); onBytes(at)
+                    var tries = 0
+                    while (true) try {
+                        ask(part) { c ->
+                            val buffer = ByteArray(64 * 1024)
+                            var skip = at - from  // after a broken connection the part comes again, and what is here already is passed over
+                            c.inputStream.use { input ->
+                                while (true) {
+                                    gate()
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    coroutineContext.ensureActive()
+                                    val old = minOf(skip, n.toLong()).toInt()
+                                    skip -= old
+                                    if (n == old) continue
+                                    at += n - old; tries = 0
+                                    if (size in 1..<at) throw DownloadError("file")
+                                    sum.update(buffer, old, n - old); out.write(buffer, old, n - old); onBytes(at)
+                                }
                             }
                         }
-                    } catch (e: IOException) {
-                        // Bytes already written cannot be taken back, so another site may only be asked when there were none
-                        throw if (e is DownloadError || from == at) e else Broken(e)
-                    }
+                        break
+                    } catch (e: DownloadError) { if (e.kind == "file" || at == from || ++tries > 3) throw e; delay(700L * tries) }
                 }
             }
             if (size > 0 && at != size || sha256 != null && sum.digest().joinToString("") { "%02x".format(it) } != sha256) throw DownloadError("file")
             to.delete()
             if (!half.renameTo(to)) throw IOException("rename")
-        } catch (e: Broken) { throw DownloadError("net", e) } finally { half.delete() }
+        } finally { half.delete() }
     }
 }

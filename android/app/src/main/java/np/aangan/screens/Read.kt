@@ -56,6 +56,7 @@ import np.aangan.Ask
 import np.aangan.Nav
 import np.aangan.Route
 import np.aangan.core.*
+import kotlinx.coroutines.flow.first
 import np.aangan.ui.*
 import org.json.JSONArray
 
@@ -77,8 +78,8 @@ private suspend fun blocks(paras: List<Para>): List<Block> = paras.mapIndexed { 
 }
 
 /** A page: what is on it, what is being heard, and what is being said. */
-private class Reader(val context: Context, val doc: Doc, start: Int, val scope: CoroutineScope) {
-    var n by mutableIntStateOf(start)
+private class Reader(val context: Context, override val doc: Doc, start: Int, val scope: CoroutineScope) : OpenPage {
+    override var n by mutableIntStateOf(start)
     var stage by mutableStateOf(Stage.opening)
     var line by mutableStateOf(0 to 0)
     var blocks by mutableStateOf(emptyList<Block>())
@@ -90,6 +91,7 @@ private class Reader(val context: Context, val doc: Doc, start: Int, val scope: 
     var result by mutableStateOf<Result?>(null)
     var coming by mutableIntStateOf(-1)       // the paragraph that is being translated
     var part by mutableStateOf("")
+    var pointed by mutableIntStateOf(-1)      // the paragraph that the teacher points at
     val marks = mutableStateMapOf<Pair<Int, Int>, Mark>()
     val page get() = doc.pages[n]
     val sents get() = blocks.flatMap { it.sents }
@@ -98,7 +100,8 @@ private class Reader(val context: Context, val doc: Doc, start: Int, val scope: 
     private var sound: Job? = null
 
     fun open(): Unit {
-        stop(); result = null; blocks = emptyList(); marks.clear(); change?.cancel(); work?.cancel()
+        Hand.page = this
+        stop(); result = null; pointed = -1; blocks = emptyList(); marks.clear(); change?.cancel(); work?.cancel()
         stage = Stage.opening; line = 0 to 0
         doc.page = n; doc.open = System.currentTimeMillis()
         val mine = n
@@ -117,14 +120,14 @@ private class Reader(val context: Context, val doc: Doc, start: Int, val scope: 
     fun turn(way: Int) { if (n + way in doc.pages.indices) { n += way; open() } }
 
     // Hearing. The next sentence is made while this one is heard.
-    fun stop() { sound?.cancel(); sound = null; hearing = false; marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) } }
-    fun hear(from: Int = 0) {
-        stop()
+    override fun stop() { sound?.cancel(); sound = null; hearing = false; marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) } }
+    fun hear(from: Int = 0, count: Int = Int.MAX_VALUE) {
+        stop(); pointed = -1; whole = false
         sound = scope.launch {
             if (!need("voice")) return@launch
             clean(); hearing = true
             try { coroutineScope {
-                val line = sents
+                val line = sents.let { it.subList(0, minOf(it.size.toLong(), from.toLong() + count).toInt()) }
                 suspend fun make(i: Int) = line.getOrNull(i)?.let { try { Tools.say(it.text, it.lang, if (State.slow) .8f else 1f) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { null } }
                 var ready = async { make(from) }
                 for (i in from until line.size) {
@@ -133,12 +136,32 @@ private class Reader(val context: Context, val doc: Doc, start: Int, val scope: 
                     only(i, 0)
                     if (speech != null) Sound.play(speech.pcm, 24000, speech.marks) { only(i, minOf(it, line[i].words.lastIndex)) }
                 }
+                whole = true
             } } finally { if (sound === coroutineContext[Job]) stop() }
         }
     }
+    private var whole = false
+    private fun first(paragraph: Int) = blocks.take(paragraph).sumOf { it.sents.size }
+    override suspend fun ready() { snapshotFlow { stage }.first { it != Stage.opening && it != Stage.reading } }
+    override suspend fun hear(paragraph: Int, only: Boolean): Boolean { hear(first(paragraph), if (only) blocks[paragraph].sents.size else Int.MAX_VALUE); sound?.join(); return whole }
+    override suspend fun both(on: Boolean) { State.both = on; translate(); change?.join() }
+    override fun redraw() { scope.launch { draw() } }
+    override fun show(paragraph: Int, words: String): Boolean {
+        stop(); clean(); photo = false; pointed = -1
+        val b = blocks.getOrNull(paragraph) ?: return false
+        val from = first(paragraph)
+        fun bare(s: String) = s.filter { it.isLetterOrDigit() || Character.getType(it).toByte() in listOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK) }.lowercase()
+        val want = words.split(Regex("\\s+")).map(::bare).filter { it.isNotEmpty() }
+        val all = b.sents.flatMapIndexed { i, s -> s.words.indices.map { from + i to it } }
+        val have = b.sents.flatMap { s -> s.words.map(::bare) }
+        val at = if (want.isEmpty()) -1 else have.indices.firstOrNull { k -> want.indices.all { have.getOrNull(k + it) == want[it] } } ?: -1
+        if (at < 0) { pointed = paragraph; return want.isEmpty() }
+        for (k in want.indices) marks[all[at + k]] = Mark.now
+        return true
+    }
     private fun only(s: Int, w: Int) { marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) }; marks[s to w] = Mark.now }
     fun speak(text: String) { stop(); sound = scope.launch { sayIt(text) } }
-    fun clean() { marks.clear(); result = null }
+    fun clean() { marks.clear(); result = null; pointed = -1 }
 
     // Reading back
     fun aloud(at: Int) {
@@ -169,7 +192,7 @@ private class Reader(val context: Context, val doc: Doc, start: Int, val scope: 
         change = scope.launch {
             try {
                 if (p.paras.any { it.tr == null } && !canTranslate(Tools.ask("langOf", p.text) as String)) { State.both = false; return@launch }
-                blocks.forEachIndexed { i, b -> if (b.para.tr == null) { part = ""; coming = i; b.para.tr = Translate.paragraph(b.para.text, b.lang) { part = it } } }
+                blocks.forEachIndexed { i, b -> if (b.para.tr == null && Translate.way(b.lang) != null) { part = ""; coming = i; b.para.tr = Translate.paragraph(b.para.text, b.lang) { part = it } } }
             } catch (e: CancellationException) { throw e } catch (_: Translate.Limit) { Overlay.say(t("tr.limit")) } catch (e: Exception) { Overlay.say(t("error.net")) } finally { if (change === coroutineContext[Job]) coming = -1 }
             Docs.save(doc)
         }
@@ -186,9 +209,13 @@ private class Reader(val context: Context, val doc: Doc, start: Int, val scope: 
     }
     fun note() { val p = page; Overlay.show(t("page.note"), { scope.launch { Docs.save(doc) } }) { Writing(p.note, t("page.note")) { p.note = if (it.isBlank()) "" else it } } }
     fun out() = doc.pages.joinToString("\n\n\n") { p -> p.paras.joinToString("\n\n") { it.text + if (State.both && it.tr != null) "\n" + it.tr else "" } + if (p.note.isEmpty()) "" else "\n\n[${p.note}]" }
+    private fun long(translate: Boolean) { scope.launch { if (Hand.whole(doc, translate) == false) Overlay.say(t("job.nothing")) } }
     fun more() = Overlay.show(doc.name) { close ->
         val uri = LocalUriHandler.current
         Column {
+            if (Teacher.offered) MenuRow("teacher", t("page.ask")) { close(); askHabre(t("ask.page", "name" to doc.name)) }
+            if (doc.pages.size > 1 && doc.pages.any { !it.read }) MenuRow("text", t("page.readall")) { close(); long(false) }
+            if (doc.pages.size > 1) MenuRow("translate", t("page.translateall")) { close(); long(true) }
             MenuRow("write", t("page.rename")) { close(); Overlay.show(t("page.rename")) { done -> var name by remember { mutableStateOf(doc.title) }; Field(null, name, name = t("page.rename")) { name = it.take(80) }; Button(t("save"), look = Look.gold) { doc.title = name.trim(); scope.launch { Docs.save(doc) }; done() } } }
             if (doc.from == "scan") MenuRow("camera", t("page.more")) { Nav.go(Route.Scan(doc.id)) }
             MenuRow("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) }
@@ -208,7 +235,7 @@ fun ReadScreen(id: String, at: Int?) {
     val context = LocalContext.current
     val r = remember(doc) { Reader(context, doc, (at ?: doc.page).coerceIn(doc.pages.indices), scope) }
     LaunchedEffect(r) { r.open() }
-    DisposableEffect(r) { onDispose { r.speaking = false } }
+    DisposableEffect(r) { onDispose { r.speaking = false; if (Hand.page === r) Hand.page = null } }
     val wide = wide() && LocalSpace.current.width > LocalSpace.current.height
     val pictured = doc.from == "scan" || doc.from == "pdf"
     val busy = r.stage == Stage.opening || r.stage == Stage.reading
@@ -277,7 +304,7 @@ private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
     val side = (LocalSpace.current.width * .034f).coerceIn(16f, 56f).dp
     val scroll = remember(r.n) { ScrollState(0) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(side, 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 672.dp).fillMaxWidth().padding(bottom = 28.dp)) {
+        Column(Modifier.widthIn(max = 672.dp).fillMaxWidth().padding(bottom = 28.dp + Dock.high)) {
             when (r.stage) {
                 Stage.opening -> Lead(t("page.opening"))
                 Stage.reading -> { Lead(if (r.line.second > 0) t("page.reading", "n" to r.line.first, "total" to r.line.second) else t("page.opening")); Spacer(Modifier.height(14.dp)); Meter(if (r.line.second > 0) r.line.first / r.line.second.toFloat() else 0f, height = 6.dp) }
@@ -310,7 +337,7 @@ private fun Written(r: Reader, modifier: Modifier) = Column(modifier) {
 }
 
 @Composable
-private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).then(if (r.pointed == index) Modifier.clip(RoundedCornerShape(14.dp)).background(palette.recognition.fill).padding(12.dp, 4.dp) else Modifier)) {
     val wide = wide()
     val style = if (b.head) Type.title.copy(fontSize = if (wide) 34.sp else 27.sp, lineHeight = if (wide) 48.sp else 38.sp) else Type.body.copy(fontSize = if (wide) 22.sp else 19.5.sp, lineHeight = if (wide) 38.sp else 34.sp)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -329,6 +356,7 @@ private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modif
         }
     }
     val now = mine.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key
+    LaunchedEffect(r.pointed == index) { if (r.pointed == index) view.bringIntoView() }
     LaunchedEffect(now) { val l = layout; if (now != null && l != null) boxes(l, now).firstOrNull()?.let { view.bringIntoView(it.inflate(it.height * 2)) } }
     BasicText(b.text, Modifier.fillMaxWidth().bringIntoViewRequester(view).drawBehind {
         val l = layout ?: return@drawBehind

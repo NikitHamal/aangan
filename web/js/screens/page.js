@@ -101,6 +101,7 @@ export default async function page({ id, extra, go, back }) {
     for (const b of blocks) {
       if (over || mine !== n || !state.both) return;
       if (!b.para.tr) {
+        if (!await way(langOf(b.para.t))) continue;  // a line in the other language, for which nothing was chosen
         b.tr.classList.add('coming');
         try { const r = await translate(b.para.t, langOf(b.para.t), x => { b.show(x); }); b.para.tr = r.text; b.para.by = r.by; }
         catch (e) { console.error(e); b.tr.classList.remove('coming'); say(t(e.message === 'limit' ? 'tr.limit' : 'error.net')); break; }

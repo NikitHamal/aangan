@@ -49,7 +49,7 @@ import np.aangan.core.*
 @Composable
 fun pagePadding(side: Dp = gutter()): PaddingValues {
     val bars = WindowInsets.safeDrawing.asPaddingValues()
-    return PaddingValues(side, bars.calculateTopPadding() + if (wide()) 36.dp else 16.dp, side, bars.calculateBottomPadding() + if (wide()) 40.dp else 112.dp)
+    return PaddingValues(side, bars.calculateTopPadding() + if (wide()) 36.dp else 16.dp, side, bars.calculateBottomPadding() + Dock.high + if (wide()) 40.dp else 112.dp)
 }
 
 @Composable
@@ -76,10 +76,10 @@ fun Credit(tool: Tools.Tool) {
 }
 
 fun errorOf(e: Exception) = t("error." + ((e as? DownloadError)?.kind ?: "net"))
-suspend fun fetchTool(id: String): Boolean = try { Tools.get(id); true } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(errorOf(e)); false }
+suspend fun fetchTool(id: String): Boolean = try { Jobs.download(id); Tools.has(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(errorOf(e)); false }
 
-/** Asks before a tool is downloaded, wherever it is first needed. True when it is here, or was downloaded just now. */
-suspend fun need(id: String): Boolean {
+/** Asks before a tool is downloaded, wherever it is first needed. True when it is here, or was downloaded just now. With patient it also waits for a download that goes on after the card was closed. */
+suspend fun need(id: String, patient: Boolean = false): Boolean {
     if (Tools.has(id)) return true
     val tool = try { Tools.list().first { it.id == id } } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(t("error.net")); return false }
     val done = CompletableDeferred<Boolean>()
@@ -91,11 +91,11 @@ suspend fun need(id: String): Boolean {
         Button(if (part != null) t("downloading", "p" to (part * 100).toInt()) else t("tool.get", "size" to sizeText(tool.size)), look = Look.gold, icon = "download", enabled = part == null) { scope.launch { if (fetchTool(id)) close() } }
         Credit(tool)
     }
-    return done.await()
+    return done.await() || patient && Jobs.find("download", id) != null && fetchTool(id)
 }
 
 /** Lets the reader choose how to translate, the first time. */
-suspend fun canTranslate(from: String): Boolean {
+suspend fun canTranslate(from: String, patient: Boolean = false): Boolean {
     if (Translate.way(from) != null) return true
     val id = Translate.tool(from)
     val size = runCatching { Tools.list().first { it.id == id }.size }.getOrNull()
@@ -107,7 +107,7 @@ suspend fun canTranslate(from: String): Boolean {
         }
         if (wide()) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { ways(Modifier.weight(1f).fillMaxHeight()) } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ways(Modifier.fillMaxWidth()) }
     }
-    return when (done.await()) { "device" -> need(id); "net" -> { State.online = true; true }; else -> false }
+    return when (done.await()) { "device" -> need(id, patient); "net" -> { State.online = true; true }; else -> false }
 }
 @Composable
 private fun Way(icon: String, name: String, text: String, tone: Tone?, modifier: Modifier, onClick: () -> Unit) = Column(modifier.press(onClick = onClick).clip(RoundedCornerShape(22.dp)).background(tone?.fill ?: palette.surface).padding(20.dp), Arrangement.spacedBy(8.dp)) {
@@ -142,15 +142,18 @@ private val ENDED = Regex("([A-Za-z']+)([\\s.,!?।]+)$")
 
 /** The text box used everywhere: type Nepali with Roman letters, or say it. */
 @Composable
-fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: Boolean = false, onChange: (String) -> Unit) {
+fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: Boolean = false, low: Boolean = false, before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {}, onChange: (String) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     var roman by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
     val scope = rememberCoroutineScope()
     val mic = remember { Dictation(scope) }
     DisposableEffect(Unit) { onDispose { mic.stop() } }
+    // Words may wait here while the model opens. One that is replaced moves the places of those after it
+    val waiting = remember { mutableListOf<IntArray>() }
     fun put(from: Int, was: String, now: String) {
         if (!value.text.startsWith(was, from)) return
+        for (w in waiting) if (w[0] > from) w[0] += now.length - was.length
         val caret = value.selection.start.let { if (it >= from + was.length) it + now.length - was.length else it }
         value = TextFieldValue(value.text.replaceRange(from, from + was.length, now), TextRange(caret)); onChange(value.text)
     }
@@ -164,15 +167,16 @@ fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: B
         val ended = ENDED.find(head)
         val word = ROMAN.find(head)?.value
         scope.launch {
-            if (ended != null) { choices = emptyList(); val w = ended.groupValues[1]; put(ended.range.first, w, runCatching { Tools.convert(w) }.getOrDefault(w)) }
+            if (ended != null) { choices = emptyList(); val w = ended.groupValues[1]; val at = intArrayOf(ended.range.first); waiting += at; val now = runCatching { Tools.convert(w) }.getOrDefault(w); waiting -= at; put(at[0], w, now) }
             else choices = if (word == null) emptyList() else runCatching { Tools.choices(word) }.getOrDefault(emptyList()).also { if (ROMAN.find(value.text.substring(0, value.selection.start))?.value != word) return@launch }
         }
     }
     val source = remember { MutableInteractionSource() }
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        BasicTextField(value, ::typed, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = Type.body.copy(fontSize = 20.sp, lineHeight = 32.sp, color = palette.ink), singleLine = line, cursorBrush = SolidColor(palette.accent), interactionSource = source,
-            keyboardOptions = if (roman) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password) else KeyboardOptions.Default) { inner -> Boxed(source, line) { if (value.text.isEmpty()) Text(label, Type.body.copy(fontSize = if (line) 17.sp else 20.sp), palette.third); inner() } }
+        BasicTextField(value, ::typed, Modifier.fillMaxWidth().then(if (low) Modifier.heightIn(max = 180.dp) else Modifier).semantics { contentDescription = label }, textStyle = Type.body.copy(fontSize = 20.sp, lineHeight = 32.sp, color = palette.ink), singleLine = line, cursorBrush = SolidColor(palette.accent), interactionSource = source,
+            keyboardOptions = if (roman) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password) else KeyboardOptions.Default) { inner -> Boxed(source, line, if (line || low) 52.dp else 112.dp) { if (value.text.isEmpty()) Text(label, Type.body.copy(fontSize = if (line) 17.sp else 20.sp), palette.third); inner() } }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            before()
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { for (w in choices) Box(Modifier.press { ROMAN.find(value.text.substring(0, value.selection.start))?.let { put(it.range.first, it.value, if (line) w else "$w "); choices = emptyList() } }.clip(RoundedCornerShape(12.dp)).background(palette.translit.fill).heightIn(min = 44.dp).padding(14.dp, 8.dp), Alignment.Center) { Text(w, Type.body, palette.translit.ink) } }
             Toggle(t("write.roman"), roman) { scope.launch { if (roman || need("keys")) { roman = !roman; choices = emptyList(); if (roman) Tools.warm("keys") } } }
@@ -182,6 +186,7 @@ fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: B
             } }.size(44.dp).graphicsLayer { alpha = if (mic.busy) .45f else 1f }.clip(CircleShape).background(if (mic.on) palette.voice.ink else palette.voice.fill).semantics { contentDescription = t("write.speak") }, Alignment.Center) {
                 Icon("mic", if (mic.on) palette.ground else palette.voice.ink, modifier = Modifier.graphicsLayer { val s = 1 + mic.loud * .6f; scaleX = s; scaleY = s })
             }
+            after()
         }
     }
 }
@@ -237,6 +242,7 @@ fun wordCard(word: String, clean: String, sentence: String = "", onClose: () -> 
         }
         if (hear != null || aloud != null || edit != null) Column {
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
+            if (Teacher.offered && sentence.isNotEmpty()) MenuRow("teacher", t("page.ask")) { close(); askHabre(t("ask.word", "word" to plain, "sentence" to sentence)) }
             hear?.let { MenuRow("play", t("word.from")) { close(); it() } }
             aloud?.let { MenuRow("mic", t("word.aloud")) { close(); it() } }
             edit?.let { MenuRow("write", t("page.correct")) { close(); it() } }

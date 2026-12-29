@@ -57,4 +57,11 @@ exports.start = ({ port = 0, answer } = {}) => new Promise(ready => {
   });
   server.listen(port, '0.0.0.0', () => { const p = server.address().port; ready({ port: p, live: `ws://127.0.0.1:${p}/live`, chat: `http://127.0.0.1:${p}/chat`, seen, say, close: () => { server.close(); server.closeAllConnections?.(); socket?.destroy(); } }); });
 });
-if (require.main === module) exports.start({ port: +process.argv[2] || 8130 }).then(g => { console.log(JSON.stringify({ live: g.live, chat: g.chat })); process.stdin.on('data', d => { try { const [f, ...a] = JSON.parse(d); g.say[f](...a); } catch (e) { console.log(String(e)); } }); });
+// By itself, for the tests of the native apps: node tests/gemini.cjs <port>. A line on stdin such as ["speak","Hello",1] makes the
+// teacher do that, and ["seen"] prints what has arrived. The chat first uses the board, then answers.
+const lesson = ask => (ask.contents[ask.contents.length - 1].parts[0].functionResponse ? [{ text: 'It is about **rain**.\n\n- Water rises' }, { text: ' as vapour\n- It cools and falls\n\nWhich part is hard?' }]
+  : [{ functionCall: { name: 'look', args: {} }, thoughtSignature: 'c2ln' }, { functionCall: { name: 'board', args: { title: 'x² + 3x = 10', lines: '1. x² + 3x − 10 = 0\n2. (x + 5)(x − 2) = 0\n! x = 2 or x = −5', drawing: 'arrow 5 50 95 50\narrow 50 58 50 5\nblue curve 20 10 50 100 80 10\nred dot 68 50\ntext 70 47 x = 2' } } }]);
+if (require.main === module) exports.start({ port: +process.argv[2] || 8130, answer: lesson }).then(g => {
+  console.log(JSON.stringify({ live: g.live, chat: g.chat }));
+  require('readline').createInterface({ input: process.stdin }).on('line', d => { try { const [f, ...a] = JSON.parse(d); f === 'seen' ? console.log(JSON.stringify(g.seen)) : g.say[f](...a); } catch (e) { console.log(String(e)); } }).on('close', () => process.exit());
+});

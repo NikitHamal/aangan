@@ -28,6 +28,7 @@ export function dictation(onText) {
 
 export function writing(value, onchange, { rows = 3, label = t('bring.text'), line = false, lang = 'ne' } = {}) {
   let roman = false, ticket = 0;
+  const waiting = new Set();
   const choices = el('div', { class: 'choices' });
   const box = el(line ? 'input' : 'textarea', { ...(line ? { type: 'text' } : { rows }), value, lang, placeholder: label, 'aria-label': label, spellcheck: false, autocomplete: 'off' });
   const put = (from, to, text) => { box.value = box.value.slice(0, from) + text + box.value.slice(to); box.setSelectionRange(from + text.length, from + text.length); onchange(box.value); };
@@ -36,9 +37,13 @@ export function writing(value, onchange, { rows = 3, label = t('bring.text'), li
     if (!roman) return;
     const mine = ++ticket, head = box.value.slice(0, box.selectionStart), now = head.match(/[A-Za-z']+$/), ended = head.match(/([A-Za-z']+)([\s.,!?।]+)$/);
     if (ended) {
-      const word = await tools.convert(ended[1]).catch(() => ended[1]), from = head.length - ended[0].length;
+      // Words may wait here while the model opens. One that is replaced moves the places of those after it
+      const mine = { from: head.length - ended[0].length }; waiting.add(mine);
+      const word = await tools.convert(ended[1]).catch(() => ended[1]), { from } = mine;
+      waiting.delete(mine);
       if (box.value.slice(from, from + ended[1].length) !== ended[1]) return;
-      const caret = box.selectionStart + word.length - ended[1].length;
+      const more = word.length - ended[1].length, caret = box.selectionStart + (box.selectionStart > from ? more : 0);
+      for (const w of waiting) if (w.from > from) w.from += more;
       put(from, from + ended[1].length, word); box.setSelectionRange(caret, caret); choices.replaceChildren();
     } else if (now) {
       const list = await tools.choices(now[0]).catch(() => []);

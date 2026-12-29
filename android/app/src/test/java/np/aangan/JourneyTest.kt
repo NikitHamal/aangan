@@ -50,7 +50,7 @@ class JourneyTest {
         @AfterClass @JvmStatic fun stop() = server.close()
     }
 
-    private fun wait(why: String, ms: Long = 20000, ok: () -> Boolean) = rule.waitUntil(why, ms) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); ok() }
+    private fun wait(why: String, ms: Long = 20000, ok: () -> Boolean) = try { rule.waitUntil(why, ms) { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); ok() } } catch (e: ComposeTimeoutException) { println("DBG $why: ${Teacher.call?.state} ${Teacher.call?.lines?.map { it.text }} ${Overlay.note} ${Nav.stack.toList()}"); throw e }
     private fun there(text: String, part: Boolean = false) = rule.onAllNodesWithText(text, part).fetchSemanticsNodes().isNotEmpty()
     private fun tap(text: String) { wait("text $text") { there(text) }; val n = rule.onAllNodesWithText(text); n[n.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
     private fun press(name: String) { rule.onAllNodesWithContentDescription(name)[0].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
@@ -87,6 +87,57 @@ class JourneyTest {
     @Test @Config(sdk = [21], qualifiers = "w320dp-h568dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.LEGACY) fun old() {
         tap(t("hello.start")); tap(t("next")); tap(t("four.own")); wait("home") { Nav.now == Route.Pages }
         rule.runOnUiThread { Nav.go(Route.Words) }; rule.waitForIdle(); rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }
+    }
+
+    /** Habre: the key, a chat with the board, a call that uses the app, and the count. Google is played by tests/gemini.cjs. */
+    @Test fun teacher() = teaching("phone")
+    @Test @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-night-mdpi") fun teacherWide() = teaching("wide")
+    private fun teaching(tag: String) {
+        val google = ProcessBuilder("node", File(System.getProperty("root")!!, "tests/gemini.cjs").path, "0").redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val hears = google.inputStream.bufferedReader(); val tells = google.outputStream.bufferedWriter()
+        fun tell(vararg x: Any) { tells.write(org.json.JSONArray(x.toList()).toString() + "\n"); tells.flush() }
+        fun seen(): org.json.JSONObject { tell("seen"); return org.json.JSONObject(hears.readLine()) }
+        fun obj(vararg x: Pair<String, Any>) = org.json.JSONObject(x.toMap())
+        try {
+            org.json.JSONObject(hears.readLine()).let { Teacher.live = it.getString("live"); Teacher.chat = it.getString("chat") }
+            org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+            rule.runOnUiThread { State.ready = true; Teacher.forget(); Teacher.clear(); Nav.go(Route.Pages); Nav.go(Route.Teacher) }
+            wait("the start") { there(t("teacher.setup")) }; shot("$tag-20-meet"); tap(t("teacher.setup.start")); shot("$tag-21-key")
+            rule.runOnUiThread { Overlay.clear(); Teacher.keepKey("AIza-not-a-key-0000000000") }; wait("hello") { there(t("teacher.hello")) }; shot("$tag-22-hello")
+            rule.onNode(hasSetTextAction()).performTextInput("How do I solve this?"); press(t("teacher.send"))
+            wait("the answer") { Teacher.answer == null && there("as vapour", true) }; assertEquals("x² + 3x = 10", Teacher.thread[1].board!!.title); shot("$tag-23-chat")
+            val asked = seen().getJSONArray("chats"); assertEquals(2, asked.length()); assertTrue("c2ln" in asked.getString(1))
+            tap(t("teacher.call")); wait("the call") { Nav.now == Route.Call && Teacher.call!!.state == "thinking" }
+            tell("hear", "How does rain form?"); tell("speak", "Good question. Rain begins as water that the sun warms.", 1); wait("the words") { there("Good question", true) }; shot("$tag-24-call")
+            tell("use", "board", obj("title" to "Rain", "lines" to "1. The sun warms water\n2. Vapour cools\n= 100 °C\n! It falls as rain\n? What is vapour?", "drawing" to "gold circle 15 12 8\ndash 15 25 40 45\nblue oval 65 15 20 8\nblue line 58 28 55 38\nblue line 68 28 65 38\ntext 55 50 rain"), "b1")
+            wait("the board") { Teacher.call?.board?.items?.size == 6 }; Thread.sleep(300); shot("$tag-25-board")
+            tell("use", "new_page", obj("title" to "Rain", "text" to "Water rises as vapour.\n\nIt cools and falls as rain."), "p1"); wait("the page") { Nav.now is Route.Read && there("Water rises as vapour.") }
+            tell("use", "show", obj("paragraph" to 2, "words" to "cools and falls"), "s1"); tell("use", "note", obj("text" to "Ask about hail"), "n1"); wait("the note") { there("Ask about hail") }; shot("$tag-26-page")
+            tell("use", "save_word", obj("word" to "vapour", "meaning" to "बाफ"), "w1"); wait("the word") { Words.has("vapour") }
+            tell("use", "delete_page", obj(), "d1"); wait("the question") { Overlay.sheet?.title == t("page.delete") }; assertEquals(1, Docs.list.size); tap(t("cancel"))
+            wait("the answers") { seen().getJSONArray("tools").length() == 6 }
+            val said = seen(); val done = said.getJSONArray("tools").toString()
+            for (w in listOf("On the board.", "Marked.", "Written.", "Saved.", "The reader kept it.")) assertTrue("$w in $done", w in done)
+            assertTrue("sound", said.getInt("sound") > 0)
+            tell("drop"); wait("a new connection") { seen().getJSONArray("setups").length() == 2 && Teacher.call!!.state != "again" }
+            assertEquals("h1", seen().getJSONArray("setups").getJSONObject(1).getJSONObject("sessionResumption").getString("handle"))
+            press(t("call.end")); wait("the end") { Teacher.call == null }; assertNotNull(Overlay.note)
+            wait("the count") { Teacher.used.optJSONObject("models")?.length() == 2 }; rule.runOnUiThread { Nav.go(Route.Teacher) }; press(t("teacher.options")); wait("used") { there(t("teacher.used")) }; shot("$tag-27-used")
+            tap(t("teacher.key.remove")); assertFalse(Teacher.ready)
+        } finally { google.destroy(); rule.runOnUiThread { Teacher.hangUp(); Teacher.clear(); Words.remove("vapour") }; for (d in Docs.list) runBlocking { Docs.remove(d) } }
+    }
+    /** A whole document is translated while the reader is elsewhere, with a pause. */
+    @Test fun work() {
+        fun <T> run(work: suspend () -> T): T { var out: Result<T>? = null; rule.runOnUiThread { kotlinx.coroutines.MainScope().launch { out = runCatching { work() } } }; wait("work", 60000) { out != null }; return out!!.getOrThrow() }
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        run { Jobs.download("ne-en") }; assertTrue(Tools.has("ne-en"))
+        val doc = run { Bring.text("Work", "पानी आकाशबाट झर्छ।\n\n".repeat(3) + "English stays as it is.\n\n" + "मेरो घर ठूलो छ।\n\n".repeat(60)) }
+        rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); assertNotNull(Jobs.translateAll(doc)) }
+        wait("the first words") { doc.pages[0].paras[0].tr != null }; rule.runOnUiThread { Jobs.list[0].pause() }; wait("the pause") { there(t("job.paused")) }; shot("phone-30-work")
+        rule.runOnUiThread { Jobs.list[0].resume() }; wait("the end", 60000) { Jobs.list.isEmpty() }
+        assertTrue(doc.pages.all { p -> p.paras.all { it.tr != null || "English" in it.text } }); assertTrue(there(t("job.done.translate", "name" to "Work")))
+        rule.runOnUiThread { Tools.remove("ne-en"); Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, false, listOf(Page()))) }; wait("nothing left") { Jobs.list.isEmpty() }
+        run { Docs.remove(doc) }
     }
 
     /** A page on a dark table, a web article, and translation, all with the engines themselves. */

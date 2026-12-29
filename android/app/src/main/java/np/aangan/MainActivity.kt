@@ -52,7 +52,22 @@ class App : Application() {
         Tools.loadSaved(); Words.load()
         MainScope().launch { Docs.load() }
         Tools.warm("mind")
+        Hand.load(this); Teacher.say = { Overlay.say(it) }
+        MainScope().launch { Teacher.load(this@App) }
+        Jobs.changed = { WorkService.follow(this) }
+        Jobs.ended = { key, name -> if (seen == 0) WorkService.tell(this, t(key, "name" to name)) else Overlay.say(t(key, "name" to name)) }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: android.app.Activity) { if (seen++ == 0) Teacher.hidden(false) }
+            override fun onActivityStopped(a: android.app.Activity) { if (--seen == 0 && !a.isChangingConfigurations) Teacher.hidden(true) }
+            override fun onActivityDestroyed(a: android.app.Activity) { if (a.isFinishing) Teacher.hangUp() }
+            override fun onActivityCreated(a: android.app.Activity, saved: Bundle?) = Unit
+            override fun onActivityResumed(a: android.app.Activity) = Unit
+            override fun onActivityPaused(a: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(a: android.app.Activity, out: Bundle) = Unit
+        })
     }
+    private var seen = 0
+    val shown get() = seen > 0
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { Tools.rest(); Pictures.clear() } }
 }
 
@@ -60,12 +75,14 @@ sealed class Route(val tab: String? = null) {
     data object Start : Route()
     data object Pages : Route("pages")
     data object Words : Route("words")
+    data object Teacher : Route("teacher")
+    data object Call : Route()
     data object Settings : Route("settings")
     data class Read(val id: String, val page: Int? = null) : Route()
     data class Scan(val into: String? = null) : Route()
     data object Practise : Route()
 }
-val TABS = listOf(Route.Pages, Route.Words, Route.Settings)
+val TABS get() = listOfNotNull(Route.Pages, Route.Words, if (Teacher.offered) Route.Teacher else null, Route.Settings)
 
 /** Where the reader is. Tabs replace each other; everything else is laid on top and taken off again. */
 object Nav {
@@ -93,6 +110,9 @@ object Ask {
     suspend fun allow(name: String) = allowed(name) || wait { permission?.launch(name) } == true
     @Suppress("UNCHECKED_CAST")
     suspend fun files(): List<Uri> = wait { files?.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/markdown")) } as? List<Uri> ?: emptyList()
+    /** Android 13 and later ask before an app may show notifications. */
+    suspend fun notify() = Build.VERSION.SDK_INT < 33 || allow("android.permission.POST_NOTIFICATIONS")
+    suspend fun picture(): Uri? = (wait { files?.launch(arrayOf("image/*")) } as? List<*>)?.firstOrNull() as? Uri
     suspend fun saveAs(name: String) = wait { place?.launch(name) } as? Uri
 }
 
@@ -109,7 +129,7 @@ class MainActivity : ComponentActivity() {
                     val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, 0x66000000)
                     enableEdgeToEdge(bars, bars)
                 }
-                val awake = Nav.now is Route.Read || Nav.now is Route.Scan
+                val awake = Nav.now is Route.Read || Nav.now is Route.Scan || Teacher.call != null
                 LaunchedEffect(awake) { if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 Shell()
             }
@@ -158,18 +178,19 @@ fun Shell() = BoxWithConstraints(Modifier.fillMaxSize().background(palette.groun
             Box(Modifier.fillMaxSize().padding(start = if (route.tab != null && wide) 104.dp else 0.dp).then(if (route is Route.Scan) Modifier else Modifier.windowInsetsPadding(if (route.tab == null) sides else sides.only(WindowInsetsSides.Horizontal)))) {
                 when (route) {
                     Route.Start -> StartScreen(); Route.Pages -> PagesScreen(); Route.Words -> WordsScreen(); Route.Settings -> SettingsScreen()
-                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Practise -> PractiseScreen()
+                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Practise -> PractiseScreen(); Route.Teacher -> TeacherScreen(); Route.Call -> CallScreen()
                 }
             }
         }
         if (tab != null) {
             if (wide) Column(Modifier.fillMaxHeight().width(104.dp).background(palette.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).selectableGroup(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { for (r in TABS) Tab(r, tab) }
-            else Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.ground)) {
+            else if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.ground)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(8.dp).selectableGroup(), Arrangement.SpaceAround) { for (r in TABS) Tab(r, tab, Modifier.weight(1f)) }
             }
         }
-        OverlayHost(if (tab != null && !wide) 80.dp else 0.dp)
+        DockHost(Modifier.align(Alignment.BottomEnd), if (tab != null) (if (wide) 0.dp else 80.dp) else 76.dp)
+        OverlayHost((if (tab != null && !wide) 80.dp else 0.dp) + Dock.high + if (Nav.now == Route.Teacher) 110.dp else 0.dp)
     }
 }
 

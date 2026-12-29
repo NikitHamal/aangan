@@ -270,7 +270,8 @@
 "set.notify": "Tell me when long work is done",
 "page.keep": "Keep as a page",
 "camera.denied": "The camera is not allowed. Allow it in the settings of your browser or device.",
-"teacher.adults": "For people aged 18 or older. That is Google's rule for its keys."
+"teacher.adults": "For people aged 18 or older. That is Google's rule for its keys.",
+"job.channel": "Long work"
 },
 "ne": {
 "app": "आँगन",
@@ -542,6 +543,7 @@
 "set.notify": "लामो काम सकिएपछि खबर गर्नुहोस्",
 "page.keep": "पानाका रूपमा राख्नुहोस्",
 "camera.denied": "क्यामेराको अनुमति छैन। ब्राउजर वा यन्त्रको सेटिङमा अनुमति दिनुहोस्।",
-"teacher.adults": "१८ वर्ष वा माथिका लागि। गुगलले की चलाउन राखेको नियम यही हो।"
+"teacher.adults": "१८ वर्ष वा माथिका लागि। गुगलले की चलाउन राखेको नियम यही हो।",
+"job.channel": "लामो काम"
 }
 }

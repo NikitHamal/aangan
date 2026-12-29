@@ -51,8 +51,7 @@ object Tools {
     class Part(val name: String, val parts: List<String>, val size: Long, val sha256: String)
     class Tool(val id: String, val credit: String, val link: String, val files: List<Part>) { val size = files.sumOf { it.size } }
 
-    private val order = listOf("voice", "ear", "eye", "keys", "ne-en", "en-ne", "mind")
-    private fun kind(id: String) = order.indexOf(id).let { if (it > 3) it - (if (id == "ne-en") 0 else 1) else it }
+    private fun kind(id: String) = when (id) { "voice" -> 0; "ear" -> 1; "eye" -> 2; "keys" -> 3; "ne-en", "en-ne" -> 4; else -> 5 }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var known: List<Tool>? = null
     private val jobs = HashMap<String, Deferred<Unit>>()
@@ -88,7 +87,7 @@ object Tools {
 
     fun has(id: String) = here[id] == true
 
-    suspend fun get(id: String) {
+    suspend fun get(id: String, gate: suspend () -> Unit = {}, onPart: (Float) -> Unit = {}) {
         val tool = list().first { it.id == id }
         jobs.getOrPut(id) {
             scope.async {
@@ -101,7 +100,7 @@ object Tools {
                             val to = File(folder(id), f.name)
                             val start = before
                             File(folder(id), "fast.bin").delete()
-                            Net.download(f.parts.map { "models/$it" }, f.size, f.sha256, to) { n -> val p = (start + n).toFloat() / tool.size; if (p - shown > .005f) { shown = p; scope.launch { if (id in coming) coming[id] = p } } }
+                            Net.download(f.parts.map { "models/$it" }, f.size, f.sha256, to, gate) { n -> val p = (start + n).toFloat() / tool.size; if (p - shown > .005f) { shown = p; scope.launch { if (id in coming) { coming[id] = p; onPart(p) } } } }
                             File(to.path + ".ok").writeText(f.sha256)
                         }
                         before += f.size
@@ -124,12 +123,12 @@ object Tools {
         scope.launch(r.thread) { if (r.handle != 0L) Native.close(r.handle); r.handle = 0 }.invokeOnCompletion { r.thread.close() }
     }
     /** Called when the app is hidden or memory is short. A tool opens again in well under a second. */
-    fun rest() = running.keys.toList().forEach(::close)
+    fun rest() { if (Jobs.list.isEmpty()) running.keys.filter { it != "talk" }.forEach(::close) }
 
     private suspend fun <T> use(id: String, f: (Long) -> T): T {
-        val r = running.getOrPut(id) { Running(Executors.newSingleThreadExecutor { task -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT); task.run() }, id) }.asCoroutineDispatcher()) }
+        val r = running.getOrPut(id) { Running(Executors.newSingleThreadExecutor { task -> Thread({ Process.setThreadPriority(if (id == "talk") Process.THREAD_PRIORITY_DISPLAY else Process.THREAD_PRIORITY_DEFAULT); task.run() }, id) }.asCoroutineDispatcher()) }
         return withContext(r.thread) {
-            if (r.handle == 0L) r.handle = Native.open(kind(id), folder(if (id == "mind") "dict" else id).path.toByteArray())
+            if (r.handle == 0L) r.handle = Native.open(kind(id), folder(if (kind(id) == 5) "dict" else id).path.toByteArray())
             f(r.handle)
         }
     }
@@ -151,6 +150,8 @@ object Tools {
         if (name == "look" || name == "find") if (!book) { Native.ask(h, "open".toByteArray(), "[]".toByteArray()).orFail(h); book = true }
         JSONTokener(String(Native.ask(h, name.toByteArray(), JSONArray(given.toList()).toString().toByteArray()).orFail(h))).nextValue()
     }
+    /** The same scripts once more, so that a call never waits for a dictionary: "talk" keeps calls and answers, "face" draws the teacher. */
+    suspend fun own(id: String, name: String, given: String): String = use(id) { h -> String(Native.ask(h, name.toByteArray(), given.toByteArray()).orFail(h)) }
     @Volatile private var book = false
     suspend fun convert(text: String) = use("keys") { h -> String(Native.convert(h, text.toByteArray()).orFail(h)) }
     suspend fun choices(word: String) = use("keys") { h -> JSONArray(String(Native.choices(h, word.toByteArray()).orFail(h))).let { a -> List(a.length()) { a.getString(it) } } }
