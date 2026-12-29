@@ -14,11 +14,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -173,7 +170,7 @@ fun Shell() = BoxWithConstraints(Modifier.fillMaxSize().background(palette.groun
         val wide = wide()
         val tab = Nav.now.tab
         BackHandler(Overlay.sheet != null || Nav.stack.size > 1) { if (Overlay.sheet != null) Overlay.close() else Nav.back() }
-        AnimatedContent(Nav.now, Modifier.fillMaxSize(), transitionSpec = {
+        MotionContent(Nav.now, Modifier.fillMaxSize(), transitionSpec = {
             val rise = if (targetState.tab == null) 28 else 10
             ContentTransform(fadeIn(open(420)) + slideInVertically(open(420)) { (rise * density()).toInt() }, fadeOut(tween(120)), sizeTransform = SizeTransform(clip = false))
         }, contentKey = { it }) { route ->
@@ -203,8 +200,8 @@ private fun density() = android.content.res.Resources.getSystem().displayMetrics
 private fun Tab(r: Route, now: String, modifier: Modifier = Modifier) {
     val on = r.tab == now
     val tone = palette.recognition
-    val corner by animateDpAsState(if (on) 18.dp else 10.dp, open(350))
-    val back by animateColorAsState(if (on) tone.fill else palette.ground, tween(160))
+    val corner by motionDpAsState(if (on) 18.dp else 10.dp, open(350))
+    val back by motionColorAsState(if (on) tone.fill else palette.ground, tween(160))
     Column(modifier.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { if (!on) Nav.go(r) }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(corner)).background(back), Alignment.Center) { Icon(r.tab!!, if (on) tone.ink else palette.second) }
         Text(t("nav." + r.tab), if (on) Type.compact.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else Type.compact, if (on) palette.ink else palette.second, lines = 1)

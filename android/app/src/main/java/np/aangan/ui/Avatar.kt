@@ -1,6 +1,5 @@
 package np.aangan.ui
 
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
@@ -12,7 +11,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import np.aangan.core.Teacher
@@ -39,7 +37,7 @@ private fun pieces(s: String): List<Piece> {
 
 /** Reduced motion, as the system has it. */
 @Composable
-fun calm(): Boolean { val c = LocalContext.current; return remember { Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } }
+fun calm(): Boolean = LocalReducedMotion.current
 
 /** Habre. The shapes come from core/js/avatar.js; the colours of the ground come from the theme. */
 @Composable

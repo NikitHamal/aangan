@@ -1,6 +1,5 @@
 package np.aangan.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,7 +53,7 @@ fun WordsScreen() {
             item("mine") { Head(t("words.mine"), row.padding(bottom = 12.dp)) }
             if (Words.list.isEmpty()) item("empty") { Lead(t("words.none"), row) }
             items(Words.list, { it.word }) { w ->
-                Row(row.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                Row(calmAnimateItem(row), verticalAlignment = Alignment.CenterVertically) {
                     IconButton("speaker", t("reader.listen")) { scope.launch { sayIt(w.word) } }
                     WordLine(w.word, w.means, Modifier.weight(1f).press { card(w.word, w.sentence) }.heightIn(min = 60.dp).padding(12.dp, 8.dp))
                     IconButton("trash", t("word.remove"), tint = palette.second) { Words.remove(w.word) }
@@ -74,7 +73,7 @@ fun PractiseScreen() {
     val leave = { Nav.go(Route.Words) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = gutter() - 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconButton("close", t("close"), onClick = leave); Box(Modifier.padding(end = 10.dp)) { Dots(round.size, at, answers) } }
-        AnimatedContent(at, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(open(350)) + slideInHorizontally(open(350)) { it / 10 }, fadeOut(tween(100))) }) { n ->
+        MotionContent(at, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(open(350)) + slideInHorizontally(open(350)) { it / 10 }, fadeOut(tween(100))) }) { n ->
             Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(gutter(), 24.dp), Alignment.Center) {
                 Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
                     val w = round.getOrNull(n)

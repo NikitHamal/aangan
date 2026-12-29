@@ -1,7 +1,6 @@
 package np.aangan.screens
 
 import android.view.TextureView
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -57,7 +56,7 @@ fun CallScreen() {
             Text(Teacher.clock(clock), Type.small, palette.third)
         }
         val big = min(320.dp, min((space.width * .74f).dp, (space.height * .44f).dp))
-        val face by animateDpAsState(if (board != null && !wide) 104.dp else if (board != null) min(big, (space.width * .28f).dp) else big, open(500))
+        val face by motionDpAsState(if (board != null && !wide) 104.dp else if (board != null) min(big, (space.width * .28f).dp) else big, open(500))
         if (board != null && isBig) BoardView(board, Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).padding(bottom = 12.dp), hands, true)
         else if (board != null && wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(28.dp)) {
             BoardView(board, Modifier.weight(1.5f).fillMaxHeight().padding(bottom = 12.dp), hands)
@@ -78,7 +77,7 @@ fun CallScreen() {
 }
 @Composable
 private fun Act(icon: String, name: String, on: Boolean = false, end: Boolean = false, onClick: () -> Unit) = Column(Modifier.press(onClick = onClick).semantics { if (!end && icon != "write") toggleableState = if (on) ToggleableState.On else ToggleableState.Off }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-    val corner by animateDpAsState(if (on || end) 24.dp else 14.dp, open(350))
+    val corner by motionDpAsState(if (on || end) 24.dp else 14.dp, open(350))
     Box(Modifier.size(64.dp, 48.dp).clip(RoundedCornerShape(corner)).background(if (end) palette.accent else if (on) palette.voice.fill else palette.surface2), Alignment.Center) { Icon(icon, if (end) palette.ground else if (on) palette.voice.ink else palette.ink) }
     Text(t(name), Type.compact, palette.second, lines = 1)
 }

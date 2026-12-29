@@ -120,7 +120,7 @@ private fun Sheet(board: Board, base: Float, modifier: Modifier, moves: Boolean,
     // The clock runs only while something is being drawn
     val calm = calm()
     var now by remember { mutableLongStateOf(-1L) }
-    LaunchedEffect(board.marks) {
+    LaunchedEffect(board.marks, calm) {
         if (calm || board.marks.none { it.born > 0 && android.os.SystemClock.uptimeMillis() < it.born + it.at + it.ms }) { now = -1; return@LaunchedEffect }
         val until = board.marks.maxOf { it.born + it.at + it.ms }
         val start = android.os.SystemClock.uptimeMillis(); val first = withFrameMillis { it }
@@ -134,7 +134,7 @@ private fun Sheet(board: Board, base: Float, modifier: Modifier, moves: Boolean,
         val top = board.fresh.minOf { it.top } * k - 12 * density
         val to = bound(Offset(0f, minOf(top, (board.high + 14) * k + air - space.height)))
         val start = from
-        Animatable(0f).animateTo(1f, open(if (calm) 1 else 600)) { from = bound(Offset(start.x, start.y + (to.y - start.y) * value)) }
+        Animatable(0f).snapOrAnimateTo(1f, calm, open(600)) { from = bound(Offset(start.x, start.y + (to.y - start.y) * value)) }
     }
     var wet by remember { mutableStateOf<List<Offset>>(emptyList()) }
     fun rub(p: Offset) { scope.launch { board.change("rub", JSONObject().put("x", p.x).put("y", p.y).put("r", 12f * density / unit / zoom)) } }

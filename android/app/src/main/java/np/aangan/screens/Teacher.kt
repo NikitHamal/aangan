@@ -136,7 +136,8 @@ private fun Chat() {
     val answer = Teacher.answer
     val bars = WindowInsets.safeDrawing.asPaddingValues()
     val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-    LaunchedEffect(all.size, answer?.reply?.text?.length?.div(40), answer?.reply?.board, answer == null) { if (all.isNotEmpty()) list.animateScrollToItem(all.size, 0) }
+    val reduced = LocalReducedMotion.current
+    LaunchedEffect(all.size, answer?.reply?.text?.length?.div(40), answer?.reply?.board, answer == null) { if (all.isNotEmpty()) list.motionScrollToItem(all.size, reduced, 0) }
     suspend fun call() { if (!Ask.allow(android.Manifest.permission.RECORD_AUDIO)) { Overlay.say(t("mic.denied")); return }; if (Teacher.startCall()) Nav.go(Route.Call) }
     Column(Modifier.fillMaxSize().padding(horizontal = gutter()).padding(top = bars.calculateTopPadding() + if (wide()) 28.dp else 12.dp, bottom = bars.calculateBottomPadding() + Dock.high + if (wide() || typing) 8.dp else 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

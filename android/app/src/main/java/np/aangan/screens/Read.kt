@@ -4,10 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -270,7 +267,7 @@ fun ReadScreen(id: String, at: Int?) {
 
 @Composable
 private fun Act(icon: String, name: String, modifier: Modifier, tone: Tone? = null, gold: Boolean = false, round: Boolean = tone != null, onClick: () -> Unit) = Column(modifier.press(onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
-    val corner by animateDpAsState(if (round) 20.dp else 12.dp, open(350))
+    val corner by motionDpAsState(if (round) 20.dp else 12.dp, open(350))
     val shape = RoundedCornerShape(corner)
     Box(Modifier.size(60.dp, 40.dp).clip(shape).background(if (gold) Action else tone?.fill ?: Color.Transparent).then(if (gold) Modifier.border(1.5.dp, Gold, shape) else Modifier), Alignment.Center) { Icon(icon, if (gold) Color.White else tone?.ink ?: palette.second) }
     Text(name, Type.compact, palette.second, lines = 1)
@@ -282,7 +279,7 @@ private fun Photo(r: Reader, modifier: Modifier) = BoxWithConstraints(modifier.p
     val p = r.page
     val file = Docs.picture(r.doc, r.n)
     val lit = r.marks.entries.firstOrNull { it.value == Mark.now || it.value == Mark.ask }?.key?.first?.let { r.sents.getOrNull(it)?.block }
-    val sweep = if (r.stage == Stage.reading) rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = Ease), RepeatMode.Reverse), label = "sweep") else null
+    val sweep = if (r.stage == Stage.reading && !LocalReducedMotion.current) motionInfiniteFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = Ease), RepeatMode.Reverse), label = "sweep") else null
     val ratio = if (p.w > 0 && p.h > 0) p.w / p.h.toFloat() else .72f
     val red = palette.accent
     key(r.n, r.seen) {
@@ -377,7 +374,7 @@ private fun Paragraph(r: Reader, b: Block, index: Int, from: Int) = Column(Modif
         val tr = b.para.tr ?: if (r.coming == index) r.part else null
         if (tr != null) Row(Modifier.padding(top = 4.dp)) {
             IconButton("speaker", t("reader.listen"), Modifier.offset((-10).dp, (-6).dp), tint = palette.indigo.ink) { r.speak(tr) }
-            if (tr.isEmpty()) { val a by rememberInfiniteTransition(label = "wait").animateFloat(.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "wait"); Box(Modifier.padding(top = 8.dp).size(56.dp, 12.dp).graphicsLayer { alpha = a }.clip(RoundedCornerShape(6.dp)).background(palette.indigo.fill)) }
+            if (tr.isEmpty()) { val a by motionInfiniteFloat(.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), restingValue = .65f, label = "wait"); Box(Modifier.padding(top = 8.dp).size(56.dp, 12.dp).graphicsLayer { alpha = a }.clip(RoundedCornerShape(6.dp)).background(palette.indigo.fill)) }
             else Text(tr, color = palette.second, modifier = Modifier.weight(1f))
         }
     }

@@ -4,10 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -111,7 +108,8 @@ fun Icon(name: String, color: Color = palette.ink, size: Dp = 24.dp, modifier: M
 fun Modifier.press(enabled: Boolean = true, role: Role = Role.Button, label: String? = null, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (down) .97f else 1f, tween(if (down) 80 else 250, easing = Ease))
+    val reduced = LocalReducedMotion.current
+    val scale by motionFloatAsState(if (down && !reduced) .97f else 1f, tween(if (down) 80 else 250, easing = Ease))
     return graphicsLayer { scaleX = scale; scaleY = scale }.clickable(source, null, enabled, label, role, onClick)
 }
 
@@ -157,15 +155,15 @@ private fun <T> ChipItems(options: List<Pair<T, String>>, chosen: T, onPick: (T)
 
 @Composable
 fun Chosen(on: Boolean, onPick: () -> Unit, fill: Color, ink: Color, rest: Color, modifier: Modifier = Modifier, side: Dp = 14.dp, label: String? = null, content: @Composable (Color) -> Unit) {
-    val corner by animateDpAsState(if (on) 28.dp else 8.dp, open(350))
-    val back by animateColorAsState(if (on) fill else rest, tween(160))
-    val front by animateColorAsState(if (on) ink else if (rest == Color.Transparent) palette.second else palette.ink, tween(160))
+    val corner by motionDpAsState(if (on) 28.dp else 8.dp, open(350))
+    val back by motionColorAsState(if (on) fill else rest, tween(160))
+    val front by motionColorAsState(if (on) ink else if (rest == Color.Transparent) palette.second else palette.ink, tween(160))
     Box(modifier.clip(RoundedCornerShape(corner)).background(back).selectable(on, role = Role.RadioButton, onClick = onPick).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier).padding(horizontal = side), Alignment.Center) { content(front) }
 }
 
 @Composable
 fun Meter(part: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, corner: Dp = height) {
-    val at by animateFloatAsState(part, open(400))
+    val at by motionFloatAsState(part, open(400))
     val p = palette
     Canvas(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(corner))) { drawRect(p.surface3); drawRect(p.translit.ink, size = Size(size.width * at, size.height)) }
 }
@@ -201,8 +199,9 @@ object Overlay {
 fun OverlayHost(bottom: Dp) = Box(Modifier.fillMaxSize()) {
     var shown by remember { mutableStateOf<Sheet?>(null) }
     val open = Overlay.sheet != null
-    val at by animateFloatAsState(if (open) 1f else 0f, open(if (open) 450 else 220), finishedListener = { if (it == 0f) shown = null })
-    if (open) shown = Overlay.sheet
+    val reduced = LocalReducedMotion.current
+    val at by motionFloatAsState(if (open) 1f else 0f, open(if (open) 450 else 220), finishedListener = { if (it == 0f) shown = null })
+    if (open) shown = Overlay.sheet else if (reduced) shown = null
     val scrim = palette.scrim
     shown?.let { sheet ->
         Box(Modifier.fillMaxSize().drawBehind { drawRect(scrim.copy(alpha = scrim.alpha * at)) }.pointerInput(Unit) { detectTapGestures { Overlay.close() } })
@@ -218,9 +217,10 @@ fun OverlayHost(bottom: Dp) = Box(Modifier.fillMaxSize()) {
         }
     }
     Overlay.note?.let { text ->
-        val rise = remember(text) { Animatable(0f) }
-        LaunchedEffect(text) { rise.animateTo(1f, open(350)); delay(4600); if (Overlay.note == text) Overlay.note = null }
-        Text(text, Type.body, palette.ground, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = bottom).graphicsLayer { alpha = rise.value; translationY = (1 - rise.value) * 60 }.widthIn(max = 540.dp).clip(RoundedCornerShape(18.dp)).background(palette.ink).padding(20.dp, 14.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        val isReduced by rememberUpdatedState(reduced)
+        val rise = remember(text) { Animatable(if (reduced) 1f else 0f) }
+        LaunchedEffect(text) { rise.snapOrAnimateTo(1f, isReduced, open(350)); delay(4600); if (Overlay.note == text) Overlay.note = null }
+        Text(text, Type.body, palette.ground, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = bottom).graphicsLayer { val v = if (reduced) 1f else rise.value; alpha = v; translationY = (1 - v) * 60 }.widthIn(max = 540.dp).clip(RoundedCornerShape(18.dp)).background(palette.ink).padding(20.dp, 14.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
@@ -228,6 +228,7 @@ fun OverlayHost(bottom: Dp) = Box(Modifier.fillMaxSize()) {
 /** Comes in a moment after the one before it. */
 @Composable
 fun Modifier.arrive(order: Int, key: Any? = Unit): Modifier {
+    if (LocalReducedMotion.current) return this
     val a = remember(key) { Animatable(0f) }
     LaunchedEffect(key) { delay(minOf(order, 12) * 40L); a.animateTo(1f, open(500)) }
     return graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 16.dp.toPx() }
@@ -252,8 +253,12 @@ object Pictures {
 
 @Composable
 fun Picture(key: String, modifier: Modifier = Modifier, wide: Int = 1200, crop: Boolean = true, top: Boolean = false, read: suspend () -> ByteArray?) {
+    val reduced = LocalReducedMotion.current
     var image by remember(key) { mutableStateOf(Pictures.peek(key)) }
-    val seen = remember(key) { Animatable(if (image == null) 0f else 1f) }
-    LaunchedEffect(key) { if (image == null) { image = Pictures.get(key, wide, read); seen.animateTo(1f, tween(220)) } }
-    image?.let { Image(it, null, modifier.graphicsLayer { alpha = seen.value }, alignment = if (top) Alignment.TopCenter else Alignment.Center, contentScale = if (crop) ContentScale.Crop else ContentScale.Fit) } ?: Box(modifier)
+    val seen = remember(key) { Animatable(if (image == null && !reduced) 0f else 1f) }
+    LaunchedEffect(key, reduced) {
+        if (image == null) { image = Pictures.get(key, wide, read); seen.snapOrAnimateTo(1f, reduced, tween(220)) }
+        else if (reduced && seen.value < 1f) seen.snapTo(1f)
+    }
+    image?.let { Image(it, null, modifier.graphicsLayer { alpha = if (reduced) 1f else seen.value }, alignment = if (top) Alignment.TopCenter else Alignment.Center, contentScale = if (crop) ContentScale.Crop else ContentScale.Fit) } ?: Box(modifier)
 }
