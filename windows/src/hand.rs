@@ -133,7 +133,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             let v = json!({"screen": name_of(&a.view()), "work": running(a), "downloaded": has, "not_downloaded": not, "words_due": a.words.due().len(), "settings": {"language": if english() { "en" } else { "ne" }, "theme": a.state.theme.name(), "slow_voice": a.state.slow, "online_translation": a.state.online}});
             match p { Some(p) => with(v, if a.page().is_some() { json!({"open_page": p}) } else { json!({"last_page": p}) }), None => v }
         })),
-        "go" => { on(|a| match text(o, "screen") { "words" => a.go(View::Words), "practice" => words::begin(a), "settings" => a.go(View::Settings), "teacher" => a.go(View::Teacher), _ => a.go(View::Pages) }); said("Opened.") }
+        "go" => { on(|a| match text(o, "screen") { "words" => a.go(View::Words), "practice" => words::begin(a, words::PracticeMode::Scheduled), "settings" => a.go(View::Settings), "teacher" => a.go(View::Teacher), _ => a.go(View::Pages) }); said("Opened.") }
         "list_pages" => ok(on(|a| {
             let want: Vec<String> = text(o, "search").to_lowercase().split_whitespace().map(Into::into).collect();
             let all: Vec<_> = a.docs.list().into_iter().filter(|d| { if want.is_empty() { return true } let s = (d.name() + " " + &d.pages().iter().map(|p| p.text()).collect::<Vec<_>>().join(" ")).to_lowercase(); want.iter().all(|w| s.contains(w)) }).collect();

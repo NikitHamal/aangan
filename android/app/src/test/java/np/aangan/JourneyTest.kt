@@ -75,7 +75,7 @@ class JourneyTest {
         wait("the meaning") { there("house", true) || there("home", true) }; tap(t("word.save")); shot("$tag-8-word"); assertTrue(Words.has("घर"))
         rule.runOnUiThread { Nav.go(Route.Words) }; wait("my words") { there("घर") }; shot("$tag-9-words")
         rule.onNode(hasSetTextAction()).performTextInput("water"); wait("results") { there("पानी") }; shot("$tag-10-search")
-        rule.runOnUiThread { Nav.go(Route.Practise) }; tap(t("words.show")); shot("$tag-11-practise"); tap(t("words.yes")); wait("the end") { there(t("words.over")) }; assertTrue(Words.due().isEmpty())
+        rule.runOnUiThread { Nav.go(Route.Practise()) }; tap(t("words.show")); shot("$tag-11-practise"); tap(t("words.yes")); wait("the end") { there(t("words.over")) }; assertTrue(Words.due().isEmpty())
         rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }; shot("$tag-12-settings")
         rule.runOnUiThread { Words.remove("घर"); Tools.remove("dict") }; for (d in Docs.list) runBlocking { Docs.remove(d) }
     }

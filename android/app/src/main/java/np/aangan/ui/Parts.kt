@@ -54,8 +54,8 @@ fun pagePadding(side: Dp = gutter()): PaddingValues {
 }
 
 @Composable
-fun Dots(count: Int, at: Int, done: List<Color> = emptyList()) = Row(horizontalArrangement = Arrangement.spacedBy(if (LocalSpace.current.width < 360) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    for (i in 0 until count) { val w by animateDpAsState(if (i == at) 28.dp else if (i < done.size) 14.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else done.getOrElse(i) { palette.surface3 })) }
+fun Dots(count: Int, at: Int, done: List<Color?> = emptyList()) = Row(horizontalArrangement = Arrangement.spacedBy(if (LocalSpace.current.width < 360) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    for (i in 0 until count) { val c = done.getOrNull(i); val w by animateDpAsState(if (i == at) 28.dp else if (c != null) 14.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else c ?: palette.surface3)) }
 }
 
 /** A gold line that runs along the foot while something is being opened. */

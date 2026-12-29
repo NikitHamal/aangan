@@ -9,10 +9,13 @@ export const has = word => all.some(w => w.word === word);
 export async function add(entry) { if (!has(entry.word)) { all.push({ step: 0, due: 0, at: Date.now(), ...entry }); await save(); } }
 export async function remove(word) { all = all.filter(w => w.word !== word); await save(); }
 export const due = () => all.filter(w => w.due <= Date.now()).sort((a, b) => a.due - b.due || a.at - b.at).slice(0, 12);
-export async function answer(word, right) {
+export const cram = () => [...all].sort((a, b) => a.due - b.due || a.at - b.at).slice(0, 12);
+export async function answer(word, right, isCram = false) {
   const w = all.find(x => x.word === word);
   if (!w) return;
+  const now = Date.now();
+  if (isCram && w.due > now) return;
   w.step = right ? Math.min(STEPS.length - 1, w.step + 1) : 0;
-  w.due = Date.now() + (right ? STEPS[w.step] * DAY - DAY / 4 : 0);
+  w.due = now + (right ? STEPS[w.step] * DAY - DAY / 4 : 0);
   await save();
 }

@@ -99,11 +99,21 @@ impl Words {
     pub fn list(&self) -> Vec<Word> { let mut l = self.all.clone(); l.sort_by_key(|w| std::cmp::Reverse(w.at)); l }
     pub fn has(&self, word: &str) -> bool { self.all.iter().any(|w| w.word == word) }
     pub fn due(&self) -> Vec<Word> { let n = now(); let mut l: Vec<_> = self.all.iter().filter(|w| w.due <= n).cloned().collect(); l.sort_by_key(|w| (w.due, w.at)); l.truncate(12); l }
+    pub fn cram(&self) -> Vec<Word> { let mut l = self.all.clone(); l.sort_by_key(|w| (w.due, w.at)); l.truncate(12); l }
     pub fn add(&mut self, w: Word) { if !self.has(&w.word) { self.all.push(Word { at: now(), ..w }); self.save() } }
     pub fn remove(&mut self, word: &str) { self.all.retain(|w| w.word != word); self.save() }
-    pub fn answer(&mut self, word: &str, right: bool) {
-        for w in self.all.iter_mut().filter(|w| w.word == word) { w.step = if right { (w.step + 1).min(STEPS.len() - 1) } else { 0 }; w.due = now() + if right { STEPS[w.step] * DAY - DAY / 4 } else { 0 } }
-        self.save();
+    pub fn answer(&mut self, word: &str, right: bool) { self.answer_with(word, right, false) }
+    pub fn answer_cram(&mut self, word: &str, right: bool) { self.answer_with(word, right, true) }
+    fn answer_with(&mut self, word: &str, right: bool, cram: bool) {
+        let n = now();
+        let mut changed = false;
+        for w in self.all.iter_mut().filter(|w| w.word == word) {
+            if cram && w.due > n { continue }
+            w.step = if right { (w.step + 1).min(STEPS.len() - 1) } else { 0 };
+            w.due = n + if right { STEPS[w.step] * DAY - DAY / 4 } else { 0 };
+            changed = true;
+        }
+        if changed { self.save(); }
     }
 }
 
@@ -133,6 +143,45 @@ mod tests {
         assert_eq!((w.due().len(), Words::load(&dir).list()[0].step), (0, 1));
         w.answer("पानी", false);
         assert_eq!(w.due().len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cram_preserves_future_schedule_and_updates_due_words() {
+        let dir = std::env::temp_dir().join(format!("aangan-cram-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let n = now();
+        let future_due = n + 3 * DAY;
+        let mut w = Words::load(&dir);
+        w.add(Word { word: "future_late".into(), means: "later".into(), step: 3, due: n + 7 * DAY, ..Word::default() });
+        w.add(Word { word: "future_soon".into(), means: "soon".into(), step: 2, due: future_due, ..Word::default() });
+        w.add(Word { word: "due_now".into(), means: "now".into(), step: 0, due: 0, ..Word::default() });
+        for i in 0..12 {
+            w.add(Word { word: format!("extra_{i}"), means: "extra".into(), step: 4, due: n + (10 + i as u64) * DAY, ..Word::default() });
+        }
+
+        // cram() caps at 12, prioritizing due words first and then earliest scheduled words
+        let round = w.cram();
+        assert_eq!(round.len(), 12);
+        assert_eq!(round[0].word, "due_now");
+        assert_eq!(round[1].word, "future_soon");
+        assert_eq!(round[2].word, "future_late");
+
+        // Answering a future-scheduled word in cram mode (right or wrong) leaves step & due unchanged in words.json
+        w.answer_cram("future_soon", true);
+        w.answer_cram("future_soon", false);
+        let reloaded = Words::load(&dir);
+        let saved_future = reloaded.list().into_iter().find(|x| x.word == "future_soon").unwrap();
+        assert_eq!(saved_future.step, 2);
+        assert_eq!(saved_future.due, future_due);
+
+        // Answering a due word in cram mode updates its step and due via the standard schedule
+        w.answer_cram("due_now", true);
+        let reloaded = Words::load(&dir);
+        let saved_due = reloaded.list().into_iter().find(|x| x.word == "due_now").unwrap();
+        assert_eq!(saved_due.step, 1);
+        assert!(saved_due.due > n);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

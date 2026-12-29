@@ -7,9 +7,9 @@ use std::{cell::{Cell, RefCell}, future::Future};
 impl App {
     pub fn go_on(&mut self, f: impl Future<Output = ()> + 'static) -> Task { self.tasks.start(f) }
     pub fn menu(&mut self, mark: &'static str, label: impl Into<String>, color: Color, f: impl Fn(&mut App) + 'static) -> El { let label: String = label.into(); row(16.0, vec![icon(mark, color, 24.0), text(label.clone(), BODY, color).grow()]).full().least(0.0, 52.0).pad(0.0, 8.0).on(&mut self.ui, id(("menu", mark, label)), f) }
-    pub fn dots(&mut self, name: Id, count: usize, at: usize, done: &[Color]) -> El {
+    pub fn dots(&mut self, name: Id, count: usize, at: usize, done: &[Option<Color>]) -> El {
         let p = self.p;
-        row(if self.ui.w < 360.0 { 6.0 } else { 8.0 }, (0..count).map(|i| { let v = self.ui.anim(id((name, i)), if i == at { 28.0 } else if i < done.len() { 14.0 } else { 8.0 }, 350.0); space(v, 8.0).fill(if i == at { p.ink } else { done.get(i).copied().unwrap_or(p.surface3) }, 4.0) }).collect())
+        row(if self.ui.w < 360.0 { 6.0 } else { 8.0 }, (0..count).map(|i| { let c = done.get(i).copied().flatten(); let v = self.ui.anim(id((name, i)), if i == at { 28.0 } else if c.is_some() { 14.0 } else { 8.0 }, 350.0); space(v, 8.0).fill(if i == at { p.ink } else { c.unwrap_or(p.surface3) }, 4.0) }).collect())
     }
     /// A gold line that runs along the foot while something is being opened.
     pub fn busy(&mut self, e: El, on: bool) -> El {

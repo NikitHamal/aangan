@@ -33,10 +33,20 @@ pub fn view(app: &mut App) -> El {
             kids.push(col(0.0, l).full());
         }
     } else {
-        let due = app.words.due().len();
-        if due > 0 { let s = tf("words.due", &[("n", number(due))]); kids.push(col(10.0, vec![icon("again", p.translit.ink, 24.0), text(s.clone(), NAME.at(22.0, 1.4), p.translit.ink)]).justify(Side::Between).full().least(0.0, 104.0).pad(20.0, 20.0).fill(p.translit.fill, 26.0).named(s).on(&mut app.ui, id("due"), begin)) }
-        kids.push(app.head(t("words.mine")));
         let all = app.words.list();
+        let due = app.words.due().len();
+        if !all.is_empty() {
+            if due > 0 {
+                let s = tf("words.due", &[("n", number(due))]);
+                let due_card = col(10.0, vec![icon("again", p.translit.ink, 24.0), text(s.clone(), NAME.at(22.0, 1.4), p.translit.ink)]).justify(Side::Between).full().least(0.0, 104.0).pad(20.0, 20.0).fill(p.translit.fill, 26.0).named(s).on(&mut app.ui, id("due"), |a| begin(a, PracticeMode::Scheduled));
+                let all_btn = app.button(id("all"), t("words.all"), Btn::Plain, Some("again"), |a| begin(a, PracticeMode::Cram));
+                kids.push(col(12.0, vec![due_card, all_btn]).full());
+            } else {
+                let s = t("words.all");
+                kids.push(col(10.0, vec![icon("again", p.translit.ink, 24.0), text(s.clone(), NAME.at(22.0, 1.4), p.translit.ink)]).justify(Side::Between).full().least(0.0, 104.0).pad(20.0, 20.0).fill(p.translit.fill, 26.0).named(s).on(&mut app.ui, id("all"), |a| begin(a, PracticeMode::Cram)));
+            }
+        }
+        kids.push(app.head(t("words.mine")));
         if all.is_empty() { kids.push(app.lead(t("words.none"))) }
         let l = all.into_iter().map(|w| {
             let (a, b, c) = (w.word.clone(), w.clone(), w.word.clone());
@@ -50,18 +60,58 @@ pub fn view(app: &mut App) -> El {
     page(app, id("words"), 760.0, 20.0, kids)
 }
 
-/// One round with the words that are due.
-pub struct Practice { round: Vec<Word>, at: Cell<usize>, answers: RefCell<Vec<Color>>, shown: Cell<bool> }
-pub fn begin(app: &mut App) { let round = app.words.due(); app.go(View::Words); app.go(View::Practise(Rc::new(Practice { round, at: Cell::new(0), answers: RefCell::default(), shown: Cell::new(false) }))) }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PracticeMode { Scheduled, Cram }
 
-pub fn practise(app: &mut App, r: &Rc<Practice>) -> El {
+/// One round with saved words, re-queuing missed cards up to twice.
+pub struct Practice {
+    total: usize,
+    queue: RefCell<Vec<(Word, usize)>>,
+    repeats: RefCell<Vec<u8>>,
+    at: Cell<usize>,
+    answers: RefCell<Vec<Option<Color>>>,
+    shown: Cell<bool>,
+}
+impl Practice {
+    fn new(initial: Vec<Word>) -> Practice {
+        let total = initial.len();
+        let queue = initial.into_iter().enumerate().map(|(i, w)| (w, i)).collect();
+        Practice { total, queue: RefCell::new(queue), repeats: RefCell::new(vec![0; total]), at: Cell::new(0), answers: RefCell::new(vec![None; total]), shown: Cell::new(false) }
+    }
+    fn answer(&self, words: &mut crate::docs::Words, mode: PracticeMode, n: usize, right: bool) -> bool {
+        if self.at.get() != n { return false }
+        let item = match self.queue.borrow().get(n).cloned() { Some(x) => x, None => return false };
+        let (w, slot) = item;
+        if mode == PracticeMode::Cram { words.answer_cram(&w.word, right); } else { words.answer(&w.word, right); }
+        self.answers.borrow_mut()[slot] = Some(if right { HOME } else { SCHOOL });
+        if !right {
+            let mut reps = self.repeats.borrow_mut();
+            if reps[slot] < 2 {
+                reps[slot] += 1;
+                self.queue.borrow_mut().push((w, slot));
+            }
+        }
+        self.at.set(n + 1);
+        self.shown.set(false);
+        true
+    }
+}
+pub fn begin(app: &mut App, mode: PracticeMode) {
+    let initial = if mode == PracticeMode::Cram { app.words.cram() } else { app.words.due() };
+    app.go(View::Words);
+    app.go(View::Practise(Rc::new(Practice::new(initial)), mode));
+}
+
+pub fn practise(app: &mut App, r: &Rc<Practice>, mode: PracticeMode) -> El {
     let p = app.p;
     let (g, wide, n) = (app.ui.gutter(), app.ui.wide(), r.at.get());
     let close = app.round(id("close"), "close", t("close"), 44.0, None, |a| a.back());
-    let dots = app.dots(id("practice dots"), r.round.len(), n, &r.answers.borrow());
+    let current = r.queue.borrow().get(n).cloned();
+    let active_slot = current.as_ref().map(|(_, slot)| *slot).unwrap_or(usize::MAX);
+    let dots = app.dots(id("practice dots"), r.total, active_slot, &r.answers.borrow());
     let head = row(0.0, vec![close, dots.pads([0.0, 0.0, 10.0, 0.0])]).justify(Side::Between).full().least(0.0, 64.0).pad(g - 10.0, 0.0);
     let mut kids = vec![];
-    if let Some(w) = r.round.get(n) {
+    if let Some((w, _)) = current {
         let s = w.word.clone();
         let speaker = app.round(id("speaker"), "speaker", t("reader.listen"), 56.0, Some(Btn::Plain), move |a| { let s = s.clone(); a.go_on(async move { say_it(&s).await }); });
         kids.push(flow(18.0, 8.0, vec![text(w.word.clone(), if wide { TITLE.at(68.0, 84.0 / 68.0) } else { TITLE.at(48.0, 62.0 / 48.0) }, p.ink), speaker]).full());
@@ -71,15 +121,64 @@ pub fn practise(app: &mut App, r: &Rc<Practice>) -> El {
             if !w.sentence.is_empty() { kids.push(app.lead(w.sentence.clone()).arrive(&mut app.ui, id(("sentence", n)), 1)) }
             let mut both = vec![];
             for (right, key, look) in [(false, "words.no", Btn::Plain), (true, "words.yes", Btn::Gold)] {
-                let (me, w) = (r.clone(), w.word.clone());
-                both.push(app.button(id((key, n)), t(key), look, None, move |a| if me.at.get() == n { a.words.answer(&w, right); me.answers.borrow_mut().push(if right { HOME } else { SCHOOL }); me.at.set(n + 1); me.shown.set(false); a.ui.live = true }));
+                let me = r.clone();
+                both.push(app.button(id((key, n)), t(key), look, None, move |a| if me.answer(&mut a.words, mode, n, right) { a.ui.live = true }));
             }
             kids.push(row(10.0, both).arrive(&mut app.ui, id(("answer", n)), 2));
         }
-    } else { kids.push(app.title(t("words.over"))); kids.push(app.button(id("done"), t("done"), Btn::Gold, None, |a| a.back())) }
+    } else {
+        let over = if mode == PracticeMode::Cram { "words.over.all" } else { "words.over" };
+        kids.push(app.title(t(over)));
+        kids.push(app.button(id("done"), t("done"), Btn::Gold, None, |a| a.back()));
+    }
     let come = app.ui.enter(id(("word", n)), 0.0, 350.0);
     let bottom = 24.0 + dock::high(app);
     let mut body = scroll(id(("practice", n)), stack(vec![col(24.0, kids).full().most(640.0).fade(come).moved((1.0 - come) * 40.0, 0.0)]).mid().full().tall().pads([g, 24.0, g, bottom]));
     body.tall = true;
     col(0.0, vec![head, body.grow()]).full().tall()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::Words;
+    use std::fs;
+
+    #[test]
+    fn requeues_missed_cards_up_to_two_repeats_and_updates_dot_to_green_on_recall() {
+        let dir = std::env::temp_dir().join(format!("aangan-requeue-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut words = Words::load(&dir);
+        words.add(Word { word: "एक".into(), means: "one".into(), ..Word::default() });
+        words.add(Word { word: "दुई".into(), means: "two".into(), ..Word::default() });
+
+        let p = Practice::new(words.cram());
+        assert_eq!(p.total, 2);
+        // Miss word 0 -> re-queued at end (repeat 1), dot 0 is amber (SCHOOL)
+        assert!(p.answer(&mut words, PracticeMode::Cram, 0, false));
+        assert_eq!(p.queue.borrow().len(), 3);
+        assert_eq!(p.answers.borrow()[0], Some(SCHOOL));
+        // Recall word 1 -> dot 1 is green (HOME)
+        assert!(p.answer(&mut words, PracticeMode::Cram, 1, true));
+        assert_eq!(p.answers.borrow()[1], Some(HOME));
+        // Miss word 0 again -> re-queued at end (repeat 2)
+        assert!(p.answer(&mut words, PracticeMode::Cram, 2, false));
+        assert_eq!(p.queue.borrow().len(), 4);
+        // Miss word 0 a third time -> capped at 2 repeats, not re-queued
+        assert!(p.answer(&mut words, PracticeMode::Cram, 3, false));
+        assert_eq!(p.queue.borrow().len(), 4);
+        assert_eq!(p.at.get(), 4);
+        // Progress dots remain bounded to initial round size
+        assert_eq!(p.answers.borrow().len(), 2);
+
+        // Verify dot turns green once a missed word is recalled on repeat
+        let p2 = Practice::new(words.cram());
+        assert!(p2.answer(&mut words, PracticeMode::Cram, 0, false));
+        assert_eq!(p2.answers.borrow()[0], Some(SCHOOL));
+        assert!(p2.answer(&mut words, PracticeMode::Cram, 1, true));
+        assert!(p2.answer(&mut words, PracticeMode::Cram, 2, true));
+        assert_eq!(p2.answers.borrow()[0], Some(HOME));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -51,7 +51,7 @@ object Hand {
     fun load(context: android.content.Context) { app = context }
 
     private val tools = listOf("eye", "voice", "ear", "keys", "ne-en", "en-ne", "dict")
-    private fun screen() = when (val r = Nav.stack.lastOrNull()) { is Route.Read -> "page"; is Route.Scan -> "scan"; Route.Practise -> "practice"; Route.Start -> "start"; Route.Call -> "call"; else -> r?.tab ?: "pages" }
+    private fun screen() = when (val r = Nav.stack.lastOrNull()) { is Route.Read -> "page"; is Route.Scan -> "scan"; is Route.Practise -> "practice"; Route.Start -> "start"; Route.Call -> "call"; else -> r?.tab ?: "pages" }
     private fun now0(): Pair<Doc, Int>? = page?.let { it.doc to it.n } ?: last?.let { (id, n) -> Docs.find(id)?.let { d -> d to minOf(n, d.pages.lastIndex) } }
     private fun cut(s: String, n: Int) = if (s.length > n) s.take(n) + "…" else s
     private fun obj(vararg all: Pair<String, Any?>) = JSONObject().apply { for ((k, v) in all) if (v != null) put(k, v) }
@@ -129,7 +129,7 @@ object Hand {
                 "work" to running(), "downloaded" to JSONArray(tools.filter(Tools::has)), "not_downloaded" to JSONArray(tools.filterNot(Tools::has)), "words_due" to Words.due().size,
                 "settings" to obj("language" to State.app, "theme" to State.theme, "slow_voice" to State.slow, "online_translation" to State.online))
         }
-        "go" -> { Nav.go(when (o.getString("screen")) { "words" -> Route.Words; "practice" -> Route.Practise; "scan" -> Route.Scan(); "settings" -> Route.Settings; "teacher" -> Route.Teacher; else -> Route.Pages }); "Opened." }
+        "go" -> { Nav.go(when (o.getString("screen")) { "words" -> Route.Words; "practice" -> Route.Practise(); "scan" -> Route.Scan(); "settings" -> Route.Settings; "teacher" -> Route.Teacher; else -> Route.Pages }); "Opened." }
         "list_pages" -> {
             val want = o.optString("search").lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
             val all = Docs.list.filter { d -> if (want.isEmpty()) true else (d.name + " " + d.pages.joinToString(" ") { it.text }).lowercase().let { s -> want.all { it in s } } }
