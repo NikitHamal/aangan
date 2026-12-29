@@ -68,7 +68,7 @@ pub fn view(app: &mut App, at: usize) -> El {
     let g = app.ui.gutter();
     let seg = app.segments(id("app language"), vec![(false, "नेपाली".into()), (true, "English".into())], &english(), |a, v| { set_english(v); a.state.save() });
     let head = row(0.0, vec![text("आँगन", HEAD, p.ink), seg]).justify(Side::Between).full().pad(g, 10.0);
-    let h = (app.ui.h * if app.ui.wide() { 0.38 } else { 0.29 }).clamp(150.0, 440.0).min((app.ui.h - 500.0).max(150.0)).round();
+    let h = (app.ui.h * if app.ui.wide() { 0.38 } else { 0.29 }).clamp(150.0, 440.0).min((app.ui.h - 550.0).max(150.0)).round();
     let wall = frieze(app, at, h);
     let mut kids: Vec<El> = vec![];
     match at {

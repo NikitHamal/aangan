@@ -1,5 +1,6 @@
 // Roman typing: the TransliterationLM pipeline from the web, with its C++ network underneath.
 #include "core.hpp"
+#include "words.hpp"
 #include "engines/simd_from_wasm.h"
 #include "engines/tlm_gguf.hpp"
 
@@ -16,6 +17,7 @@ struct Keys final : an_handle {
     tlm::Seq2SeqModel model;
     std::map<int, std::unique_ptr<tlm::EncState>> encoded;
     int next = 1;
+    std::unique_ptr<Words> words;
     std::string out;
 
     ~Keys() override {
@@ -73,6 +75,25 @@ JSValue beam(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
     return list;
 }
 
+// __words(kind, key): the count for kind 0, else the words that have this key, or undefined
+JSValue words(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
+    const Words& all = *self(ctx)->words;
+    int kind = 0;
+    JS_ToInt32(ctx, &kind, argv[0]);
+    size_t n = 0;
+    const char* key = JS_ToCStringLen(ctx, &n, argv[1]);
+    if (!key) return JS_EXCEPTION;
+    const std::vector<uint32_t> found = all.find(Words::Kind(kind & 3), {key, n});
+    JS_FreeCString(ctx, key);
+    if (found.empty()) return JS_UNDEFINED;
+    const auto text = [&](uint32_t i) { const std::string_view w = all.word(i); return JS_NewStringLen(ctx, w.data(), w.size()); };
+    if (kind == Words::Freq) return JS_NewInt32(ctx, all.count(found[0]));
+    if (kind == Words::Snap) return text(found[0]);
+    JSValue list = JS_NewArray(ctx);
+    for (uint32_t i = 0; i < found.size(); i++) JS_SetPropertyUint32(ctx, list, i, text(found[i]));
+    return list;
+}
+
 // The same shape as GgufSeq2Seq in the web build, over the functions above
 const char* const GLUE = R"JS(
 import { openKeys } from './keys.js';
@@ -106,13 +127,11 @@ const model = (vocab, cfg) => {
     dispose() {},
   };
 };
-globalThis.startKeys = async words => {
-  const files = {};
-  for (const name of ['config.json', 'vocab.json', 'direct_ne.tsv', 'lex_ne.tsv']) files[name] = __text(name);
-  files['lex_hi.tsv'] = '';
-  // Rare spellings are left out on small devices: the network still writes them, a little slower.
-  if (words) files['lex_ne.tsv'] = files['lex_ne.tsv'].split('\n').map(l => [l, +l.slice(l.indexOf('\t') + 1).split('\t')[0] || 0]).sort((a, b) => b[1] - a[1]).slice(0, words).map(r => r[0]).join('\n');
-  return openKeys({ files, model });
+globalThis.startKeys = async () => {
+  const files = { 'lex_ne.tsv': '', 'lex_hi.tsv': '' };
+  for (const name of ['config.json', 'vocab.json', 'direct_ne.tsv']) files[name] = __text(name);
+  const [freq, full, nn, snap] = [0, 1, 2, 3].map(kind => ({ get: key => __words(kind, key), has: key => __words(kind, key) !== undefined }));
+  return openKeys({ files, model, words: { freq, full, nn, snap } });
 };
 )JS";
 
@@ -154,9 +173,13 @@ an_handle* an_keys_open(const char* dir, char* err, int err_len) {
         js.add("__release", release, 1);
         js.add("__score", score, 3);
         js.add("__beam", beam, 2);
+        js.add("__words", words, 2);
+        std::vector<uint8_t> list;
+        if (!read_file(std::string(dir) + "/lex_ne.tsv", list)) throw std::runtime_error("the typing file is missing or damaged");
+        k->words = std::make_unique<Words>(std::string(list.begin(), list.end()));
         js.run_module(GLUE, "glue.js");
         JSValue g = JS_GetGlobalObject(js.ctx);
-        try { k->engine = js.call(g, "startKeys", {JS_NewInt32(js.ctx, 40000)}); } catch (...) { JS_FreeValue(js.ctx, g); throw; }
+        try { k->engine = js.call(g, "startKeys", {}); } catch (...) { JS_FreeValue(js.ctx, g); throw; }
         JS_FreeValue(js.ctx, g);
         JS_RunGC(js.rt);
         return k.release();

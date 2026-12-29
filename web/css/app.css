@@ -123,7 +123,7 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:.9375
 .border { flex:none; height:var(--band); border-block:2px solid var(--wall-line); background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 14' preserveAspectRatio='none'%3E%3Cpath fill='%2325805d' d='M0 0h24v14H0z'/%3E%3Cpath fill='%23d01f42' stroke='%231d1a18' stroke-width='1.4' d='M0 14 12 0l12 14z'/%3E%3C/svg%3E") var(--x,0) 0/calc(var(--band)*1.7) 100%; transition:background-position 1.4s cubic-bezier(.45,.05,.15,1); }
 
 /* Getting started */
-.start { min-height:100dvh; display:grid; grid-template-rows:auto clamp(180px,38dvh,440px) 1fr auto; }
+.start { min-height:100dvh; display:grid; grid-template-rows:auto clamp(150px,min(38dvh,100dvh - 550px),440px) 1fr auto; }
 .start > header { display:flex; align-items:center; justify-content:space-between; padding:12px var(--gutter); }
 .mark { font-weight:500; font-size:1.5rem; letter-spacing:-.02em; line-height:1.4; }
 .step { width:100%; max-width:760px; margin:auto; padding:28px var(--gutter); display:grid; grid-template-columns:minmax(0,1fr); gap:20px; justify-items:start; }

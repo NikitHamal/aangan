@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(aangan_android C CXX ASM)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core core)
+add_library(aangan SHARED bridge.cpp)
+target_link_libraries(aangan aangan_core log)
+target_link_options(aangan PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)

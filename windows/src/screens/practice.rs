@@ -87,7 +87,7 @@ pub fn view(app: &mut App, q: &mut Quiz, serial: u64) -> El {
         None => {
             let h = (app.ui.h * 0.4).round();
             let last = q.book.pages.len() - 1;
-            let pic = picture(page_pic(&q.book, last, false)).high(h).round(26.0);
+            let pic = picture(page_pic(&q.book, last, false)).high(h).fill(p.surface, 26.0);
             let title = app.title(t("reader.end"));
             let again = app.button(id("begin"), t("book.practise"), Btn::Gold, None, begin);
             vec![pic, title, row(10.0, vec![again, to_books(app, Btn::Plain)])]

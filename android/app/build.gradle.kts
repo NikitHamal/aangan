@@ -1,0 +1,88 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val spec = rootDir.resolve("../spec")
+val shared = layout.buildDirectory.dir("shared")
+
+// Words, icons, fonts and the painted wall are written once for all three apps, in spec/ and web/art
+abstract class SharedFiles : DefaultTask() {
+    @get:InputDirectory abstract val spec: DirectoryProperty
+    @get:InputDirectory abstract val art: DirectoryProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+    @get:OutputDirectory abstract val res: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val a = assets.get().asFile.apply { deleteRecursively(); mkdirs() }
+        for (n in listOf("strings", "icons", "demo", "site")) spec.get().file("$n.json").asFile.copyTo(a.resolve("$n.json"))
+        art.get().file("frieze.json").asFile.copyTo(a.resolve("frieze.json"))
+        for (n in listOf("village", "family", "children", "journey", "friends")) art.get().file("$n.webp").asFile.copyTo(a.resolve("$n.webp"))
+        val fonts = res.get().asFile.apply { deleteRecursively() }.resolve("font").apply { mkdirs() }
+        spec.get().dir("fonts").asFile.listFiles { f -> f.extension == "ttf" }!!.forEach { it.copyTo(fonts.resolve(it.name)) }
+    }
+}
+val sharedFiles = tasks.register<SharedFiles>("sharedFiles") {
+    spec.set(rootDir.resolve("../spec"))
+    art.set(rootDir.resolve("../web/art"))
+}
+androidComponents.onVariants { v ->
+    v.sources.assets?.addGeneratedSourceDirectory(sharedFiles, SharedFiles::assets)
+    v.sources.res?.addGeneratedSourceDirectory(sharedFiles, SharedFiles::res)
+}
+
+// The release key stays outside the repository: android/keystore.properties, or environment variables in CI
+val key = Properties().apply { rootDir.resolve("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+fun secret(name: String): String? = key.getProperty(name) ?: System.getenv("AANGAN_" + name.uppercase())
+
+android {
+    namespace = "np.aangan"
+    compileSdk = 36
+    ndkVersion = "27.2.12479018"
+    defaultConfig {
+        applicationId = "np.aangan"
+        minSdk = 21
+        targetSdk = 36
+        versionCode = 1
+        versionName = rootDir.resolve("../VERSION").readText().trim()
+        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON") } }
+        ndk { abiFilters += (System.getenv("AANGAN_ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64").split(",") }
+    }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    signingConfigs {
+        if (secret("store") != null) create("release") {
+            storeFile = file(secret("store")!!)
+            storePassword = secret("password"); keyAlias = secret("alias") ?: "aangan"; keyPassword = secret("password")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+    buildFeatures { compose = true }
+    packaging { resources.excludes += listOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin") }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("AANGAN_SHOTS") ?: ""); it.systemProperty("root", rootDir.parentFile.path); System.getenv("ROBOLECTRIC_JARS")?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) } } } }
+    lint { abortOnError = true; disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
+}
+
+dependencies {
+    val compose = platform("androidx.compose:compose-bom:2025.06.01")
+    implementation(compose)
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.activity:activity-compose:1.10.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation(compose)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
