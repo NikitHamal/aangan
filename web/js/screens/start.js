@@ -24,7 +24,7 @@ export default async function start({ go }) {
     () => [el('h1', {}, t('class.title')), choice([1, 2, 3, 4, 0].map(v => ({ value: v, label: t(v ? 'class.' + v : 'class.any'), name: t(v ? 'class.' + v : 'class.any') })), state.level, level => set({ level }), { label: t('class.title'), kind: 'rows two' })],
     () => {
       const [home, school] = demo[state.home] || demo.thl, lines = pair({ home, school, homeLang: state.home, schoolLang: state.school, step: state.bridge });
-      return [el('h1', {}, t('bridge.title')), el('p', { class: 'lead' }, t('bridge.text')), el('div', { class: 'demo' }, lines.view), bridge(state.bridge, n => { set({ bridge: n }); lines.step(n); })];
+      return [el('h1', {}, t('bridge.title')), el('p', { class: 'lead' }, t('bridge.text')), bridge(state.bridge, n => { set({ bridge: n }); lines.step(n); }), el('div', { class: 'demo' }, lines.view)];
     },
     () => {
       const mine = shelf.books().filter(b => b.langs.includes(state.home) && !b.id.startsWith('603230'));

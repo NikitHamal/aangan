@@ -1,0 +1,18 @@
+{
+ "version": "1.0.0",
+ "android": {
+  "file": "aangan.apk",
+  "size": 4734387,
+  "sha256": "89137135dddf6392bb35911617b8cf728bdebb88a2538d11f1e68fdd2e6232c3"
+ },
+ "windows": {
+  "file": "aangan-x64.exe",
+  "size": 6562816,
+  "sha256": "16311b159df55233970ffd8398726a63b1fc85b7b54eb32b8566cf6a02c94217"
+ },
+ "windows32": {
+  "file": "aangan-x86.exe",
+  "size": 6796800,
+  "sha256": "458f6ba4b0430ed411f7f9979f6b7764c3ad05903596333359799ac4cc9b7728"
+ }
+}

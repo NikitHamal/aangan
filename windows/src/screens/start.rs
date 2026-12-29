@@ -90,8 +90,8 @@ pub fn view(app: &mut App, at: usize) -> El {
             kids.push(app.title(t("bridge.title"))); kids.push(app.lead(t("bridge.text")));
             let (home, school) = (app.state.home.clone(), app.state.school.clone());
             let c = reader::crossing(app, &reader::Lines { key: id("demo"), home: &lines[0], school: &lines[1], home_lang: &home, school_lang: &school, step: app.state.bridge, peek: false, marks: None, playing: None, buttons: false });
-            kids.push(stack(vec![c]).justify(Side::Mid).full().least(0.0, 168.0));
             kids.push(app.bridge());
+            kids.push(stack(vec![c]).justify(Side::Mid).full().least(0.0, 168.0));
         }
         _ => {
             kids.push(app.title(t("first.title"))); kids.push(app.lead(t("first.text")));

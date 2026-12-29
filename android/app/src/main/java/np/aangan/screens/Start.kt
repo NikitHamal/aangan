@@ -78,8 +78,8 @@ private fun Step(n: Int, finish: () -> Unit) {
             // Two printed lines from the books, not written for this screen
             val demo = remember(State.home) { JSONObject(context.assets.open("demo.json").use { it.reader().readText() }).strings(State.home) }
             Title(t("bridge.title"), Modifier.arrive(0)); Lead(t("bridge.text"), Modifier.arrive(1))
-            Box(Modifier.arrive(2).heightIn(min = 168.dp), Alignment.CenterStart) { Crossing(demo[0], demo[1], State.home, State.school, State.bridge) }
-            Bridge(State.bridge, Modifier.arrive(3)) { State.bridge = it }
+            Bridge(State.bridge, Modifier.arrive(2)) { State.bridge = it }
+            Box(Modifier.arrive(3).heightIn(min = 168.dp), Alignment.CenterStart) { Crossing(demo[0], demo[1], State.home, State.school, State.bridge) }
         }
         else -> {
             Title(t("first.title"), Modifier.arrive(0)); Lead(t("first.text"), Modifier.arrive(1))

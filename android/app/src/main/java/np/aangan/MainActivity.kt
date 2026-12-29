@@ -46,7 +46,7 @@ class App : Application() {
         State.load(this); Net.load(this); Icons.load(this)
         Books.loadSaved(); Tools.loadSaved()
     }
-    override fun onTrimMemory(level: Int) { if (level >= TRIM_MEMORY_UI_HIDDEN) { Tools.rest(); Pictures.clear() } }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { Tools.rest(); Pictures.clear() } }
 }
 
 sealed class Route(val tab: String? = null) {

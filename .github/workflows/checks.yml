@@ -1,0 +1,48 @@
+name: Checks
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "checks-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: python3 tools/sync.py --check
+      - run: pip install -r server/requirements.txt
+      - run: python3 manage.py test
+        working-directory: server
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node tests/web.cjs
+      - run: node tests/school.cjs
+  core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S core -B build/core -DAANGAN_CLI=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build/core -j
+      - run: python3 tools/models.py build/models
+      - run: python3 core/tests/run.py build/core/aangan-core build/models
+      - run: node core/tests/words.mjs build/core/aangan-words build/models/keys/lex_ne.tsv
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:testReleaseUnitTest :app:lintRelease
+        working-directory: android
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix g++-mingw-w64-i686-posix
+      - run: rustup toolchain install 1.77.2 --profile minimal -t x86_64-pc-windows-gnu -t i686-pc-windows-gnu && rustup override set 1.77.2
+        working-directory: windows
+      - run: cargo test --release
+        working-directory: windows
+      - run: cargo build --release --target x86_64-pc-windows-gnu && cargo build --release --target i686-pc-windows-gnu
+        working-directory: windows
