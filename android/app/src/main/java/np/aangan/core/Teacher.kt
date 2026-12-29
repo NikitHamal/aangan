@@ -1,13 +1,17 @@
 package np.aangan.core
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +19,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import np.aangan.ui.showFound
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -22,16 +28,31 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.sqrt
 
 /** One message of the conversation. who is me or teacher. */
 class Message(val who: String, text: String, val photo: Boolean = false, board: Board? = null, error: String = "") {
     var text by mutableStateOf(text)
     var error by mutableStateOf(error)
     var board by mutableStateOf(board)
+    /** What was found on the internet, to choose from. */
+    var found by mutableStateOf(emptyList<JSONObject>())
 }
 class Line(val who: String, val text: String)
 /** What a tool may do to the conversation it is used in. */
-interface Hands { suspend fun board(what: String, given: JSONObject): Any; suspend fun <T> hold(work: suspend () -> T): T; fun end() }
+interface Hands {
+    val live: Boolean
+    suspend fun board(what: String, given: JSONObject): Any
+    /** While our own voice speaks: Habre is silent, and does not hear it. */
+    suspend fun <T> hold(work: suspend () -> T): T
+    /** What the reader says, as samples of 16 kHz for our own ear, or why it cannot be heard. */
+    suspend fun listen(): Any
+    /** What the camera sees, or the photo that was sent last. */
+    suspend fun picture(): Bitmap?
+    suspend fun camera(on: Boolean): Boolean
+    fun found(all: List<JSONObject>)
+    fun end()
+}
 
 /**
  * Habre: the key, the conversation, the call and the written answers. All of it lives here and not in a screen, so a call goes on
@@ -78,7 +99,7 @@ object Teacher {
 
     val ready get() = key.isNotEmpty()
     fun forget() { hangUp(); answer?.stop(); key = ""; File(folder, "key.json").delete() }
-    fun clear() { answer?.stop(); thread.clear(); keep() }
+    fun clear() { shown = ""; answer?.stop(); thread.clear(); keep() }
     suspend fun count(add: JSONObject = JSONObject()) {
         used = own("count", used, System.currentTimeMillis(), add) as JSONObject
         if (add.length() > 0) write("used", used)
@@ -124,6 +145,12 @@ object Teacher {
         var camera by mutableStateOf(0); internal set  // 0 off, 1 the back, 2 the front
         var glad by mutableStateOf(false); internal set
         internal var held = 0
+        internal var sounding = false
+        /** Our own ear, while it listens: it gets the pieces instead of Google. */
+        @Volatile internal var ear: ((String) -> Unit)? = null
+        /** Takes a full picture, while the camera is open. */
+        var lens: (suspend () -> Bitmap?)? = null
+        internal val work = SupervisorJob()
         internal var ready = false
         internal lateinit var sound: CallSound
         internal var socket: WebSocket? = null
@@ -166,7 +193,7 @@ object Teacher {
                     todo.has("send") -> me.socket?.send(todo.getString("send"))
                     todo.has("play") -> { if (!glad) { glad = true; me.smile(2200) }; me.sound.play(todo.getString("play")) }
                     todo.has("hush") -> me.sound.hush()
-                    todo.has("tool") -> todo.getJSONObject("tool").let { x -> scope.launch {
+                    todo.has("tool") -> todo.getJSONObject("tool").let { x -> scope.launch(me.work) {
                         val r = Hand.act(x.getString("name"), x.getJSONObject("args"), hands)
                         if (x.getString("name") == "save_word") me.smile(1500)
                         if (call === me) step("done", x.getString("id"), r.result, r.image)
@@ -179,7 +206,29 @@ object Teacher {
         private val hands = object : Hands {
             override suspend fun board(what: String, given: JSONObject): Any { val said = me.board.change(what, given); me.open = true; return said }
             // The app's own voice speaks: the microphone waits, or the teacher would hear it
-            override suspend fun <T> hold(work: suspend () -> T): T { me.held++; try { return work() } finally { me.held-- } }
+            override suspend fun <T> hold(work: suspend () -> T): T { me.held++; try { silence(); return work() } finally { me.held-- } }
+            private suspend fun silence() { withTimeoutOrNull(20000) { while (me.sounding) delay(80) } }
+            override val live = true
+            override suspend fun listen(): Any {
+                if (me.muted) return "The microphone is off. Ask the reader to turn it on."
+                me.held++
+                val parts = java.util.Collections.synchronizedList(mutableListOf<FloatArray>())
+                try {
+                    silence()
+                    val done = CompletableDeferred<Unit>(); val ending = Ending(); var size = 0
+                    me.ear = { b ->
+                        val d = Base64.decode(b, Base64.DEFAULT)
+                        val x = FloatArray(d.size / 2) { (d[2 * it + 1].toInt() shl 8 or (d[2 * it].toInt() and 255)) / 32768f }
+                        parts += x; size += x.size
+                        if (ending.over(sqrt(x.fold(0f) { s, v -> s + v * v } / x.size), x.size / 16000f) || size > 22 * 16000) done.complete(Unit)
+                    }
+                    withTimeoutOrNull(24000) { done.await() }
+                } finally { me.ear = null; me.held-- }
+                return withContext(Dispatchers.Default) { FloatArray(parts.sumOf { it.size }).also { all -> var at = 0; for (p in parts.toList()) { p.copyInto(all, at); at += p.size } } }
+            }
+            override suspend fun picture() = me.lens?.invoke()
+            override suspend fun camera(on: Boolean): Boolean { Teacher.camera(if (on) 1 else 0); if (on) withTimeoutOrNull(4000) { while (me.lens == null && me.camera != 0) delay(60) }; return me.camera != 0 }
+            override fun found(all: List<JSONObject>) = showFound(all)
             override fun end() { scope.launch { delay(900); while (call === me && me.state == "speaking") delay(300); if (call === me) hangUp() } }
         }
         suspend fun begin() {
@@ -188,7 +237,7 @@ object Teacher {
         }
         private fun finish(why: String) {
             if (call !== me) return
-            call = null; run.over = true; tick?.cancel(); me.camera = 0; me.sound.close(); me.socket?.close()
+            call = null; run.over = true; tick?.cancel(); me.work.cancel(); me.camera = 0; me.sound.close(); me.socket?.close()
             val s = me.seconds()
             spend("model" to liveModel, "seconds" to s, "requests" to 1, "full" to (why == "limit"))
             thread += me.lines.filter { it.text.isNotBlank() }.map { Message(it.who, it.text.trim()) }
@@ -204,7 +253,7 @@ object Teacher {
         if (call != null || !ready) return call != null
         answer?.stop()
         val me = Call()
-        me.sound = CallSound(app, { b -> if (me.sends) me.socket?.send(me.piece[0] + b + me.piece[1]) }, { on -> if (call === me) me.talk.run.step("sounding", on) })
+        me.sound = CallSound(app, { b -> val ear = me.ear; if (ear != null) ear(b) else if (me.sends) me.socket?.send(me.piece[0] + b + me.piece[1]) }, { on -> me.sounding = on; if (call === me) me.talk.run.step("sounding", on) })
         if (!withContext(Dispatchers.IO) { me.sound.open() }) { say(t("call.nomic")); return false }
         call = me
         me.talk.begin()
@@ -227,7 +276,8 @@ object Teacher {
         away?.cancel()
         val me = call ?: return
         me.sound.mute(on || me.muted)
-        if (on) { me.camera = 0; away = scope.launch { delay(20000); hangUp(); say(t("call.left")) } }
+        // While they choose a file for him the call waits longer
+        if (on) { me.camera = 0; away = scope.launch { delay(if (np.aangan.Ask.choosing) 180_000 else 20_000); hangUp(); say(t("call.left")) } }
     }
 
     // Written answers
@@ -238,6 +288,8 @@ object Teacher {
         fun stop() = stopper()
     }
     var answer by mutableStateOf<Answer?>(null); private set
+    /** The photo that was sent last, so that it can still be read a question later. */
+    private var shown = ""
 
     fun ask(text: String, photo: String = "") {
         if (!ready || answer != null || call != null || text.isBlank() && photo.isEmpty()) return
@@ -245,11 +297,18 @@ object Teacher {
         val reply = Message("teacher", "")
         val me = Answer(reply)
         answer = me
+        if (photo.isNotEmpty()) shown = photo
+        val work = SupervisorJob()
         val hands = object : Hands {
             // One for the whole answer, also when he writes and draws at once
             private val slate = Board(wide = app.resources.displayMetrics.let { it.widthPixels / it.density - 96 }.coerceAtMost(560f).toInt())
             override suspend fun board(what: String, given: JSONObject): Any { val said = slate.change(what, given); if (slate.marks.isNotEmpty()) reply.board = slate; return said }
             override suspend fun <T> hold(work: suspend () -> T) = work()
+            override val live = false
+            override suspend fun listen(): Any = if (!np.aangan.Ask.allow(android.Manifest.permission.RECORD_AUDIO)) "The microphone is not allowed." else Sound.record(pause = true, most = 22, going = { answer === me }) { } ?: "The microphone is not allowed."
+            override suspend fun picture() = shown.takeIf { it.isNotEmpty() }?.let { s -> withContext(Dispatchers.Default) { val d = Base64.decode(s, Base64.DEFAULT); BitmapFactory.decodeByteArray(d, 0, d.size) } }
+            override suspend fun camera(on: Boolean) = false
+            override fun found(all: List<JSONObject>) { reply.found = all.take(8) }
             override fun end() = Unit
         }
         var net: Job? = null
@@ -263,13 +322,13 @@ object Teacher {
             override fun act(todo: JSONObject) {
                 when {
                     todo.has("fetch") -> todo.getJSONObject("fetch").let { f -> net = scope.launch { send(this@launch, f.getString("url"), f.getString("body")) } }
-                    todo.has("tool") -> todo.getJSONObject("tool").let { x -> scope.launch { val r = Hand.act(x.getString("name"), x.getJSONObject("args"), hands); if (answer === me) step("done", x.getString("id"), r.result, r.image) } }
+                    todo.has("tool") -> todo.getJSONObject("tool").let { x -> scope.launch(work) { val r = Hand.act(x.getString("name"), x.getJSONObject("args"), hands); if (answer === me) step("done", x.getString("id"), r.result, r.image) } }
                     todo.has("over") -> {
                         val why = todo.getString("over")
-                        over = true; answer = null; net?.cancel()
+                        over = true; answer = null; net?.cancel(); work.cancel()
                         spend("model" to State.model, "requests" to requests, "tokens" to tokens, "full" to (why == "limit"))
                         reply.error = why
-                        if (reply.text.isEmpty() && why.isEmpty() && reply.board == null) thread -= reply
+                        if (reply.text.isEmpty() && why.isEmpty() && reply.board == null && reply.found.isEmpty()) thread -= reply
                         keep()
                     }
                 }

@@ -60,3 +60,9 @@ export function chunks(paras) {
 }
 /** A name for a page without one: its first line that says something. */
 export const titleOf = paras => (paras.length ? short((paras.find(p => p.t.length > 8) || paras[0]).t) : '');
+/** What was heard of the words that were asked for. marks are the ear's 0 to 100 for each part; a word with a space inside has several. */
+export function matched(list, marks) {
+  let at = 0;
+  const clear = list.map(w => { const from = at; at += w.split('\u00a0').length; return Math.max(0, ...marks.slice(from, at)) >= 60; });
+  return { clear: list.filter((_, i) => clear[i]).join(' '), not_clear: list.filter((_, i) => !clear[i]) };
+}

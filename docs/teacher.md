@@ -17,6 +17,24 @@ A call goes on while the reader moves around inside the app. When the app goes o
 
 The app counts requests, minutes and tokens for each model and starts again at midnight Pacific time, as Google does. The count is kept on the device. Google's own page has the exact limits.
 
+## What he can use
+
+Habre works with the same tools as the reader, and with our own models on the device:
+
+| He can | With |
+|---|---|
+| read a page aloud, or say a sentence slowly as an example | Sakhiya, our Nepali voice |
+| listen to the reader read, and see which words were clear | Shrota, our speech recognition |
+| read the print in front of the camera or in a photo, and keep it as a page | Glyph, our page reader |
+| turn Roman typing into Nepali | our TransliterationLM |
+| translate a text, or a whole document in the background | IndicTrans2 on the device |
+| find news in Nepali or English, and Wikipedia articles | the public feeds of the newspapers, and Wikipedia |
+| open a link, a headline he found, or a file that the reader picks | the same reader that "Link" and "File" use |
+
+The names and descriptions are in `core/js/teacher.js`, the places that he may search in `core/js/online.js`. What he finds is shown as a list, so the reader can open an article too. He opens the camera, a photo or a file only after the reader has said yes on the screen, and he never gives a grade for reading aloud. When a model is not on the device he offers the download; when the download site does not answer, he says that and helps without it.
+
+While our voice speaks or our ear listens in a call, Google's side waits: the microphone's sound goes to our own model on the device, and only the words that were heard are sent on.
+
 ## The board
 
 Habre writes and draws on a board, and in a call the reader draws on the same one. It is made of the open source parts that Excalidraw is made of: [Rough.js](https://roughjs.com) for the hand-drawn lines and [perfect-freehand](https://github.com/steveruizok/perfect-freehand) for the pen, with [dagre](https://github.com/dagrejs/dagre) to place what an arrow connects. Excalidraw itself needs a browser and is several times the size of our apps, so it is not inside them. A board can be saved as a picture or as a file that opens in [excalidraw.com](https://excalidraw.com) with every box and arrow still editable.

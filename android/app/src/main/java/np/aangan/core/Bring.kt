@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -120,29 +123,40 @@ object Bring {
         return true
     }
 
-    /** An article, without the site around it. */
-    suspend fun link(context: Context, address: String): Doc {
+    /** The text at each of these places, or an empty one where nothing answered in time: core/js/online.js says which. */
+    suspend fun gather(context: Context, places: JSONArray): JSONArray = coroutineScope { JSONArray(places.objects().mapIndexed { i, p -> async(Dispatchers.IO) {
+        val f = File(context.cacheDir, "found$i")
+        var from = p.getString("url")
+        var text = ""
+        for (url in listOf(from, p.optString("or"))) if (url.isNotEmpty() && text.isEmpty()) try { val kind = fetch(url, f, 7000); from = url; text = decode(f.readBytes(), kind).take(200_000) } catch (e: IOException) { android.util.Log.w("aangan", "$url: $e") } finally { f.delete() }
+        JSONObject().put("name", p.getString("name")).put("url", from).put("text", text)
+    } }.awaitAll()) }
+    private fun decode(b: ByteArray, kind: String): String {
+        val name = Regex("charset=[\"']?([\\w-]+)", RegexOption.IGNORE_CASE).let { r -> r.find(kind) ?: r.find(String(b, 0, minOf(b.size, 3000), Charsets.ISO_8859_1)) }?.groupValues?.get(1)
+        return String(b, runCatching { charset(name!!) }.getOrDefault(Charsets.UTF_8))
+    }
+
+    suspend fun link(context: Context, address: String): Doc = link(context, address, null)!!
+    /** An article, without the site around it. With onFront, a page that only leads to articles gives its headlines to that, and makes no document. */
+    suspend fun link(context: Context, address: String, onFront: ((JSONObject) -> Unit)?): Doc? {
         val url = address.trim().let { if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it" }
         val f = File(context.cacheDir, "article")
         try {
             val kind = try { withContext(Dispatchers.IO) { fetch(url, f) } } catch (e: IOException) { throw BringError("nolink", e) } catch (e: ClassCastException) { throw BringError("nolink", e) }
             val head = withContext(Dispatchers.IO) { f.inputStream().use { s -> ByteArray(5).also { s.read(it) } } }
             if (String(head) == "%PDF-") return try { pdf(f, runCatching { URLDecoder.decode(url.substringBefore('?').substringBefore('#').substringAfterLast('/'), "UTF-8") }.getOrDefault("")) } catch (e: IOException) { throw BringError("bad", e) }
-            val body = withContext(Dispatchers.IO) {
-                val b = f.readBytes()
-                val name = Regex("charset=[\"']?([\\w-]+)", RegexOption.IGNORE_CASE).let { r -> r.find(kind) ?: r.find(String(b, 0, minOf(b.size, 3000), Charsets.ISO_8859_1)) }?.groupValues?.get(1)
-                String(b, runCatching { charset(name!!) }.getOrDefault(Charsets.UTF_8))
-            }
+            val body = withContext(Dispatchers.IO) { decode(f.readBytes(), kind) }
+            if (onFront != null) (Tools.ask("front", body, url) as? JSONObject)?.let { onFront(it); return null }
             val found = Tools.ask("article", body) as? JSONObject ?: throw BringError("empty")
             return Docs.add(Tools.ask("short", found.getString("title")) as String, "link", pagesOf(JSONArray(found.strings("paras").map { JSONObject().put("t", it) })), url)
         } finally { f.delete() }
     }
-    private fun fetch(first: String, to: File): String {
+    private fun fetch(first: String, to: File, wait: Int = 20000): String {
         var url = URL(first)
         repeat(6) {
             val c = url.openConnection() as HttpURLConnection
             try {
-                c.connectTimeout = 10000; c.readTimeout = 20000; c.instanceFollowRedirects = false
+                c.connectTimeout = minOf(wait, 10000); c.readTimeout = wait; c.instanceFollowRedirects = false
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AanganReader)")
                 c.setRequestProperty("Accept", "text/html,application/pdf;q=0.9,*/*;q=0.5")
                 val code = c.responseCode

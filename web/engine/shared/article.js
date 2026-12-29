@@ -3,8 +3,8 @@ const EMPTY = new Set('area base br col embed hr img input link meta source trac
 const LEAVE = new Set('script style noscript nav header footer aside form iframe svg button figure template select textarea object video audio table'.split(' '));
 const CLOSES = { p: ['p'], li: ['li'], h2: ['p'], h3: ['p'], div: ['p'], ul: ['p'], ol: ['p'], section: ['p'], article: ['p'], blockquote: ['p'], table: ['p'], dd: ['dt', 'dd'], dt: ['dt', 'dd'] };
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…', zwj: '\u200d', zwnj: '\u200c', shy: '', copy: '©', times: '×', middot: '·', bull: '•', deg: '°' };
-const decode = s => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, d, x, name) => { const n = d ? +d : x ? parseInt(x, 16) : 0; return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : name ? NAMED[name.toLowerCase()] ?? all : ''; });
-const attribute = (s, name) => { const m = s.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')); return m ? decode(m[1] ?? m[2] ?? m[3]) : ''; };
+export const decode = s => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, d, x, name) => { const n = d ? +d : x ? parseInt(x, 16) : 0; return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : name ? NAMED[name.toLowerCase()] ?? all : ''; });
+export const attribute = (s, name) => { const m = s.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')); return m ? decode(m[1] ?? m[2] ?? m[3]) : ''; };
 
 function tree(html) {
   const root = { tag: '#', kids: [], up: null }, TAG = /<(?:!--[\s\S]*?(?:-->|$)|!\[CDATA\[[\s\S]*?\]\]>|[!?][^>]*>|(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>)/g;
@@ -35,7 +35,7 @@ function tree(html) {
 }
 const ENDS = /^(references|external links|see also|notes|further reading|bibliography|सन्दर्भ|सन्दर्भहरू|सन्दर्भ सामग्री|सन्दर्भ सूची|बाह्य लिङ्क|बाह्य लिङ्कहरू|यो पनि हेर्नुहोस्|यी पनि हेर्नुहोस्|थप पढाइ)$/i;
 const words = n => (typeof n === 'string' ? n : n.hidden ? '' : n.kids.map(words).join(''));
-const tidy = s => decode(s).replace(/\[\s*[\d०-९]+\s*\]/g, '').replace(/\s+/g, ' ').trim();
+export const tidy = s => decode(s).replace(/\[\s*[\d०-९]+\s*\]/g, '').replace(/\s+/g, ' ').trim();
 
 /** { title, paras: [text] }, or null when the page holds no article. */
 export function article(html) {

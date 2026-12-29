@@ -7,7 +7,11 @@ import * as words from './words.js';
 import * as tools from './tools.js';
 import * as jobs from './jobs.js';
 import { shrink } from './call-sound.js';
-import { langOf, typed } from '../engine/shared/page.js';
+import { langOf, matched, sentences, typed, words as wordsOf } from '../engine/shared/page.js';
+import { found, places } from '../engine/shared/online.js';
+import { translate, way } from './translate.js';
+import * as list from './found.js';
+import * as sound from './sound.js';
 import { button, el, sheet } from './ui.js';
 import { need } from './tool-card.js';
 import { set, state, t } from './state.js';
@@ -47,6 +51,21 @@ async function onScreen(id, page) {
 const para = (p, i) => { const x = p.doc.pages[p.n].paras[i - 1]; if (!x) throw new Sorry(`The page has ${p.doc.pages[p.n].paras.length} paragraphs.`); return x; };
 const confirm = (title, body, yes) => { let ok = false; const b = sheet(title, el('p', { class: 'lead' }, body), el('div', { class: 'actions' }, button(yes, () => { ok = true; b.close(); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); return b.done.then(() => ok); };
 const TOOLS = ['eye', 'voice', 'ear', 'keys', 'ne-en', 'en-ne', 'dict'];
+/** Makes sure that one of our own models is here, or says honestly why not. */
+async function own(id) {
+  if (await tools.has(id)) return;
+  try { await tools.list(); } catch { throw new Sorry('It could not be downloaded: the site that Aangan downloads from does not answer. Tell the reader that, and help without it.'); }
+  if (!await need(id)) throw new Sorry('It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.');
+}
+/** Asks for files. A browser opens its file window only after a tap, so there is a button to press. */
+async function choose(title, accept, multiple) {
+  let files = [];
+  const input = el('input', { type: 'file', accept, multiple, hidden: true, onchange: () => { files = [...input.files]; if (files.length) box.close(); } }), box = sheet(title, input, el('div', { class: 'actions' }, button(t('ask.choose'), () => input.click(), { kind: 'gold', icon: accept === 'image/*' ? 'image' : 'file' }), button(t('cancel'), () => box.close())));
+  await box.done;
+  return files;
+}
+let offered = [];  // what was found last, so that one can be opened by its number
+const offer = (r, hands) => { if (r.results?.length) { offered = r.results; hands.found(offered); } return r; };
 const running = () => jobs.list().map(j => ({ work: j.kind, of: j.name(), done: j.kind === 'download' ? Math.round(j.done * 100) + '%' : `${Math.floor(j.done)} of ${j.total}`, state: j.state }));
 
 const DO = {
@@ -77,12 +96,69 @@ const DO = {
   async read_aloud({ from = 1, only, stop }, hands) {
     if (stop) { app.screen().page?.stop(); return 'Stopped.'; }
     const p = await onScreen(); para(p, from);
-    if (!await need('voice')) return 'The reader did not download the voice.';
+    await own('voice');
     return (await hands.hold(() => p.hear(from - 1, !!only))) ? 'Done.' : 'It was stopped.';
   },
   async translate_page({ on }) { const p = await onScreen(); await p.both(!!on); return on ? { translations: numbered(p.doc.pages[p.n]).map(x => x.translation || '') } : 'Hidden.'; },
   async new_page({ title, text }) { const d = await bring.text(String(title), String(text)); app.go('page/' + d.id); return about(d, 0); },
-  async open_link({ address }) { try { const d = await bring.link(String(address)); app.go('page/' + d.id); return { ...about(d, 0), paragraphs: numbered(d.pages[0], 4000) }; } catch { throw new Sorry('This address could not be read.'); } },
+  async find_online(x, hands) { return offer(found(x, await bring.gather(places(x))), hands); },
+  async open_link({ address, result }, hands) {
+    const to = result ? offered[result - 1]?.address : address;
+    if (!to) throw new Sorry(result ? `There are ${offered.length} results. Use find_online first.` : 'Give an address or the number of a result.');
+    let front, d;
+    try { d = await bring.link(String(to), x => { front = x; }); } catch (e) { console.warn(e); throw new Sorry(e.message === 'empty' ? 'The page came, but there is no article on it that can be read.' : 'This address did not answer.'); }
+    if (front) return { note: 'This page only leads to articles. These are its headlines; open one of them.', ...offer(front, hands) };
+    list.hide(); app.go('page/' + d.id);
+    return { ...about(d, 0), paragraphs: numbered(d.pages[0], 4000) };
+  },
+  async scan(_, hands) {
+    await own('eye');
+    const seen = await hands.picture(), files = seen ? [seen] : await choose(t('ask.photo'), 'image/*', true);
+    if (!files.length) return 'The reader chose no photo.';
+    const d = await bring.photos(files), p = await bring.read(d, 0);
+    if (!p.paras.length) { await docs.remove(d.id); throw new Sorry('No print could be read in the picture. Ask them to come closer, hold still and use more light.'); }
+    // While the camera is on the call stays on the screen, or the camera would close
+    if (!(seen && hands.live)) app.go('page/' + d.id); else opened(d, 0);
+    return { ...about(d, 0), paragraphs: numbered(p), ...(seen && hands.live && { note: 'It is kept as a page. open_page shows it.' }) };
+  },
+  async add_file() {
+    const files = await choose(t('ask.file'), 'application/pdf,image/*,text/plain,.txt,.md', true);
+    if (!files.length) return 'The reader chose nothing.';
+    let d; try { d = await bring.files(files); } catch (e) { console.warn(e); throw new Sorry('This file could not be read.'); }
+    app.go('page/' + d.id);
+    return { ...about(d, 0), ...(d.pages[0].state === 'read' ? { paragraphs: numbered(d.pages[0], 4000) } : { note: 'It is open. read_page gives its text.' }) };
+  },
+  async say({ text, slow }, hands) {
+    await own('voice');
+    const all = typed(cut(String(text), 3000)).flatMap(x => sentences(x.t)), make = s => s && tools.say(s, langOf(s), slow || state.slow ? .8 : 1);
+    if (!all.length) throw new Sorry('There was nothing to say.');
+    // The next sentence is made while this one is heard
+    return (await hands.hold(async () => { let next = make(all[0]); for (let i = 0; i < all.length; i++) { const now = await next; next = make(all[i + 1]); next?.catch?.(() => {}); if (!await sound.playSpeech(now)) return false; } return true; })) ? 'Said.' : 'It was stopped.';
+  },
+  async listen({ expected }, hands) {
+    await own('ear'); tools.warm('ear');
+    const wave = await hands.listen();
+    if (typeof wave === 'string') throw new Sorry(wave);
+    const list = wordsOf(String(expected || '')), r = wave.length > 5000 ? await tools.follow(wave, list.join(' ').replace(/\u00a0/g, ' ')) : null;
+    if (!r?.text) return 'Nothing could be heard.';
+    if (!list.length) return { heard: r.text };
+    return { heard: r.text, ...matched(list, r.heard) };
+  },
+  async translate_text({ text }) {
+    const from = langOf(String(text));
+    if (!await way(from)) { try { await tools.list(); } catch { throw new Sorry('The translator could not be downloaded: the site that Aangan downloads from does not answer. Translate it yourself and say so.'); } if (!await app.canTranslate(from)) throw new Sorry('The reader chose no way to translate. Translate it yourself and say so.'); }
+    const out = []; for (const x of typed(cut(String(text), 4000))) out.push((await translate(x.t, langOf(x.t))).text);
+    return { translation: out.join('\n\n') };
+  },
+  async to_nepali({ text }) { await own('keys'); const out = []; for (const line of cut(String(text), 2000).split('\n')) out.push(line.trim() ? await tools.convert(line) : ''); return { nepali: out.join('\n') }; },
+  async camera({ on }, hands) {
+    if (!on) { await hands.camera(false); return 'The camera is off.'; }
+    let ok = false; const box = sheet(t('ask.camera'), el('div', { class: 'actions' }, button(t('ask.camera.on'), () => { ok = true; box.close(); }, { kind: 'gold', icon: 'camera' }), button(t('cancel'), () => box.close())));
+    await box.done;
+    if (!ok) return 'The reader kept the camera off.';
+    if (app.screen().name !== 'call') { app.go('call'); await new Promise(r => setTimeout(r, 600)); }
+    return (await hands.camera(true)) ? 'The camera is on. A picture comes to you every second.' : 'The camera could not be opened.';
+  },
   async note({ text, add }) { const { doc, n } = which(), p = doc.pages[n]; p.note = add && p.note ? p.note + '\n' + text : String(text); await docs.save(doc); app.screen().page?.redraw(); return 'Written.'; },
   async correct({ paragraph, text }) { const p = await onScreen(), x = para(p, paragraph), all = p.doc.pages[p.n].paras; all.splice(paragraph - 1, 1, ...typed(String(text)).map((y, i) => (i ? y : { ...y, b: x.b }))); await docs.save(p.doc); p.redraw(); return 'Corrected.'; },
   async look_up({ word }) {
@@ -104,7 +180,7 @@ const DO = {
     all.forEach(j => ({ pause: j.pause, continue: j.resume, cancel: j.cancel }[what] || (() => {}))());
     return running();
   },
-  async get_tool({ tool }) { if (!TOOLS.includes(tool)) throw new Sorry('There is no such tool.'); return (await need(tool)) ? 'Downloaded.' : 'The reader closed it. It may still be downloading.'; },
+  async get_tool({ tool }) { if (!TOOLS.includes(tool)) throw new Sorry('There is no such tool.'); await own(tool); return 'Downloaded.'; },
   async set({ setting, value }) {
     const on = /^(on|true|yes)$/i.test(value), change = { language: { app: value }, theme: { theme: value }, slow_voice: { slow: on }, online_translation: { online: on } }[setting];
     if (!change || (setting === 'language' && !['ne', 'en'].includes(value)) || (setting === 'theme' && !['auto', 'light', 'dark'].includes(value))) throw new Sorry('There is no such setting or value.');

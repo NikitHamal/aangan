@@ -8,14 +8,14 @@ import { sizeText, t } from './state.js';
 export async function need(id, patient) {
   if (await tools.has(id)) return true;
   let tool;
-  try { tool = (await tools.list()).find(x => x.id === id); } catch { say(t('error.net')); return false; }
+  try { tool = (await tools.list()).find(x => x.id === id); } catch { say(t('error.site')); return false; }
   let ok = false;
   const meter = el('div', { class: 'meter', hidden: true }, el('i'));
   const reset = () => { get.disabled = false; meter.hidden = true; get.lastChild.textContent = t('tool.get', { size: sizeText(tool.size) }); };
   const get = button(t('tool.get', { size: sizeText(tool.size) }), async () => {
     get.disabled = true; meter.hidden = false;
     try { ok = !!await jobs.download(id, p => { meter.style.setProperty('--part', p); get.lastChild.textContent = t('downloading', { p: Math.round(p * 100) }); }); if (ok) box.close(); else reset(); }
-    catch (e) { say(t('error.' + (e.kind || 'net'))); reset(); }
+    catch (e) { say(t('error.' + (e.kind || 'net').replace('net', 'site'))); reset(); }
   }, { kind: 'gold', icon: 'download' });
   const box = sheet(t('tool.' + id), el('p', { class: 'lead' }, t(`tool.${id}.text`)), meter, el('div', { class: 'actions' }, get), el('p', { class: 'fine' }, el('a', { href: tool.link, target: '_blank', rel: 'noopener' }, tool.credit)));
   if (jobs.find('download', id)) get.click();  // it is on its way already

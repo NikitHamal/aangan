@@ -35,7 +35,7 @@ The site is a folder of static files. The native apps read `models/models.json` 
 
 ## Privacy
 
-No accounts, analytics or cookies. Pages, photos, recordings, notes and words stay on the device. The apps make requests only for files from the site or the school server, for an article the reader asked for, and for two things that a reader has to switch on:
+No accounts, analytics or cookies. Pages, photos, recordings, notes and words stay on the device. The apps make requests only for files from the site or the school server, for an article or news the reader asked for (themselves, or through Habre: then the search goes straight to the newspapers' own feeds or to Wikipedia), and for two things that a reader has to switch on:
 
 - **Translation over the internet** sends the paragraph to MyMemory.
 - **Habre** sends what is said, written and shown to Google, with the reader's own key: [teacher.md](teacher.md).

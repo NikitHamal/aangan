@@ -161,7 +161,7 @@ private fun Chat() {
             if (photo.isNotEmpty()) Shown(photo) { photo = "" }
             val send = { if (answer != null) answer.stop() else if (text.isNotBlank() || photo.isNotEmpty()) { val words = text; val p = photo; text = ""; photo = ""; turn++; Teacher.ask(words, p) } }
             key(turn) { Writing("", t("teacher.write"), low = true, before = {
-                IconButton("camera", t("teacher.photo")) { scope.launch { Ask.picture()?.let { uri -> try { photo = withContext(Dispatchers.IO) { Hand.jpeg(Bring.look(context, uri), 1024) } } catch (_: Exception) { Overlay.say(t("bring.bad")) } } } }
+                IconButton("camera", t("teacher.photo")) { scope.launch { Ask.picture()?.let { uri -> try { photo = withContext(Dispatchers.IO) { Hand.jpeg(Bring.look(context, uri), 1600) } } catch (_: Exception) { Overlay.say(t("bring.bad")) } } } }
             }, after = {
                 IconButton(if (answer != null) "stop" else "send", t(if (answer != null) "teacher.stop" else "teacher.send"), Modifier.graphicsLayer { alpha = if (answer != null || text.isNotBlank() || photo.isNotEmpty()) 1f else .45f }, look = Look.gold) { send() }
             }) { text = it } }
@@ -192,6 +192,7 @@ private fun Said(m: Message, now: Teacher.Answer?) {
         }
         if (m.error.isNotEmpty()) Text(t("teacher.error.${m.error}"), color = palette.accent)
         m.board?.let { BoardView(it, Modifier.fillMaxWidth()) }
+        if (m.found.isNotEmpty()) FoundRows(m.found) { }
         if (now?.state == "working") Text(t("did.${now.doing}"), Type.compact, palette.third)
         if (now == null && m.text.isNotEmpty()) {
             val plain = m.text.replace("**", "")

@@ -13,7 +13,8 @@ fn serve() -> String {
         r.read_line(&mut line).unwrap();
         let path = line.split(' ').nth(1).unwrap_or("/").trim_start_matches('/').to_string();
         loop { let mut h = String::new(); r.read_line(&mut h).unwrap(); if h.len() < 3 { break } }
-        if path == "story" { let _ = (&s).write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n").and_then(|_| (&s).write_all(STORY.as_bytes())); return }
+        if path == "front" { let l: String = (0..14).map(|i| format!("<a href=\"/story?{i}\">A headline that is long enough {i}</a>")).collect(); let _ = (&s).write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n").and_then(|_| (&s).write_all(l.as_bytes())); return }
+        if path.split('?').next() == Some("story") { let _ = (&s).write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n").and_then(|_| (&s).write_all(STORY.as_bytes())); return }
         let data = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web").join(&path));
         let _ = match data { Ok(d) => (&s).write_all(b"HTTP/1.0 200 OK\r\n\r\n").and_then(|_| (&s).write_all(&d)), Err(_) => (&s).write_all(b"HTTP/1.0 404 Not Found\r\n\r\n") };
     }); });
@@ -186,6 +187,12 @@ impl Fake {
 }
 impl Drop for Fake { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); } }
 
+/// A sentence in our own voice, as a microphone would give it.
+fn speech(s: &str) -> Vec<i16> {
+    let m = aangan::tools::Model::open("voice", &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/models/voice")).unwrap();
+    m.say(s, "ne", 0.9).unwrap().pcm.chunks_exact(3).flat_map(|c| [((i32::from(c[0]) + i32::from(c[1])) / 2) as i16, c[2]]).chain([0; 32000]).collect()
+}
+
 fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     let (mut g, at) = Fake::new();
     sound::VOICE.lock().unwrap().get_or_insert_with(|| vec![0; 1024]); sound::PACE.store(64, std::sync::atomic::Ordering::Relaxed);
@@ -226,6 +233,18 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     g.say(r#"["use","show",{"paragraph":2,"words":"समुद्रको पानी"}]"#); g.say("[\"speak\",\"Look at these words. The water of the sea.\",1]"); k.rest(1200); k.shot("9-show");
     g.say(r#"["use","save_word",{"word":"बादल","meaning":"cloud"}]"#); k.wait("the word", |a| a.words.has("बादल"));
     g.say(r#"["use","nothing_like_this",{}]"#);
+    // Our own voice and ear, headlines from a front page, a file, and the print in front of the camera
+    macro_rules! answers { ($w:expr) => { { let g = std::cell::RefCell::new(&mut g); move |_: &mut App| g.borrow_mut().seen()["tools"].to_string().contains($w) } } }
+    k.has(&["voice", "ear", "eye"]);
+    g.say(r#"["use","say",{"text":"नमस्ते। Good morning."}]"#); k.rest(300); k.wait("what was said", answers!("Said."));
+    g.say(&format!(r#"["use","open_link",{{"address":"{}front"}}]"#, k.app.state.server)); k.wait("the headlines", |a| a.sheet() != 0); k.rest(500); k.shot("9-found");
+    g.say(r#"["use","open_link",{"result":3}]"#); k.wait("the article", |a| a.sheet() == 0 && a.page().is_some_and(|p| p.settled() && p.doc.from == "link"));
+    // The tests share one microphone, so only one of them speaks into it
+    if night { g.say(r#"["use","listen",{"expected":"पानी पर्छ"}]"#); k.wait("our ear", |a| a.teacher.call.as_ref().unwrap().ear.borrow().is_some()); *sound::VOICE.lock().unwrap() = Some(speech("पानी पर्छ ।")); k.wait("the words", answers!("\"heard\"")); assert!(g.seen()["tools"].to_string().contains("\"clear\":\"पानी"), "{}", g.seen()["tools"]); }
+    g.say(r#"["use","camera",{"on":true}]"#); k.wait("the question", |a| a.sheet() != 0); k.rest(400); k.shot("9-camera"); k.tap(&t("ask.camera.on")); k.wait("the camera", answers!("The camera is on."));
+    let n = k.app.docs.count(); g.say(r#"["use","scan",{}]"#); k.wait("an honest answer", answers!("No print could be read")); assert_eq!(k.app.docs.count(), n);
+    g.say(r#"["use","camera",{"on":false}]"#); k.wait("the camera is off", |a| !a.teacher.call.as_ref().unwrap().camera.get());
+    fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../web/art/sample.jpg"), k.dir.join("photo.jpg")).unwrap(); g.say(r#"["use","scan",{}]"#); k.wait("the question", |a| a.sheet() != 0); k.tap(&t("ask.choose")); k.wait("the photo", |a| a.docs.count() == n + 1 && a.page().is_some_and(|p| p.settled() && p.doc.from == "scan" && p.doc.at(0).text().contains("पोखरी"))); assert_eq!(k.app.docs.count(), n + 1);
     k.tap(&t("call.mute")); assert!(k.app.teacher.call.as_ref().unwrap().muted.get()); k.rest(300);
     let seen = g.seen(); assert!(seen["sound"].as_u64().unwrap() > 3 && seen["pictures"].as_u64().unwrap() >= 1, "{seen}"); assert!(seen["tools"].as_array().unwrap().len() >= 4, "{}", seen["tools"]);
     k.tap(&t("call.back")); assert!(matches!(&*k.app.view(), View::Call)); k.tap(&t("call.write")); k.rest(300); k.write("Thank you"); k.tap(&t("teacher.send")); k.rest(400); assert_eq!(g.seen()["texts"].as_array().unwrap().last().unwrap(), "Thank you");

@@ -3,14 +3,14 @@
 use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc};
 
 /// A picture to show, and once a second a larger one to send, as base64 JPEG.
-pub struct Frame { pub small: Arc<Vec<u8>>, pub large: Option<String> }
+pub struct Frame { pub small: Arc<Vec<u8>>, pub large: Option<String>, /** the whole picture as JPEG, when it was wanted */ pub full: Option<Vec<u8>> }
 /// Closes when it is dropped.
 pub struct Camera(Arc<AtomicBool>);
 impl Drop for Camera { fn drop(&mut self) { self.0.store(false, Relaxed) } }
 
 impl Camera {
     /// `take` gets the pictures, or None when there is no camera to be had. It says false when nobody looks any more.
-    pub fn open(take: impl Fn(Option<Frame>) -> bool + Send + 'static) -> Camera {
+    pub fn open(want: Arc<AtomicBool>, take: impl Fn(Option<Frame>) -> bool + Send + 'static) -> Camera {
         use crate::ui::image::{jpeg, smaller, Raw};
         let going = Arc::new(AtomicBool::new(true));
         let on = going.clone();
@@ -22,7 +22,8 @@ impl Camera {
                 shown = Some(std::time::Instant::now());
                 let raw = Raw { w, h, rgba: rgba() };
                 let large = if sent.map_or(true, |t| t.elapsed().as_millis() >= 1000) { sent = shown; Some(crate::net::to_base64(&jpeg(&smaller(Raw { w, h, rgba: raw.rgba.clone() }, 768)))) } else { None };
-                take(Some(Frame { small: Arc::new(jpeg(&smaller(raw, 280))), large }))
+                let full = want.swap(false, Relaxed).then(|| jpeg(&smaller(Raw { w, h, rgba: raw.rgba.clone() }, 2400)));
+                take(Some(Frame { small: Arc::new(jpeg(&smaller(raw, 280))), large, full }))
             });
             if r.is_none() { take(None); }
         });

@@ -106,13 +106,16 @@ object Ask {
         files = a.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { answer?.complete(it) }
         places = listOf("text/plain", "image/png", "application/octet-stream").associateWith { kind -> a.registerForActivityResult(ActivityResultContracts.CreateDocument(kind)) { answer?.complete(it) } }
     }
+    /** Whether the reader is choosing a file, a photo or a place just now. */
+    var choosing = false; private set
     private suspend fun wait(start: () -> Unit): Any? { answer?.complete(null); val a = CompletableDeferred<Any?>(); answer = a; try { start() } catch (_: android.content.ActivityNotFoundException) { return null }; return a.await() }
+    private suspend fun pick(vararg kinds: String): Any? { choosing = true; try { return wait { files?.launch(arrayOf(*kinds)) } } finally { choosing = false } }
     suspend fun allow(name: String) = allowed(name) || wait { permission?.launch(name) } == true
     @Suppress("UNCHECKED_CAST")
-    suspend fun files(): List<Uri> = wait { files?.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/markdown")) } as? List<Uri> ?: emptyList()
+    suspend fun files(): List<Uri> = pick("application/pdf", "image/*", "text/plain", "text/markdown") as? List<Uri> ?: emptyList()
     /** Android 13 and later ask before an app may show notifications. */
     suspend fun notify() = Build.VERSION.SDK_INT < 33 || allow("android.permission.POST_NOTIFICATIONS")
-    suspend fun picture(): Uri? = (wait { files?.launch(arrayOf("image/*")) } as? List<*>)?.firstOrNull() as? Uri
+    suspend fun picture(): Uri? = (pick("image/*") as? List<*>)?.firstOrNull() as? Uri
     suspend fun saveAs(name: String, kind: String) = wait { places[kind]?.launch(name) } as? Uri
 }
 

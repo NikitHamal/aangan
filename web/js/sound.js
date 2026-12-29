@@ -31,6 +31,15 @@ export function playSpeech({ wav, rate, marks }, onWord) {
 }
 export const playFile = async bytes => start(await new Promise((ok, no) => context().decodeAudioData(bytes.slice(0), ok, no)));
 
+/** Hears when somebody has finished: true after a pause that follows speech. Given how loud each moment is and how long. */
+export function ending() {
+  let spoke = 0, quiet = 0, floor = .01;
+  return (loud, step) => {
+    floor = Math.min(floor * 1.02, Math.max(.002, loud));
+    if (loud > Math.max(.012, floor * 3)) { spoke += step; quiet = 0; } else quiet += step;
+    return (spoke > .5 && quiet > 1.4) || (spoke < .2 && quiet > 12);
+  };
+}
 /** Records 16 kHz mono. stop() gives the samples. onLevel gets 0 to 1; onQuiet is called after a pause that follows speech. */
 export async function record({ onLevel = () => {}, onQuiet, most = 60 } = {}) {
   stop();
@@ -38,18 +47,17 @@ export async function record({ onLevel = () => {}, onQuiet, most = 60 } = {}) {
   const c = context();
   await c.resume();
   const source = c.createMediaStreamSource(stream), node = c.createScriptProcessor(4096, 1, 1), parts = [];
-  let size = 0, spoke = 0, quiet = 0, floor = .01, over = false;
+  const ended = ending();
+  let size = 0, over = false;
   node.onaudioprocess = e => {
     if (over) return;
     const data = e.inputBuffer.getChannelData(0).slice();
     parts.push(data); size += data.length;
     let sum = 0;
     for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
-    const loud = Math.sqrt(sum / data.length), step = data.length / c.sampleRate;
-    floor = Math.min(floor * 1.02, Math.max(.002, loud));
-    if (loud > Math.max(.012, floor * 3)) { spoke += step; quiet = 0; } else quiet += step;
+    const loud = Math.sqrt(sum / data.length), done = ended(loud, data.length / c.sampleRate);
     onLevel(Math.min(1, loud * 6));
-    if ((onQuiet && spoke > .5 && quiet > 1.4) || size / c.sampleRate > most) { over = true; onQuiet?.(); }
+    if ((onQuiet && done) || size / c.sampleRate > most) { over = true; onQuiet?.(); }
   };
   source.connect(node); node.connect(c.destination);
   return {

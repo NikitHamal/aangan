@@ -105,7 +105,7 @@ private fun Who(call: Teacher.Call, size: Dp) = Box(Modifier.size(size)) {
 private fun Eye(call: Teacher.Call, modifier: Modifier) {
     val context = LocalContext.current
     val camera = remember { Camera(context.applicationContext, call.camera == 2) }
-    DisposableEffect(Unit) { onDispose { camera.close() } }
+    DisposableEffect(Unit) { val lens: suspend () -> android.graphics.Bitmap? = { camera.take() ?: withContext(Dispatchers.Default) { camera.look(1440) } }; call.lens = lens; onDispose { if (call.lens === lens) call.lens = null; camera.close() } }
     LaunchedEffect(camera.failed) { if (camera.failed) { Overlay.say(t("camera.denied")); Teacher.camera(0) } }
     LaunchedEffect(Unit) { while (true) { delay(1000); withContext(Dispatchers.Default) { camera.look(900)?.let { Hand.jpeg(it) } }?.let(call::picture) } }
     Box(modifier.aspectRatio(camera.shape).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B0C10)).border(3.dp, palette.ground, RoundedCornerShape(18.dp)).semantics { contentDescription = t("call.camera") }) {

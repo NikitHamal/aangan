@@ -10,7 +10,7 @@ const pick = (accept, multiple) => new Promise(done => el('input', { type: 'file
 const busy = async (work, node) => { node?.classList.add('busy'); try { return await work(); } catch (e) { console.error(e); say(t('bring.' + (['nolink', 'empty'].includes(e.message) ? e.message : 'bad'))); } finally { node?.classList.remove('busy'); } };
 
 export async function openFile(file, go) {
-  const doc = /pdf$/i.test(file.type || file.name) ? await bring.fromPdf(file) : /^image\//.test(file.type) ? await bring.photos([file]) : await bring.text(file.name.replace(/\.\w+$/, ''), await file.text());
+  const doc = await bring.files([file]);
   if (doc) go('page/' + doc.id);
 }
 
@@ -21,7 +21,7 @@ export default async function pages({ go }) {
     const files = await pick('image/*', true), doc = files.length && await busy(() => bring.photos(files), big);
     if (doc) go('page/' + doc.id);
   };
-  const file = async () => { const files = await pick('application/pdf,image/*,text/plain,.txt,.md', true); if (!files.length) return; const pictures = files.every(f => /^image\//.test(f.type)); await busy(async () => { if (pictures) { const d = await bring.photos(files); go('page/' + d.id); } else for (const f of files) await openFile(f, go); }, big); };
+  const file = async () => { const files = await pick('application/pdf,image/*,text/plain,.txt,.md', true); const d = files.length && await busy(() => bring.files(files), big); if (d) go('page/' + d.id); };
   const link = () => {
     const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off', 'aria-label': t('bring.link') });
     const ok = el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('bring.read')));

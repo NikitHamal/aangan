@@ -1,16 +1,16 @@
 //! Habre: the key, the conversation, the call and the written answers. All of it lives here and not in a screen, so a call goes
 //! on while the reader looks around. core/js/teacher.js decides what is said and when; it runs in the native core.
-use crate::{app::*, hand::{self, Hands}, net::{self, request, Ask}, socket::{self, Socket}, sound::CallSound, store::*, task::*, tools::{list, own}, ui::board::Board};
+use crate::{app::*, hand::{self, Hands}, net::{self, request, Ask}, socket::{self, Socket}, sound::{CallSound, Ending}, store::*, task::*, tools::{list, own}, ui::board::Board};
 use serde_json::{json, Value};
 use std::{cell::{Cell, RefCell}, fs, path::{Path, PathBuf}, rc::Rc};
 
 /// One message of the conversation. who is me or teacher.
-#[derive(Default)] pub struct Message { pub who: &'static str, pub text: RefCell<String>, pub photo: bool, pub error: RefCell<String>, pub board: RefCell<Option<Rc<Board>>>, /** the text cut into blocks, and which text that was */ pub blocks: RefCell<(String, Value)> }
+#[derive(Default)] pub struct Message { pub who: &'static str, pub text: RefCell<String>, pub photo: bool, pub error: RefCell<String>, pub board: RefCell<Option<Rc<Board>>>, /** what was found on the internet, to choose from */ pub found: RefCell<Vec<Value>>, /** the text cut into blocks, and which text that was */ pub blocks: RefCell<(String, Value)> }
 impl Message { fn of(who: &str, text: impl Into<String>) -> Rc<Message> { Rc::new(Message { who: if who == "me" { "me" } else { "teacher" }, text: RefCell::new(text.into()), ..Message::default() }) } }
 
 pub const VOICES: [&str; 5] = ["Leda", "Kore", "Aoede", "Puck", "Charon"];
 pub struct Teach {
-    folder: PathBuf, key: String, about: Value, pub offered: bool, pub thread: Vec<Rc<Message>>, pub used: Value, pub call: Option<Rc<Call>>, pub answer: Option<Rc<Answer>>, away: Task,
+    folder: PathBuf, key: String, about: Value, pub offered: bool, pub thread: Vec<Rc<Message>>, pub used: Value, pub call: Option<Rc<Call>>, pub answer: Option<Rc<Answer>>, away: Task, /** the photo that was sent last, so that it can still be read a question later */ pub shown: String, /** what Habre found last, and the sheet that shows it */ pub results: Vec<Value>, pub offer: u64,
     /// Other addresses, for the tests.
     pub live: Option<String>, pub chat: Option<String>,
 }
@@ -23,7 +23,7 @@ impl Teach {
         let key = fs::read(folder.join("key.bin")).ok().and_then(|b| locked(&b, false)).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
         let thread = read(&folder, "thread.json")["all"].as_array().into_iter().flatten().map(|m| Rc::new(Message { who: if m["who"] == "me" { "me" } else { "teacher" }, text: RefCell::new(m["text"].as_str().unwrap_or("").into()), photo: m["photo"] == true, error: RefCell::new(m["error"].as_str().unwrap_or("").into()), board: RefCell::new((!m["board"].is_null()).then(|| Board::of(m["board"].clone()))), ..Message::default() })).collect();
         let used = match read(&folder, "used.json") { Value::Null => json!({}), v => v };
-        Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, thread, used, call: None, answer: None, away: Task::default(), live: None, chat: None, folder }
+        Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, thread, used, call: None, answer: None, away: Task::default(), shown: String::new(), results: vec![], offer: 0, live: None, chat: None, folder }
     }
     pub fn begin(app: &mut App) {
         if !app.teacher.offered { return }
@@ -70,7 +70,7 @@ fn locked(d: &[u8], lock: bool) -> Option<Vec<u8>> {
 fn locked(d: &[u8], _: bool) -> Option<Vec<u8>> { Some(d.to_vec()) }
 
 pub fn forget(a: &mut App) { hang_up(a); if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.key.clear(); let _ = fs::remove_file(a.teacher.folder.join("key.bin")); }
-pub fn clear(a: &mut App) { if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.thread.clear(); a.teacher.keep() }
+pub fn clear(a: &mut App) { if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.shown.clear(); a.teacher.thread.clear(); a.teacher.keep() }
 pub async fn count(add: Value) {
     let was = on(|a| a.teacher.used.clone());
     let v = own("talk", "count", if add.is_null() { json!([was, now()]) } else { json!([was, now(), add]) }).await;
@@ -114,9 +114,13 @@ async fn begin(talk: &Talk, kind: &str, given: Value) -> Take<Step> {
 async fn next(take: &mut Take<Step>) -> Option<Value> { let s = take.next().await?.await?; Some(s.ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)) }
 fn settings(a: &App, most: usize) -> Value { let all = &a.teacher.thread; json!({"app": if english() { "en" } else { "ne" }, "now": hand::now(a), "before": all.iter().skip(all.len().saturating_sub(most)).map(|m| json!({"who": m.who, "text": *m.text.borrow()})).collect::<Vec<_>>()}) }
 
+/// What our own ear has heard so far.
+#[derive(Default)] pub struct Ear { pub all: Vec<f32>, ending: Ending, pub over: bool }
+impl Ear { fn take(&mut self, b64: &str) { let p: Vec<f32> = net::from_base64(b64).chunks_exact(2).map(|x| f32::from(i16::from_le_bytes([x[0], x[1]])) / 32768.0).collect(); self.over |= self.ending.over(&p) || self.all.len() > 22 * 16000; self.all.extend(p) } }
+
 pub struct Call {
     from: u64, pub state: RefCell<String>, pub lines: RefCell<Vec<(String, String)>>, pub busy: RefCell<String>, pub muted: Cell<bool>, pub board: Rc<Board>, /** the board is on the screen, and fills it */ pub open: Cell<bool>, pub big: Cell<bool>, pub camera: Cell<bool>, glad: Cell<bool>, smiled: Cell<bool>,
-    pub held: Cell<u32>, ready: Cell<bool>, sound: CallSound, socket: RefCell<Option<(u64, Socket)>>, sockets: Cell<u64>, talk: Talk, tokens: Cell<u64>, frame: Vec<String>, piece: Vec<String>, /** the last pictures of the camera, to show them */ pub eye: RefCell<Vec<(u64, std::sync::Arc<Vec<u8>>)>>,
+    pub held: Cell<u32>, pub sounding: Cell<bool>, /** our own ear, while it listens: it gets the pieces instead of Google */ pub ear: RefCell<Option<Ear>>, /** asks the camera for a whole picture, and that picture */ pub want: std::sync::Arc<std::sync::atomic::AtomicBool>, pub full: RefCell<Option<Vec<u8>>>, ready: Cell<bool>, sound: CallSound, socket: RefCell<Option<(u64, Socket)>>, sockets: Cell<u64>, talk: Talk, tokens: Cell<u64>, frame: Vec<String>, piece: Vec<String>, /** the last pictures of the camera, to show them */ pub eye: RefCell<Vec<(u64, std::sync::Arc<Vec<u8>>)>>,
 }
 impl Call {
     pub fn mic(&self) -> f32 { self.sound.mic() }
@@ -138,7 +142,7 @@ pub async fn start_call() -> bool {
     let Some(sound) = away(move || CallSound::open(move |p| pieces.send(p), move |s| { tell.send(s); })).await else { on(|a| a.say(t("call.nomic"))); return false };
     let me = on(|a| {
         let two = |k: &str| { let l = list(&a.teacher.about[k]); if l.len() == 2 { l } else { vec![String::new(); 2] } };
-        let me = Rc::new(Call { from: now(), state: RefCell::new("connecting".into()), lines: RefCell::default(), busy: RefCell::default(), muted: Cell::new(false), board: Board::new(if a.ui.w >= 900.0 { a.ui.w * 0.6 - 110.0 } else { a.ui.w - 72.0 }), open: Cell::new(false), big: Cell::new(false), camera: Cell::new(false), glad: Cell::new(false), smiled: Cell::new(false), held: Cell::new(0), ready: Cell::new(false), sound, socket: RefCell::default(), sockets: Cell::new(0), talk: Talk { n: Cell::new(0), steps: RefCell::default() }, tokens: Cell::new(0), frame: two("frame"), piece: two("sound"), eye: RefCell::default() });
+        let me = Rc::new(Call { from: now(), state: RefCell::new("connecting".into()), lines: RefCell::default(), busy: RefCell::default(), muted: Cell::new(false), board: Board::new(if a.ui.w >= 900.0 { a.ui.w * 0.6 - 110.0 } else { a.ui.w - 72.0 }), open: Cell::new(false), big: Cell::new(false), camera: Cell::new(false), glad: Cell::new(false), smiled: Cell::new(false), held: Cell::new(0), sounding: Cell::new(false), ear: RefCell::default(), want: Default::default(), full: RefCell::default(), ready: Cell::new(false), sound, socket: RefCell::default(), sockets: Cell::new(0), talk: Talk { n: Cell::new(0), steps: RefCell::default() }, tokens: Cell::new(0), frame: two("frame"), piece: two("sound"), eye: RefCell::default() });
         a.teacher.call = Some(me.clone());
         me
     });
@@ -146,9 +150,9 @@ pub async fn start_call() -> bool {
     let mut steps = begin(&me.talk, "call", given).await;
     on(|a| {
         let x = me.clone();
-        a.tasks.start(async move { while let Some(p) = heard.next().await { if x.ready.get() && !x.muted.get() && x.held.get() == 0 { x.send(format!("{}{p}{}", x.piece[0], x.piece[1])) } } });
+        a.tasks.start(async move { while let Some(p) = heard.next().await { if let Some(e) = &mut *x.ear.borrow_mut() { e.take(&p) } else if x.ready.get() && !x.muted.get() && x.held.get() == 0 { x.send(format!("{}{p}{}", x.piece[0], x.piece[1])) } } });
         let x = me.clone();
-        a.tasks.start(async move { while let Some(s) = told.next().await { on(|a| { x.talk.step(a, "sounding", vec![json!(s)]); a.ui.live = true }) } });
+        a.tasks.start(async move { while let Some(s) = told.next().await { on(|a| { x.sounding.set(s); x.talk.step(a, "sounding", vec![json!(s)]); a.ui.live = true }) } });
         let x = me.clone();
         a.tasks.start(async move { while on(|a| going(a, &x)) { sleep(1000.0).await; on(|a| { a.ui.live = true; x.talk.step(a, "second", vec![json!(x.muted.get() || x.held.get() > 0)]) }) } });
         let x = me.clone();
@@ -156,7 +160,7 @@ pub async fn start_call() -> bool {
     });
     true
 }
-fn going(a: &App, me: &Rc<Call>) -> bool { a.teacher.call.as_ref().is_some_and(|c| Rc::ptr_eq(c, me)) }
+pub fn going(a: &App, me: &Rc<Call>) -> bool { a.teacher.call.as_ref().is_some_and(|c| Rc::ptr_eq(c, me)) }
 fn shown(a: &mut App, me: &Rc<Call>, r: &Value) {
     let v = &r["view"];
     if !v.is_object() { return }
@@ -240,6 +244,7 @@ pub fn ask(a: &mut App, text: &str, photo: String) {
     a.teacher.thread.push(reply.clone());
     a.teacher.keep();
     let me = Rc::new(Answer { reply, state: RefCell::new("thinking".into()), doing: RefCell::default(), talk: Talk { n: Cell::new(0), steps: RefCell::default() }, tokens: Cell::new(0), requests: Cell::new(0), net: RefCell::default() });
+    if !given["image"].as_str().unwrap_or("").is_empty() { a.teacher.shown = given["image"].as_str().unwrap().into() }
     a.teacher.answer = Some(me.clone());
     a.tasks.start(async move {
         let mut steps = begin(&me.talk, "answer", given).await;
@@ -295,7 +300,7 @@ fn answer_act(a: &mut App, me: &Rc<Answer>, d: &Value) {
         let model = a.state.model.clone();
         spend(a, json!({"model": model, "requests": me.requests.get(), "tokens": me.tokens.get(), "full": why == "limit"}));
         *me.reply.error.borrow_mut() = why.into();
-        if me.reply.text.borrow().is_empty() && why.is_empty() && !me.reply.board.borrow().as_ref().is_some_and(|b| b.some()) { a.teacher.thread.retain(|m| !Rc::ptr_eq(m, &me.reply)) }
+        if me.reply.text.borrow().is_empty() && why.is_empty() && me.reply.found.borrow().is_empty() && !me.reply.board.borrow().as_ref().is_some_and(|b| b.some()) { a.teacher.thread.retain(|m| !Rc::ptr_eq(m, &me.reply)) }
         a.teacher.keep();
         a.ui.live = true;
     }

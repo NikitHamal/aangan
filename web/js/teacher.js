@@ -3,7 +3,9 @@
 import { count, failure, frame, LIVE, makeAnswer, makeCall, MODELS, SOCKET, sound } from '../engine/shared/teacher.js';
 import { makeBoard, photo } from './board.js';
 import { openCamera, openSound } from './call-sound.js';
-import { act, now } from './hands.js';
+import { act, app, now } from './hands.js';
+import * as found from './found.js';
+import { ending, record, stop as silent } from './sound.js';
 import { kept } from './net.js';
 import { say } from './ui.js';
 import { state, t } from './state.js';
@@ -51,7 +53,7 @@ export async function startCall() {
   answer?.stop();
   const me = { from: Date.now(), muted: false, held: 0, board: makeBoard(null, innerWidth >= 900 ? innerWidth * .6 - 110 : innerWidth - 72), camera: null, view: null, audio: null };
   call = me;  // taken before the first wait, so that two taps make one call
-  try { me.audio = await openSound({ onPiece: b => { if (me.ready()) me.ws.send(sound(b)); }, onSounding: on => run(me.machine.sounding(on)) }); }
+  try { me.audio = await openSound({ onPiece: b => { if (me.ear) me.ear(b); else if (me.ready()) me.ws.send(sound(b)); }, onSounding: on => { me.sounding = on; run(me.machine.sounding(on)); } }); }
   catch (e) { console.warn(e); if (call === me) call = null; say(t('call.nomic')); tell(); return false; }
   if (call !== me) { me.audio.close(); return false; }
   me.machine = makeCall({ voice: state.voice, app: state.app, now: now(), before: thread.slice(-12) });
@@ -85,7 +87,8 @@ export async function startCall() {
   }
   function finish(why) {
     if (call !== me) return;
-    call = null;
+    if (me.held) silent();
+    call = null; me.ear?.(null);
     clearInterval(me.tick); clearTimeout(me.timer); me.camera?.close(); me.audio.close(); me.awake?.release?.();
     const s = Math.round((Date.now() - me.from) / 1000);
     spend({ model: LIVE, seconds: s, requests: 1, full: why === 'limit' });
@@ -109,17 +112,44 @@ export async function camera(on, facing) {
   me.camera?.close(); me.camera = null;
   if (on) try { const c = await openCamera(b => { if (me.machine.ready() && me.ws?.readyState === 1) me.ws.send(frame(b)); }, facing); if (call !== me) return c.close(); me.camera = c; } catch { say(t('camera.denied')); }
   tell();
+  return !!me.camera;
 }
 /** Shows Habre the board as it is, and asks what he thinks of it if ask is set. */
 export async function showBoard(ask) {
   const me = call; if (!me?.board.had) return;
   const c = await photo(me.board, 1024); if (call === me) me.run(me.machine.seen(c.toDataURL('image/jpeg', .85).split(',')[1], ask));
 }
+/** Waits until Habre has finished what he was saying. */
+const silence = async me => { for (let i = 0; i < 150 && call === me && me.sounding; i++) await new Promise(r => setTimeout(r, 100)); };
 /** What the tools may do to the conversation they are used in. */
 const hands = me => ({
   board: (what, x) => me.board.change(what, x).then(said => { me.open = true; tell(); return said; }),
   /** The app's own voice speaks: the microphone waits, or the teacher would hear it. */
-  hold: async f => { me.held++; try { return await f(); } finally { me.held--; } },
+  hold: async f => { me.held++; try { await silence(me); return await f(); } finally { me.held--; } },
+  /** The call's own microphone, for our own ear: samples of 16 kHz, or why not. Google does not hear this part. */
+  listen: async () => {
+    if (me.muted) return 'The microphone is off. Ask the reader to turn it on.';
+    me.held++; await silence(me);
+    const parts = [], done = ending(); let size = 0;
+    try {
+      await new Promise(over => {
+        const late = setTimeout(over, 24000), stop = () => { clearTimeout(late); over(); };
+        me.ear = b => {
+          if (!b || call !== me) return stop();
+          const s = atob(b), x = new Float32Array(s.length >> 1); let sum = 0;
+          for (let i = 0; i < x.length; i++) { const v = (s.charCodeAt(2 * i) | s.charCodeAt(2 * i + 1) << 8) << 16 >> 16; x[i] = v / 32768; sum += x[i] * x[i]; }
+          parts.push(x); size += x.length;
+          if (done(Math.sqrt(sum / x.length), x.length / 16000) || size > 22 * 16000) stop();
+        };
+      });
+    } finally { me.ear = null; me.held--; }
+    const all = new Float32Array(size); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
+    return all;
+  },
+  /** What the camera sees now, as large as it gives it. */
+  picture: async () => { const v = me.camera?.video; if (!v?.videoWidth) return null; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); return new Promise(r => c.toBlob(r, 'image/jpeg', .92)); },
+  camera: on => camera(on),
+  found: list => found.show(list, app.go),
   end: () => setTimeout(() => { const wait = setInterval(() => { if (call !== me) clearInterval(wait); else if (me.view.state !== 'speaking') { clearInterval(wait); hangUp(); } }, 300); }, 600),
   live: true,
 });
@@ -130,14 +160,23 @@ addEventListener('pagehide', hangUp);
 
 // Written answers
 export let answer = null;
+let shown = '';  // the photo that was sent last, so that it can still be read a question later
 export async function ask(text, photo = '') {
   if (!key || answer || !(text.trim() || photo)) return;
+  if (photo) shown = photo;
   const before = thread.map(m => ({ who: m.who, text: m.text })), mine = { who: 'me', text: text.trim() || t('teacher.photo.added'), ...(photo && { photo: true }) }, reply = { who: 'teacher', text: '', used: [] };
   thread.push(mine, reply); keep();
   const machine = makeAnswer({ model: state.model, app: state.app, now: now(), before, ask: mine.text, image: photo }), stopper = new AbortController();
   const me = answer = { view: machine.view, reply, stop: () => run(machine.stop()) };
   const slate = makeBoard(null, Math.min(innerWidth - 96, 560));  // one for the whole answer, also when he writes and draws at once
-  const mine2 = { board: async (what, x) => { const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: f => f(), end: () => {}, live: false };
+  const mine2 = { board: async (what, x) => { const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: async f => { stopper.signal.addEventListener('abort', silent); try { return await f(); } finally { stopper.signal.removeEventListener('abort', silent); } }, end: () => {}, live: false,
+    picture: async () => (shown ? (await fetch('data:image/jpeg;base64,' + shown)).blob() : null), found: list => { reply.found = list.slice(0, 8); tell(); }, camera: () => false,
+    listen: async () => {
+      let quiet; const over = new Promise(r => { quiet = r; });
+      try { me.ear = await record({ onQuiet: quiet, most: 22 }); } catch { return 'The microphone is not allowed.'; }
+      stopper.signal.addEventListener('abort', quiet); await over;
+      return me.ear.stop();
+    } };
   function run(list) {
     for (const x of list) {
       if (x.fetch) send(x.fetch);
@@ -146,7 +185,7 @@ export async function ask(text, photo = '') {
         answer = null; stopper.abort();
         spend({ model: state.model, requests: machine.view.requests, tokens: machine.view.tokens, full: x.over === 'limit' });
         if (x.over) reply.error = x.over;
-        if (!reply.text && !reply.error && !reply.board) thread.splice(thread.indexOf(reply), 1);
+        if (!reply.text && !reply.error && !reply.board && !reply.found) thread.splice(thread.indexOf(reply), 1);
         keep();
       }
     }

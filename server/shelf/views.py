@@ -72,12 +72,12 @@ def article(request):
     try:
         if not _public(urllib.parse.urlsplit(address)):
             return HttpResponse("Bad address", status=400)
-        ask = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (compatible; AanganReader/1.0)", "Accept": "text/html,application/pdf", "Accept-Language": "ne,en;q=0.8"})
+        ask = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (compatible; AanganReader/1.0)", "Accept": "text/html,application/pdf,application/rss+xml,application/xml", "Accept-Language": "ne,en;q=0.8"})
         with urllib.request.build_opener(_Careful).open(ask, timeout=12) as r:
             kind, body = r.headers.get("Content-Type", ""), r.read(20_000_001)
     except (OSError, ValueError):
         return HttpResponse("No answer", status=502)
-    if len(body) > 20_000_000 or not kind.startswith(("text/html", "application/xhtml", "application/pdf", "text/plain")):
+    if len(body) > 20_000_000 or not kind.startswith(("text/html", "application/xhtml", "application/pdf", "text/plain", "text/xml", "application/rss+xml", "application/xml")):
         return HttpResponse("Not an article", status=502)
     response = HttpResponse(body, content_type=kind)
     response["Content-Disposition"], response["Content-Security-Policy"] = "attachment", "default-src 'none'; sandbox"

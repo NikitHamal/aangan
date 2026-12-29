@@ -42,7 +42,7 @@ class JourneyTest {
                 val i = it.getInputStream().bufferedReader(); val path = i.readLine()?.split(' ')?.getOrNull(1)?.substringBefore('?') ?: return@use
                 while (!i.readLine().isNullOrEmpty()) Unit
                 val o = it.getOutputStream()
-                val body = if (path == "/story") ("<title>Site</title><nav><p>Home and other things that nobody wants to read here at all</p></nav><article><h1>Snow</h1>" + "<p>Snow melts in spring, and the water fills the rivers of the hills.</p>".repeat(2) + "</article>").toByteArray() else File(web, path.trim('/')).takeIf(File::isFile)?.readBytes()
+                val body = if (path == "/front") (0..13).joinToString("") { n -> "<a href=\"/story?$n\">A headline that is long enough $n</a>" }.toByteArray() else if (path == "/story") ("<title>Site</title><nav><p>Home and other things that nobody wants to read here at all</p></nav><article><h1>Snow</h1>" + "<p>Snow melts in spring, and the water fills the rivers of the hills.</p>".repeat(2) + "</article>").toByteArray() else File(web, path.trim('/')).takeIf(File::isFile)?.readBytes()
                 if (body != null) { o.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray()); o.write(body) } else o.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 o.flush()
             } } } }
@@ -92,6 +92,7 @@ class JourneyTest {
     /** Habre: the key, a chat with the board, a call that uses the app, and the count. Google is played by tests/gemini.cjs. */
     @Test fun teacher() = teaching("phone")
     @Test @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-night-mdpi") fun teacherWide() = teaching("wide")
+    private val said = ArrayDeque<Byte>()
     private fun teaching(tag: String) {
         val google = ProcessBuilder("node", File(System.getProperty("root")!!, "tests/gemini.cjs").path, "0").redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val hears = google.inputStream.bufferedReader(); val tells = google.outputStream.bufferedWriter()
@@ -100,6 +101,10 @@ class JourneyTest {
         fun obj(vararg x: Pair<String, Any>) = org.json.JSONObject(x.toMap())
         try {
             org.json.JSONObject(hears.readLine()).let { Teacher.live = it.getString("live"); Teacher.chat = it.getString("chat") }
+            // A microphone at the pace of a real one, or its sound would pile up on the way. What is put into it is what the reader says.
+            org.robolectric.shadows.ShadowAudioRecord.setSourceProvider { object : org.robolectric.shadows.ShadowAudioRecord.AudioRecordSource {
+                override fun readInByteArray(to: ByteArray, at: Int, size: Int, wait: Boolean): Int { Thread.sleep(size / 64L); to.fill(0, at, at + size); synchronized(said) { repeat(minOf(size, said.size)) { to[at + it] = said.removeFirst() } }; return size }
+            } }
             org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
             rule.runOnUiThread { State.ready = true; Teacher.forget(); Teacher.clear(); Nav.go(Route.Pages); Nav.go(Route.Teacher) }
             wait("the start") { there(t("teacher.setup")) }; shot("$tag-20-meet"); tap(t("teacher.setup.start")); shot("$tag-21-key")
@@ -120,8 +125,22 @@ class JourneyTest {
             tell("use", "new_page", obj("title" to "Rain", "text" to "Water rises as vapour.\n\nIt cools and falls as rain."), "p1"); wait("the page") { Nav.now is Route.Read && there("Water rises as vapour.") }
             tell("use", "show", obj("paragraph" to 2, "words" to "cools and falls"), "s1"); tell("use", "note", obj("text" to "Ask about hail"), "n1"); wait("the note") { there("Ask about hail") }; shot("$tag-26-page")
             tell("use", "save_word", obj("word" to "vapour", "meaning" to "बाफ"), "w1"); wait("the word") { Words.has("vapour") }
-            tell("use", "delete_page", obj(), "d1"); wait("the question") { Overlay.sheet?.title == t("page.delete") }; assertEquals(1, Docs.list.size); tap(t("cancel"))
-            wait("the answers") { seen().getJSONArray("tools").length() == 7 }
+            // Our own voice and ear, headlines from a front page, and a question before the camera opens
+            fun answer(id: String): String { var r = ""; wait("the answer $id", 60000) { val all = seen().getJSONArray("tools"); (0 until all.length()).map { all.getJSONObject(it) }.firstOrNull { it.getString("id") == id }?.let { r = it.getJSONObject("response").get("result").toString() } != null }; return r }
+            fun fetched(vararg ids: String) { var done = false; rule.runOnUiThread { kotlinx.coroutines.MainScope().launch { for (x in ids) Tools.get(x); done = true } }; wait("the models", 60000) { done } }
+            fetched("voice", "ear", "eye")
+            tell("use", "say", obj("text" to "नमस्ते। Good morning."), "o1"); assertEquals("Said.", answer("o1"))
+            tell("use", "open_link", obj("address" to State.server + "front"), "o2"); assertTrue("A headline" in answer("o2")); wait("the sheet") { Overlay.sheet?.title == t("found.title") }; shot("$tag-26-found")
+            tell("use", "open_link", obj("result" to 3), "o3"); assertTrue("Snow" in answer("o3")); wait("the article") { Overlay.sheet == null && there("Snow melts", true) }
+            tell("use", "listen", obj("expected" to "पानी पर्छ"), "o4"); wait("our ear") { Teacher.call!!.busy == "listen" }
+            val voice = kotlinx.coroutines.runBlocking { Tools.say("पानी पर्छ ।", "ne", .9f) }.pcm
+            synchronized(said) { for (i in 0 until voice.size - 2 step 3) for (v in listOf((voice[i] + voice[i + 1]) / 2, voice[i + 2].toInt())) { said += v.toByte(); said += (v shr 8).toByte() } }
+            answer("o4").let { assertTrue(it, "\"clear\":\"पानी" in it) }
+            tell("use", "scan", obj(), "o5"); wait("the question") { Overlay.sheet?.title == t("ask.photo") }; shot("$tag-26-photo"); tap(t("cancel")); assertEquals("The reader chose no photo.", answer("o5"))
+            Teacher.call!!.lens = { rule.activity.assets.open("sample.jpg").use { android.graphics.BitmapFactory.decodeStream(it) } }
+            tell("use", "scan", obj(), "o6"); assertTrue("पोखरी" in answer("o6")); Teacher.call!!.lens = null; val kept = Docs.list.size
+            tell("use", "delete_page", obj(), "d1"); wait("the question") { Overlay.sheet?.title == t("page.delete") }; assertEquals(kept, Docs.list.size); tap(t("cancel"))
+            assertEquals("The reader kept it.", answer("d1")); wait("the answers") { seen().getJSONArray("tools").length() == 13 }
             val said = seen(); val done = said.getJSONArray("tools").toString()
             for (w in listOf("On the board.", "a cycle of 4", "Marked.", "Written.", "Saved.", "The reader kept it.")) assertTrue("$w in $done", w in done)
             assertTrue("sound", said.getInt("sound") > 0)

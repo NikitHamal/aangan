@@ -1,6 +1,7 @@
 // The teacher's screen: setting up the key, and then the conversation. Calls are on call.js.
 import * as teacher from '../teacher.js';
 import * as bring from '../bring.js';
+import { rows } from '../found.js';
 import { avatar } from '../avatar-view.js';
 import { boardView } from '../board-view.js';
 import { shrink } from '../call-sound.js';
@@ -53,10 +54,11 @@ export default async function screen({ go }) {
     let had = null, board = null;
     node.append(words, extra, used);
     node.draw = () => {
-      const busy = teacher.answer?.reply === m, key = [m.text, m.error, m.used?.length, busy, !!m.board].join('\n');
+      const busy = teacher.answer?.reply === m, key = [m.text, m.error, m.used?.length, busy, !!m.board, !!m.found].join('\n');
       if (key === had) return; had = key;
       words.replaceChildren(...(m.who === 'me' ? [m.photo ? icon('image') : '', el('span', { lang: langOf(m.text) }, m.text)] : blocks(m.text)));
       if (m.board && !board) { extra.append(board = boardView(m.board)); node.close = board.close; }
+      if (m.found && node.found !== m.found) { node.querySelector('.found')?.remove(); extra.before(rows(node.found = m.found, go)); }
       used.textContent = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : ''; used.hidden = !used.textContent;
       node.querySelector('.wrong')?.remove(); if (m.error) words.after(el('p', { class: 'wrong' }, t('teacher.error.' + m.error)));
       if (m.who === 'teacher' && !busy && m.text && !node.querySelector('.tools')) node.append(el('div', { class: 'tools' },
@@ -89,7 +91,7 @@ export default async function screen({ go }) {
   const shot = el('div', { class: 'shot' });
   const add = iconButton('camera', t('teacher.photo'), async () => {
     const f = await pickFile('image/*'); if (!f) return;
-    try { const map = await createImageBitmap(f); photo = await shrink(map, map.width, map.height, 1024); shot.replaceChildren(el('img', { src: 'data:image/jpeg;base64,' + photo, alt: t('teacher.photo.added') }), iconButton('close', t('delete'), drop)); can(); } catch { say(t('bring.bad')); }
+    try { const map = await createImageBitmap(f); photo = await shrink(map, map.width, map.height, 1600); shot.replaceChildren(el('img', { src: 'data:image/jpeg;base64,' + photo, alt: t('teacher.photo.added') }), iconButton('close', t('delete'), drop)); can(); } catch { say(t('bring.bad')); }
   });
   const under = field.querySelector('.under'); under.prepend(add); under.append(send);
   const composer = el('div', { class: 'composer' }, shot, field), back = el('div', { class: 'composer' }, button(t('call.back'), () => go('call'), { icon: 'phone' }));

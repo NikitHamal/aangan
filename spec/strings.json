@@ -288,7 +288,22 @@
 "board.ink.dark": "Black",
 "board.ink.red": "Red",
 "board.ink.blue": "Blue",
-"board.ink.green": "Green"
+"board.ink.green": "Green",
+"did.find_online": "Looking for something to read",
+"did.scan": "Reading the print",
+"did.add_file": "Waiting for your file",
+"did.say": "Speaking",
+"did.listen": "Listening to you",
+"did.translate_text": "Translating",
+"did.to_nepali": "Writing it in Nepali",
+"did.camera": "Asking for the camera",
+"found.title": "To read",
+"ask.file": "Habre asks for a file",
+"ask.photo": "Habre asks for a photo",
+"ask.choose": "Choose",
+"ask.camera": "Show Habre with the camera",
+"ask.camera.on": "Turn on the camera",
+"error.site": "Aangan's download site could not be reached. Check your internet, or try again later."
 },
 "ne": {
 "app": "आँगन",
@@ -578,6 +593,21 @@
 "board.ink.dark": "कालो",
 "board.ink.red": "रातो",
 "board.ink.blue": "निलो",
-"board.ink.green": "हरियो"
+"board.ink.green": "हरियो",
+"did.find_online": "पढ्ने कुरा खोज्दै",
+"did.scan": "छापिएको पाठ पढ्दै",
+"did.add_file": "तपाईंको फाइल पर्खँदै",
+"did.say": "बोल्दै",
+"did.listen": "तपाईंलाई सुन्दै",
+"did.translate_text": "अनुवाद गर्दै",
+"did.to_nepali": "नेपालीमा लेख्दै",
+"did.camera": "क्यामेरा सोध्दै",
+"found.title": "पढ्नका लागि",
+"ask.file": "हाब्रेले फाइल मागेको छ",
+"ask.photo": "हाब्रेले फोटो मागेको छ",
+"ask.choose": "छान्नुहोस्",
+"ask.camera": "क्यामेराबाट हाब्रेलाई देखाउने",
+"ask.camera.on": "क्यामेरा खोल्नुहोस्",
+"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।"
 }
 }

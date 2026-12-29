@@ -85,7 +85,7 @@ class Camera(private val context: Context, private val front: Boolean = false) :
         val got = CompletableDeferred<ByteArray?>()
         try { c.takePicture(null, null) { data, _ -> got.complete(data); runCatching { c.startPreview() } } } catch (e: RuntimeException) { return null }
         val data = kotlinx.coroutines.withTimeoutOrNull(6000) { got.await() } ?: return null
-        return withContext(Dispatchers.Default) { Bring.open({ BitmapFactory.decodeByteArray(data, 0, data.size, it) }, turn) }
+        return withContext(Dispatchers.Default) { Bring.open({ BitmapFactory.decodeByteArray(data, 0, data.size, it) }, if (front && turn % 180 != 0) 360 - turn else turn) }
     }
     fun close() { frame = null; camera?.let { runCatching { it.setPreviewCallbackWithBuffer(null); it.stopPreview() }; it.release() }; camera = null }
 }

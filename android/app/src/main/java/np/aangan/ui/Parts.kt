@@ -44,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import np.aangan.Ask
 import np.aangan.core.*
+import org.json.JSONObject
 
 /** Room around a page with tabs. */
 @Composable
@@ -81,7 +82,7 @@ suspend fun fetchTool(id: String): Boolean = try { Jobs.download(id); Tools.has(
 /** Asks before a tool is downloaded, wherever it is first needed. True when it is here, or was downloaded just now. With patient it also waits for a download that goes on after the card was closed. */
 suspend fun need(id: String, patient: Boolean = false): Boolean {
     if (Tools.has(id)) return true
-    val tool = try { Tools.list().first { it.id == id } } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(t("error.net")); return false }
+    val tool = try { Tools.list().first { it.id == id } } catch (e: CancellationException) { throw e } catch (e: Exception) { Overlay.say(t("error.site")); return false }
     val done = CompletableDeferred<Boolean>()
     Overlay.show(t("tool.$id"), { done.complete(Tools.has(id)) }) { close ->
         val scope = rememberCoroutineScope()
@@ -249,3 +250,22 @@ fun wordCard(word: String, clean: String, sentence: String = "", onClose: () -> 
         }
     }
 }
+
+/** What Habre found on the internet, for the reader to choose from: in a written answer, or on a sheet in a call. */
+@Composable
+fun FoundRows(all: List<JSONObject>, onOpen: () -> Unit) = Column(Modifier.widthIn(max = 608.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var at by remember { mutableStateOf("") }
+    for (x in all.take(8)) {
+        val address = x.getString("address")
+        val about = if (x.has("paper")) listOf(x.getString("paper"), x.optString("time").drop(5)).filter { it.isNotEmpty() }.joinToString(" · ") else x.optString("about")
+        Row(Modifier.fillMaxWidth().press { if (at.isEmpty()) { at = address; scope.launch { try { if (np.aangan.opening { np.aangan.core.Bring.link(context, address) }) onOpen() } finally { at = "" } } } }.clip(RoundedCornerShape(18.dp)).background(palette.surface).busy(at == address).heightIn(min = 60.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Icon("link", palette.third)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(x.getString("title"), Type.name); if (about.isNotEmpty()) Text(about, Type.compact, palette.second, lines = 1) }
+        }
+    }
+}
+private var found: Sheet? = null
+fun hideFound() { found?.let { Overlay.close(it) }; found = null }
+fun showFound(all: List<JSONObject>) { hideFound(); found = Overlay.show(t("found.title")) { close -> FoundRows(all, close) } }

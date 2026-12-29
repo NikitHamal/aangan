@@ -17,6 +17,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** Hears when somebody has finished: true after a pause that follows speech, or when nobody says anything. */
+class Ending {
+    private var spoke = 0f; private var quiet = 0f; private var floor = .01f
+    fun over(loud: Float, seconds: Float): Boolean {
+        floor = min(floor * (1 + seconds * .08f), max(.002f, loud))
+        if (loud > max(.012f, floor * 3)) { spoke += seconds; quiet = 0f } else quiet += seconds
+        return spoke > .5f && quiet > 1.4f || spoke < .2f && quiet > 12f
+    }
+}
+
 /** Playing and recording. Playing stops when its coroutine is cancelled; the microphone is only open inside [record]. */
 object Sound {
     /** Plays 16-bit mono samples. Calls onWord on the main thread with the index of the word being said. */
@@ -64,7 +74,7 @@ object Sound {
             var out = FloatArray(rate * 10)
             var size = 0
             val part = ShortArray(1024)
-            var spoke = 0f; var quiet = 0f; var floor = .01f
+            val ending = Ending()
             while (isActive && going() && size < most * rate) {
                 val n = mic.read(part, 0, part.size)
                 if (n <= 0) break
@@ -73,11 +83,8 @@ object Sound {
                 for (i in 0 until n) { val v = part[i] / 32768f; out[size + i] = v; sum += v * v }
                 size += n
                 val loud = sqrt(sum / n)
-                val step = n / rate.toFloat()
-                floor = min(floor * 1.005f, max(.002f, loud))
-                if (loud > max(.012f, floor * 3)) { spoke += step; quiet = 0f } else quiet += step
                 onLevel(min(1f, loud * 6))
-                if (pause && spoke > .5f && quiet > 1.4f) break
+                if (ending.over(loud, n / rate.toFloat()) && pause) break
             }
             out.copyOf(size)
         } finally { runCatching { mic.stop() }; mic.release() }

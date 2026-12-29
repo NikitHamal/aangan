@@ -31,11 +31,36 @@ impl App {
     pub fn getting(&self, tool: &Tool) -> (String, Option<f32>) { match self.works.find("download", &tool.id) { Some(w) => (tf("downloading", &[("p", number((w.done.get() * 100.0) as i64))]), Some(w.done.get())), None => (tf("tool.get", &[("size", size_text(tool.size))]), None) } }
 }
 
+impl App {
+    /// What Habre found on the internet, for the reader to choose from: in a written answer, or on a sheet in a call.
+    pub fn found_rows(&mut self, all: &[Value], opened: impl Fn(&mut App) + Clone + 'static) -> El {
+        let p = self.p;
+        let s = |x: &Value, k: &str| x[k].as_str().unwrap_or("").to_string();
+        let rows = all.iter().take(8).map(|x| {
+            let (title, address) = (s(x, "title"), s(x, "address"));
+            let about = if x["paper"].is_string() { [s(x, "paper"), s(x, "time").chars().skip(5).collect()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ") } else { s(x, "about").chars().take(60).collect() };
+            let mut l = vec![text(title.clone(), NAME, p.ink)];
+            if !about.is_empty() { l.push(text(about, COMPACT, p.second)) }
+            let name = id(("found", &address));
+            let (mark, open) = (address.clone(), opened.clone());
+            let e = row(14.0, vec![icon("link", p.third, 24.0), col(2.0, l).grow()]).full().least(0.0, 60.0).pad(16.0, 10.0).fill(p.surface, 18.0).named(title).on(&mut self.ui, name, move |a| { a.opening_of = mark.clone(); let (at, open) = (mark.clone(), open.clone()); a.go_on(async move { let d = crate::screens::pages::opening(crate::bring::link(&at)).await; on(|a| { a.opening_of.clear(); if d.is_some() { open(a) } }) }); });
+            let on = self.opening && self.opening_of == address;
+            self.busy(e, on)
+        }).collect();
+        col(8.0, rows).full().most(608.0)
+    }
+    pub fn hide_found(&mut self) { let n = std::mem::take(&mut self.teacher.offer); self.close_only(n) }
+    pub fn show_found(&mut self, all: Vec<Value>) {
+        self.show(t("found.title"), |_| {}, move |a| vec![a.found_rows(&all, |a| a.hide_found())]);
+        self.teacher.offer = self.sheet();
+    }
+}
+
 /// Asks before a tool is downloaded, wherever it is first needed. True when it is here, or was downloaded just now. With
 /// `patient` it also waits for a download that goes on after the card was closed.
 pub async fn need(key: &str, patient: bool) -> bool {
     if on(|a| a.tools.has(key)) { return true }
-    if on(|a| a.tools.tool(key).is_none()) && (crate::app::list().await.is_err() || on(|a| a.tools.tool(key).is_none())) { on(|a| a.say(t("error.net"))); return false }
+    if on(|a| a.tools.tool(key).is_none()) && (crate::app::list().await.is_err() || on(|a| a.tools.tool(key).is_none())) { on(|a| a.say(t("error.site"))); return false }
     if on(|a| a.tools.has(key)) { return true }
     let (tell, told) = once::<()>();
     let k = key.to_string();

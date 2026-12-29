@@ -143,7 +143,7 @@ fn chat(app: &mut App) -> El {
         }
         let camera = app.round(id("photo add"), "camera", t("teacher.photo"), 44.0, None, |a| {
             let Some(f) = a.shell.clone().pick(true).into_iter().next() else { return };
-            a.go_on(async move { let d = away(move || std::fs::read(f).ok()).await; let s = match d { Some(d) => bring::small(d, 1024).await, None => None }; on(|a| match s { Some(s) => { a.chat.photo = s; a.ui.live = true } None => a.say(t("bring.bad")) }) });
+            a.go_on(async move { let d = away(move || std::fs::read(f).ok()).await; let s = match d { Some(d) => bring::small(d, 1600).await, None => None }; on(|a| match s { Some(s) => { a.chat.photo = s; a.ui.live = true } None => a.say(t("bring.bad")) }) });
         });
         let busy = answer.is_some();
         let some = busy || !app.chat.text.trim().is_empty() || !app.chat.photo.is_empty();
@@ -184,6 +184,8 @@ fn said(app: &mut App, m: &Rc<Message>, now: Option<Rc<Answer>>, i: usize) -> El
     if !m.error.borrow().is_empty() { kids.push(text(t(&format!("teacher.error.{}", m.error.borrow())), BODY, p.accent)) }
     let board = m.board.borrow().clone();
     if let Some(b) = board { kids.push(app.board(id(("said", Rc::as_ptr(&b) as usize)), &b, None)) }
+    let found = m.found.borrow().clone();
+    if !found.is_empty() { kids.push(app.found_rows(&found, |_| {})) }
     match now {
         Some(a) => if *a.state.borrow() == "working" { kids.push(app.fine(t(&format!("did.{}", a.doing.borrow())))) },
         None if !s.is_empty() => {

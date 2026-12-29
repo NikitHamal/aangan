@@ -4,6 +4,7 @@ import { place } from './net.js';
 import * as tools from './tools.js';
 import { chunks, langOf, paragraphs, short, titleOf, typed } from '../engine/shared/page.js';
 import { article } from '../engine/shared/article.js';
+import { front } from '../engine/shared/online.js';
 import { corners, flatten, jpeg } from './scan.js';
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -79,17 +80,30 @@ async function readNow(doc, n, onPicture, onLines) {
   await docs.save(doc);
   return page;
 }
+/** Files of any kind that can be read. Several photos become one document. Gives the last one. */
+export async function files(all) {
+  if (all.length && all.every(f => /^image\//.test(f.type))) return photos(all);
+  let doc = null;
+  for (const f of all) doc = /pdf$/i.test(f.type || f.name) ? await fromPdf(f) : /^image\//.test(f.type) ? await photos([f]) : await text(f.name.replace(/\.\w+$/, ''), await f.text());
+  return doc;
+}
 export const nameOf = doc => doc.title || today();
 
-/** An article: the site around it is left out. A web page may not read other sites, so this site's own small service fetches it. */
-export async function link(address) {
+/** A web page may not read other sites, so this site's own small service fetches the page. Wikipedia lets itself be read. */
+const ask = url => { if (/^https:\/\/\w+\.wikipedia\.org\/.*origin=\*/.test(url)) return fetch(url, { referrerPolicy: 'no-referrer' }); const to = new URL('api/page', place.base); to.searchParams.set('u', url); return fetch(to); };
+/** The text at each of these places, or '' where nothing answered in time: core/js/online.js says which. */
+export const gather = places => Promise.all(places.map(async p => {
+  for (const url of [p.url, p.or]) if (url) try { const text = await Promise.race([ask(url).then(r => (r.ok ? r.text() : '')), new Promise(r => setTimeout(r, 12000, ''))]); if (text) return { name: p.name, url, text: text.slice(0, 4e5) }; } catch (e) { console.warn(e); }
+  return { name: p.name, url: p.url, text: '' };
+}));
+/** An article: the site around it is left out. With onFront, a page that only leads to articles gives its headlines to that, and makes no document. */
+export async function link(address, onFront) {
   let url; try { url = new URL(/^https?:\/\//i.test(address) ? address : 'https://' + address).href; } catch { throw new Error('nolink'); }
-  const ask = new URL('api/page', place.base);
-  ask.searchParams.set('u', url);
-  const r = await fetch(ask);
+  const r = await ask(url);
   if (!r.ok) throw new Error('nolink');
   if (/pdf/.test(r.headers.get('Content-Type') || '')) return fromPdf(new File([await r.blob()], decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()) || 'file.pdf'));
-  const found = article(await r.text());
+  const html = await r.text(), list = onFront && front(html, url), found = !list && article(html);
+  if (list) { onFront(list); return null; }
   if (!found) throw new Error('empty');
   return docs.add({ title: short(found.title), from: 'link', source: url, pages: chunks(found.paras.map(t => ({ t }))).map(paras => ({ paras, state: 'read' })) });
 }

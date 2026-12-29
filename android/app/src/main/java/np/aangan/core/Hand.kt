@@ -6,6 +6,8 @@ import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -17,6 +19,7 @@ import np.aangan.ui.Lead
 import np.aangan.ui.Look
 import np.aangan.ui.Overlay
 import np.aangan.ui.canTranslate
+import np.aangan.ui.hideFound
 import np.aangan.ui.need
 import org.json.JSONArray
 import org.json.JSONObject
@@ -99,6 +102,23 @@ object Hand {
         return Base64.encodeToString(ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 76, it) }.toByteArray(), Base64.NO_WRAP)
     }
 
+    /** Makes sure that one of our own models is here, or says honestly why not. */
+    private suspend fun own(id: String) {
+        if (Tools.has(id)) return
+        try { Tools.list() } catch (_: java.io.IOException) { throw Sorry("It could not be downloaded: the site that Aangan downloads from does not answer. Tell the reader that, and help without it.") }
+        if (!need(id)) throw Sorry("It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.")
+    }
+    /** Puts a question with one button to the reader. */
+    private suspend fun ask(title: String, label: String, icon: String): Boolean {
+        val yes = CompletableDeferred<Boolean>()
+        Overlay.show(title, { yes.complete(false) }) { close -> androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(10f))) { Button(label, look = Look.gold, icon = icon) { yes.complete(true); close() }; Button(t("cancel"), onClick = close) } }
+        return yes.await()
+    }
+    /** What was found last, so that one can be opened by its number. */
+    private var offered = emptyList<JSONObject>()
+    private fun offer(r: JSONObject, hands: Hands) = r.also { it.optJSONArray("results")?.let { a -> offered = a.objects(); hands.found(offered) } }
+    private suspend fun paras(text: String) = (Tools.ask("typed", text) as JSONArray).objects().map { it.getString("t") }
+
     /** Uses a tool. Always answers, also when something went wrong. */
     suspend fun act(name: String, o: JSONObject, hands: Hands): Result = try { use(name, o, hands).let { it as? Result ?: Result(it) } } catch (e: CancellationException) { throw e } catch (e: Sorry) { Result(obj("error" to e.message)) } catch (e: Exception) { android.util.Log.w("aangan", e); Result(obj("error" to "It did not work.")) }
 
@@ -125,11 +145,70 @@ object Hand {
         "show" -> { val p = onScreen(); if (p.show(para(p, o), o.optString("words"))) "Marked." else "Marked the paragraph. Those words are not in it." }
         "read_aloud" -> if (o.optBoolean("stop")) { page?.stop(); "Stopped." } else {
             val p = onScreen(); val from = para(p, o, "from")
-            if (!need("voice")) "The reader did not download the voice." else if (hands.hold { p.hear(from, o.optBoolean("only")) }) "Done." else "It was stopped."
+            own("voice"); if (hands.hold { p.hear(from, o.optBoolean("only")) }) "Done." else "It was stopped."
         }
         "translate_page" -> { val p = onScreen(); val on = o.optBoolean("on"); p.both(on); if (on) obj("translations" to JSONArray(p.doc.pages[p.n].paras.map { it.tr.orEmpty() })) else "Hidden." }
         "new_page" -> { val d = Bring.text(o.getString("title"), o.getString("text")); Nav.go(Route.Pages); Nav.go(Route.Read(d.id)); about(d, 0) }
-        "open_link" -> { var d: Doc? = null; if (!opening { Bring.link(app, o.getString("address")).also { d = it } }) throw Sorry("This address could not be read."); about(d!!, 0).put("paragraphs", numbered(d!!.pages[0], 4000)) }
+        "find_online" -> offer(Tools.ask("found", o, Bring.gather(app, Tools.ask("places", o) as JSONArray)) as JSONObject, hands)
+        "open_link" -> {
+            val n = o.optInt("result")
+            val to = (if (n > 0) offered.getOrNull(n - 1)?.getString("address") else o.optString("address")).orEmpty().ifEmpty { throw Sorry(if (n > 0) "There are ${offered.size} results. Use find_online first." else "Give an address or the number of a result.") }
+            var d: Doc? = null; var front: JSONObject? = null; var why = ""
+            if (!opening { try { Bring.link(app, to) { front = it }.also { d = it } } catch (e: BringError) { why = e.kind; throw e } } && front == null) throw Sorry(if (why == "empty") "The page came, but there is no article on it that can be read." else "This address did not answer.")
+            front?.let { offer(it, hands).put("note", "This page only leads to articles. These are its headlines; open one of them.") } ?: run { hideFound(); about(d!!, 0).put("paragraphs", numbered(d!!.pages[0], 4000)) }
+        }
+        "scan" -> {
+            own("eye")
+            val seen = hands.picture()
+            val d = if (seen != null) withContext(Dispatchers.Default) { Bring.shot(Bring.flatten(seen, Bring.corners(seen))) }.let { Bring.shots(listOf(it)) }
+                else { val uri = if (ask(t("ask.photo"), t("ask.choose"), "image")) np.aangan.Ask.picture() else null; if (uri == null) return "The reader chose no photo."; try { Bring.files(app, listOf(uri))!! } catch (_: BringError) { throw Sorry("This file could not be read.") } }
+            Bring.read(d, 0)
+            if (d.pages[0].paras.isEmpty()) { Docs.remove(d); throw Sorry("No print could be read in the picture. Ask them to come closer, hold still and use more light.") }
+            // While the camera is on the call stays on the screen, or the camera would close
+            val stay = seen != null && hands.live
+            if (stay) last = d.id to 0 else { Nav.go(Route.Pages); Nav.go(Route.Read(d.id)) }
+            about(d, 0).put("paragraphs", numbered(d.pages[0])).also { if (stay) it.put("note", "It is kept as a page. open_page shows it.") }
+        }
+        "add_file" -> {
+            val files = if (ask(t("ask.file"), t("ask.choose"), "file")) np.aangan.Ask.files() else emptyList()
+            var d: Doc? = null
+            if (files.isEmpty()) "The reader chose nothing." else if (!opening { Bring.files(app, files).also { d = it } }) throw Sorry("This file could not be read.")
+            else about(d!!, 0).also { if (d!!.pages[0].read) it.put("paragraphs", numbered(d!!.pages[0], 4000)) else it.put("note", "It is open. read_page gives its text.") }
+        }
+        "say" -> {
+            own("voice")
+            val all = paras(cut(o.getString("text"), 3000)).flatMap { (Tools.ask("read", it) as JSONArray).objects() }
+            if (all.isEmpty()) throw Sorry("There was nothing to say.")
+            val rate = if (o.optBoolean("slow") || State.slow) .8f else 1f
+            // The next sentence is made while this one is heard
+            hands.hold { coroutineScope {
+                fun make(i: Int) = all.getOrNull(i)?.let { s -> async { Tools.say(s.getString("text"), s.getString("lang"), rate) } }
+                var next = make(0)
+                for (i in all.indices) { val now = next!!.await(); next = make(i + 1); Sound.play(now.pcm, 24000) }
+            } }
+            "Said."
+        }
+        "listen" -> {
+            own("ear"); Tools.warm("ear")
+            val wave = hands.listen() as? FloatArray ?: throw Sorry("The microphone is off or not allowed. Ask the reader to turn it on.")
+            val words = (Tools.ask("words", o.optString("expected")) as JSONArray).strings()
+            val r = if (wave.size > 5000) Tools.follow(wave, words.joinToString(" ").replace('\u00a0', ' ')) else null
+            if (r == null || r.text.isEmpty()) "Nothing could be heard." else obj("heard" to r.text).also { x -> if (words.isNotEmpty()) (Tools.ask("matched", JSONArray(words), JSONArray(r.words.toList())) as JSONObject).let { m -> x.put("clear", m.get("clear")).put("not_clear", m.get("not_clear")) } }
+        }
+        "translate_text" -> {
+            val text = o.getString("text")
+            val from = Tools.ask("langOf", text) as String
+            if (Translate.way(from) == null) {
+                try { Tools.list() } catch (_: java.io.IOException) { throw Sorry("The translator could not be downloaded: the site that Aangan downloads from does not answer. Translate it yourself and say so.") }
+                if (!canTranslate(from)) throw Sorry("The reader chose no way to translate. Translate it yourself and say so.")
+            }
+            obj("translation" to paras(cut(text, 4000)).map { Translate.paragraph(it, Tools.ask("langOf", it) as String) }.joinToString("\n\n"))
+        }
+        "to_nepali" -> { own("keys"); obj("nepali" to cut(o.getString("text"), 2000).split('\n').map { if (it.isBlank()) "" else Tools.convert(it) }.joinToString("\n")) }
+        "camera" -> if (!o.optBoolean("on")) { hands.camera(false); "The camera is off." }
+            else if (!ask(t("ask.camera"), t("ask.camera.on"), "camera")) "The reader kept the camera off."
+            else if (!np.aangan.Ask.allow(android.Manifest.permission.CAMERA)) "The camera is not allowed."
+            else { if (Nav.now != Route.Call) Nav.go(Route.Call); if (hands.camera(true)) "The camera is on. A picture comes to you every second." else "The camera could not be opened." }
         "note" -> { val (d, n) = which(o); val p = d.pages[n]; p.note = if (o.optBoolean("add") && p.note.isNotEmpty()) p.note + "\n" + o.getString("text") else o.getString("text"); Docs.save(d); "Written." }
         "correct" -> { val p = onScreen(); val i = para(p, o); val pg = p.doc.pages[p.n]; val fresh = (Tools.ask("typed", o.getString("text")) as JSONArray).objects().mapIndexed { k, x -> Para(x.getString("t"), if (k == 0) pg.paras[i].box else null) }; pg.paras = pg.paras.take(i) + fresh + pg.paras.drop(i + 1); Docs.save(p.doc); p.redraw(); "Corrected." }
         "look_up" -> {
@@ -147,7 +226,7 @@ object Hand {
             }
             else -> if (Jobs.list.isEmpty()) "Nothing is running." else { Jobs.list.toList().forEach { when (what) { "pause" -> it.pause(); "continue" -> it.resume(); "cancel" -> it.cancel() } }; running() }
         }
-        "get_tool" -> { val id = o.getString("tool"); if (id !in tools) throw Sorry("There is no such tool."); if (need(id)) "Downloaded." else "The reader closed it. It may still be downloading." }
+        "get_tool" -> { val id = o.getString("tool"); if (id !in tools) throw Sorry("There is no such tool."); own(id); "Downloaded." }
         "set" -> {
             val v = o.getString("value").lowercase(); val on = v in listOf("on", "true", "yes")
             when (o.getString("setting")) {

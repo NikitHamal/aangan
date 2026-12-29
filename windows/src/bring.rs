@@ -1,7 +1,7 @@
 //! The ways in: photos, a PDF, a link, or text. Each makes a document. Reading print waits until a page is opened.
 use crate::{app::App, docs::{Doc, Fresh, Page, Para}, net::{request, Ask}, pdf, task::{away, on}, tools::{self, ask}, ui::{image, parts::need}};
 use serde_json::{json, Value};
-use std::{path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 /// What went wrong: bad, empty or nolink, which name the message for the reader. "" when they closed the question.
 pub type Wrong = &'static str;
@@ -93,8 +93,26 @@ pub async fn read(doc: &Rc<Doc>, n: usize, seen: &dyn Fn(), line: &dyn Fn(usize,
 /// What reading a page of this document needs and does not have.
 pub fn lacks(a: &App, doc: &Doc) -> Option<&'static str> { if doc.from == "pdf" && !a.tools.has("pdf") { Some("pdf") } else if !a.tools.has("eye") { Some("eye") } else { None } }
 
-/// An article, without the site around it.
-pub async fn link(address: &str) -> Result<Rc<Doc>, Wrong> {
+/// The text at each of these places, or an empty one where nothing answered in time: core/js/online.js says which.
+pub async fn gather(places: Value) -> Value {
+    away(move || {
+        let all: Vec<_> = places.as_array().cloned().unwrap_or_default().into_iter().map(|p| std::thread::spawn(move || {
+            for k in ["url", "or"] {
+                let Some(url) = p[k].as_str() else { continue };
+                let mut all = vec![];
+                let r = request(&Ask { url, headers: &[("Accept", "text/html,application/rss+xml,application/xml,*/*;q=0.5")], wait: 7, ..Ask::default() }, &mut |code, b| { all.extend_from_slice(b); code == 200 && all.len() < 3_000_000 });
+                if let Ok(r) = r { if r.code == 200 && !all.is_empty() { return json!({"name": p["name"], "url": url, "text": decode(&r.kind, &all).chars().take(200_000).collect::<String>()}) } }
+            }
+            json!({"name": p["name"], "url": p["url"], "text": ""})
+        })).collect();
+        all.into_iter().filter_map(|t| t.join().ok()).collect::<Vec<Value>>().into()
+    }).await
+}
+
+pub async fn link(address: &str) -> Result<Rc<Doc>, Wrong> { reach(address, None).await }
+/// An article, without the site around it. With `front`, a page that only leads to articles puts its headlines there, and makes
+/// no document.
+pub async fn reach(address: &str, front: Option<&RefCell<Value>>) -> Result<Rc<Doc>, Wrong> {
     let s = address.trim();
     let low = s.to_lowercase();
     let url = if low.starts_with("http://") || low.starts_with("https://") { s.to_string() } else { format!("https://{s}") };
@@ -105,7 +123,9 @@ pub async fn link(address: &str) -> Result<Rc<Doc>, Wrong> {
         r.ok().filter(|r| r.code == 200 && !big).map(|r| (r.kind, all))
     }).await.ok_or("nolink")?;
     if d.starts_with(b"%PDF-") { let name = unquoted(url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("")); return book(d, &name).await }
-    let found = ask("article", json!([decode(&kind, &d)])).await;
+    let body = decode(&kind, &d);
+    if let Some(f) = front { let v = ask("front", json!([body, url])).await; if !v.is_null() { *f.borrow_mut() = v; return Err("") } }
+    let found = ask("article", json!([body])).await;
     if found["paras"].as_array().map_or(true, Vec::is_empty) { return Err("empty") }
     let paras: Vec<Value> = tools::list(&found["paras"]).into_iter().map(|t| json!({"t": t})).collect();
     let (title, pages) = (short(found["title"].as_str().unwrap_or("")).await, pages_of(paras.into()).await);

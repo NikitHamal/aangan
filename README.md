@@ -26,7 +26,7 @@ The curriculum already exists, on paper and in PDFs. Many students cannot use it
 - **Listens.** Read a sentence back and see which words were heard. There is no grade.
 - **Writes Nepali.** Type `hamro gaun` for हाम्रो गाउँ, or speak.
 - **Works in the background.** Reading and translating a whole book go on while you do something else, and can be paused or cancelled.
-- **Has a teacher to call, if you want one.** Habre, a red panda, talks with you, opens your pages, points at the words and works on a board. This part is optional and uses Google Gemini with an adult's own free key: [docs/teacher.md](docs/teacher.md).
+- **Has a teacher to call, if you want one.** Habre, a red panda, talks with you, opens your pages, finds the news, listens to you read, points at the words and works on a board. This part is optional and uses Google Gemini with an adult's own free key: [docs/teacher.md](docs/teacher.md).
 
 ## The tools
 

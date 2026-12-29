@@ -16,6 +16,16 @@ const open = async (b, name, state = ready, more = {}) => {
   return p;
 };
 
+/** Writes a sentence in Sakhiya's voice as the microphone of another browser. */
+async function spoken(p, wav) {
+  fs.writeFileSync(wav, Buffer.from(await p.evaluate(async said => {
+    const tools = await import('/js/tools.js'), { toWav } = await import('/js/sound.js');
+    await tools.get('voice');
+    const { wav, rate } = await tools.say(said, 'ne', .95), out = new Float32Array(rate * 7);
+    out.set(wav, rate);
+    return [...toWav(out, rate)];
+  }, SAID)));
+}
 const tests = {
   async start(b) {
     const p = await open(b, 'start', null);
@@ -95,13 +105,7 @@ const tests = {
   async speaking() {
     // Sakhiya reads a sentence; that sound is then the microphone of a second browser
     const wav = path.join(tmp, 'mic.wav'); let b = await chromium.launch(), p = await open(b, 'voice');
-    fs.writeFileSync(wav, Buffer.from(await p.evaluate(async said => {
-      const tools = await import('/js/tools.js'), { toWav } = await import('/js/sound.js');
-      await tools.get('voice');
-      const { wav, rate } = await tools.say(said, 'ne', .95), out = new Float32Array(rate * 7);
-      out.set(wav, rate);
-      return [...toWav(out, rate)];
-    }, SAID)));
+    await spoken(p, wav);
     await b.close();
     b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`] });
     p = await open(b, 'speaking', ready, { permissions: ['microphone', 'camera'] });
@@ -131,7 +135,10 @@ const tests = {
       if (last[0].functionResponse) return [{ text: 'It is about **rain**.\n\n- clouds\n- rivers' }];
       return [{ text: 'Let me look. ' }, { functionCall: { name: 'list_pages', args: { search: 'cloud' } }, thoughtSignature: 'S' }, { functionCall: { name: 'board', args: { title: 'Rain', lines: '1. The sun warms the sea\n2. Clouds form\n! Rain falls', drawing: 'gold circle 20 14 8\nblue curve 0 50 25 40 50 50\narrow 40 44 60 20\ntext 60 14 cloud' } } }, { functionCall: { name: 'draw', args: { kind: 'cycle', rows: '(sun) Sun warms the sea -> (water) Vapour rises -> (cloud) Clouds form -> (rain) Rain falls' } } }];
     } });
-    const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+    const wav = path.join(tmp, 'say.wav');
+    const film = path.join(tmp, 'page.mjpeg'), one = fs.readFileSync(path.join(__dirname, '../web/art/sample.jpg')); fs.writeFileSync(film, Buffer.concat([one, one, one, one]));  // a printed page lies in front of the camera
+    let b = await chromium.launch(), first = await open(b, 'say'); await spoken(first, wav); await b.close();
+    b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, `--use-file-for-fake-video-capture=${film}`] });
     const p = await open(b, 'teacher', ready, { permissions: ['microphone', 'camera', 'clipboard-write'], viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1 }), shot = async n => { if (shots) { await wait(700); await p.screenshot({ path: `${shots}/${n}.png` }); } };
     await p.addInitScript(([live, chat]) => { self.AANGAN_LIVE = live; self.AANGAN_CHAT = chat; }, [g.live, g.chat]);
     let good = false;
@@ -154,7 +161,7 @@ const tests = {
         await p.fill('.composer textarea', 'too much'); await p.click('.composer .send'); await p.waitForSelector('.msg .wrong');
       });
       await shot('t4-chat');
-      const did = async (name, args) => { const id = g.say.use(name, args); for (let i = 0; i < 150; i++) { const r = g.seen.tools.find(x => x.id === id); if (r) return r.response.result; await wait(100); } throw new Error('no answer from ' + name); };
+      const did = async (name, args) => { const id = g.say.use(name, args); for (let i = 0; i < 400; i++) { const r = g.seen.tools.find(x => x.id === id); if (r) return r.response.result; await wait(100); } throw new Error('no answer from ' + name); };
       await step('a call: speaking, the board, writing', async () => {
         await p.click('.button.ring'); await p.waitForSelector('.call-view'); for (let i = 0; i < 50 && !g.seen.texts.length; i++) await wait(100);
         assert.equal(g.seen.setups.length, 1); await wait(600); assert(g.seen.sound > 3, 'the microphone is sent');
@@ -183,6 +190,26 @@ const tests = {
         const gone = did('delete_page', {}); await p.click('.sheet .actions .button >> nth=1'); assert.equal(await gone, 'The reader kept it.');
         const made = await did('new_page', { title: 'Summary', text: 'One.\n\nTwo.' }); assert.equal(made.title, 'Summary');
         await did('go', { screen: 'words' }); assert(await p.isVisible('#dock .talk'));
+      });
+      await step('Habre uses our own voice, ear, reader and translator', async () => {
+        const get = async (name, args, n = 1) => { const r = did(name, args); for (let i = 0; i < n; i++) { await p.waitForSelector('.sheet .gold', { timeout: 15000 }); await p.click('.sheet .gold'); await p.waitForSelector('.sheet', { state: 'detached', timeout: 90000 }); } return r; };
+        assert.equal(await get('say', { text: 'नमस्ते। Good morning.' }), 'Said.');
+        await did('go', { screen: 'pages' }); const sent = g.seen.sound, r = await get('listen', { expected: SAID }); assert(r.heard && r.clear, JSON.stringify(r)); assert(r.clear.split(/\s+/).every(w => SAID.includes(w)), r.clear);  // the recording goes round, so any part of it may be heard
+         assert(g.seen.sound - sent < 260, 'our ear listens, not Google');
+        assert.match((await get('to_nepali', { text: 'mero ghar' })).nepali, /घर/);
+        await p.route('**/api/page?*', q => { const u = new URL(q.request().url()).searchParams.get('u'); const item = (t, n) => `<item><title>${t}</title><link>https://paper.example/news/${n}</link><pubDate>Tue, 29 Dec 2026 20:4${n}:06 +0545</pubDate></item>`;
+          if (/setopati/.test(u)) return q.fulfill({ contentType: 'application/rss+xml; charset=utf-8', body: `<rss><channel>${item('धनगढीका विद्यालयमा नयाँ पुस्तकालय', 1)}${item('नदीमा नयाँ पुल', 2)}</channel></rss>` });
+          if (/paper\.example\/news/.test(u)) return q.fulfill({ contentType: 'text/html; charset=utf-8', body: `<title>पुस्तकालय</title><article><h1>नयाँ पुस्तकालय</h1>${'<p>धनगढीका पाँच विद्यालयमा नयाँ पुस्तकालय खोलिएको छ। विद्यार्थीहरूले किताब घर लैजान पाउँछन्।</p>'.repeat(3)}</article>` });
+          if (/paper\.example/.test(u)) return q.fulfill({ contentType: 'text/html', body: Array.from({ length: 14 }, (_, i) => `<a href="/news/${i}">A headline long enough to read ${i}</a>`).join('') });
+          return q.fulfill({ contentType: 'text/plain', body: '' }); });
+        const news = await did('find_online', { from: 'news', about: 'विद्यालय', language: 'ne' }); assert.equal(news.results.length, 1); await p.waitForSelector('.sheet .found button'); await shot('t8-found');
+        const page = await did('open_link', { result: 1 }); assert.match(page.paragraphs[0].text, /पुस्तकालय/); assert(!await p.isVisible('.sheet')); assert.match((await did('open_link', { result: 9 })).error, /1 results/);
+        assert.equal((await did('open_link', { address: 'paper.example' })).results.length, 14); await p.click('.sheet .found button >> nth=1'); await p.waitForSelector('.sheet', { state: 'detached' }); await wait(600); await p.waitForFunction(() => /घर लैजान/.test(document.querySelector('.para')?.textContent));
+        const file = did('add_file', {}), chooser = p.waitForEvent('filechooser'); await p.waitForSelector('.sheet .gold'); await shot('t8-file'); await p.click('.sheet .gold'); await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('My own notes.') }); assert.equal((await file).paragraphs[0].text, 'My own notes.');
+        const cam = did('camera', { on: true }); await p.waitForSelector('.sheet .gold'); await shot('t8-camera'); await p.click('.sheet .gold'); assert.match(await cam, /camera is on/); await wait(500);
+        const live = await get('scan', {}); assert.match(JSON.stringify(live.paragraphs), /पोखरी/); assert.match(live.note, /open_page/); assert(await p.isVisible('.eye video')); assert.equal(await did('camera', { on: false }), 'The camera is off.');
+        const photo = did('scan', {}), chooser2 = p.waitForEvent('filechooser'); await p.click('.sheet .gold'); await (await chooser2).setFiles(path.join(__dirname, '../web/art/sample.jpg')); const read = await photo; assert(read.paragraphs.length > 1, JSON.stringify(read)); await wait(600); await shot('t8-scan');
+        const translated = did('translate_text', { text: 'Water is life.' }); await p.click('.sheet >> text=On this device'); await p.click('.sheet .gold'); assert.match((await translated).translation, /पानी|जल/);
       });
       await step('a lost connection comes back, and the call ends', async () => {
         g.say.drop(); for (let i = 0; i < 80 && g.seen.setups.length < 2; i++) await wait(100);

@@ -1,8 +1,8 @@
 //! What the teacher does in the app when it uses a tool. The names and their meaning stand in core/js/teacher.js. Deleting and
 //! downloading always ask the reader.
-use crate::{app::*, bring, docs::*, screens::{read::Reading, pages, words}, store::*, task::*, teacher::{hang_up, Call, Message}, tools::{self, ask, lang_of}, ui::{board::Board, kit::Btn, parts::{can_translate, need}, *}, work};
+use crate::{app::*, bring, docs::*, screens::{read::Reading, pages, words}, store::*, task::*, teacher::{hang_up, Call, Message}, tools::{self, ask, lang_of}, translate, ui::{board::Board, kit::Btn, parts::{can_translate, need}, *}, work};
 use serde_json::{json, Value};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
 /// The conversation a tool is used in.
 pub struct Hands { pub call: Option<Rc<Call>>, pub reply: Option<Rc<Message>> }
@@ -60,6 +60,66 @@ async fn on_screen(o: &Value) -> Result<Rc<Reading>, Sorry> {
 }
 fn para(p: &Reading, o: &Value, k: &str) -> Result<usize, Sorry> { let all = p.doc.at(p.n()).paras().len() as i64; let i = if o[k].is_null() { 1 } else { int(o, k) }; if i < 1 || i > all { Err(format!("The page has {all} paragraphs.")) } else { Ok(i as usize - 1) } }
 
+impl Hands {
+    /// Whether the call or the answer still goes on.
+    fn alive(&self, a: &App) -> bool { match (&self.call, &self.reply) { (Some(c), _) => crate::teacher::going(a, c), (_, Some(m)) => a.teacher.answer.as_ref().is_some_and(|x| Rc::ptr_eq(&x.reply, m)), _ => true } }
+    /// The app's own voice speaks or its own ear listens: Habre finishes what he says, and the microphone waits, or he would hear it.
+    async fn hold(&self) -> Option<Finally<impl FnMut()>> {
+        let c = self.call.clone()?;
+        c.held.set(c.held.get() + 1);
+        let (x, y) = (c.clone(), c);
+        let f = Finally(move || y.held.set(y.held.get() - 1));
+        until(20000.0, move |_| !x.sounding.get()).await;
+        Some(f)
+    }
+    /// What the reader says, as samples of 16 kHz for our own ear.
+    async fn listen(&self) -> Result<Vec<f32>, Sorry> {
+        const OFF: &str = "The microphone is off or not allowed. Ask the reader to turn it on.";
+        if let Some(c) = &self.call {
+            if c.muted.get() { return Err(OFF.into()) }
+            let _held = self.hold().await;
+            *c.ear.borrow_mut() = Some(crate::teacher::Ear::default());
+            let x = c.clone();
+            until(24000.0, move |a| !crate::teacher::going(a, &x) || x.ear.borrow().as_ref().map_or(true, |e| e.over)).await;
+            let r = c.ear.borrow_mut().take();
+            return Ok(r.map(|e| e.all).unwrap_or_default())
+        }
+        let mic = crate::sound::Mic::default();
+        let (m, reply) = (mic.clone(), self.reply.clone());
+        on(|a| a.tasks.start(async move { let h = Hands { call: None, reply }; until(24000.0, move |a| !h.alive(a)).await; m.stop() }));
+        away(move || crate::sound::record(&mic, true, 22)).await.ok_or_else(|| OFF.into())
+    }
+    /// What the camera sees, or the photo that was sent last, as JPEG.
+    async fn picture(&self) -> Option<Vec<u8>> {
+        let Some(c) = self.call.clone() else { return on(|a| (!a.teacher.shown.is_empty()).then(|| crate::net::from_base64(&a.teacher.shown))) };
+        if !c.camera.get() { return None }
+        c.full.borrow_mut().take();
+        c.want.store(true, std::sync::atomic::Ordering::Relaxed);
+        let x = c.clone();
+        until(4000.0, move |_| x.full.borrow().is_some() || !x.camera.get()).await;
+        let r = c.full.borrow_mut().take();
+        r
+    }
+    fn found(&self, all: &[Value]) { on(|a| { if let Some(m) = &self.reply { *m.found.borrow_mut() = all.iter().take(8).cloned().collect(); a.ui.live = true } else { a.show_found(all.to_vec()) } }) }
+    fn offer(&self, r: Value) -> Answer { if let Some(l) = r["results"].as_array().filter(|l| !l.is_empty()) { on(|a| a.teacher.results = l.clone()); self.found(l) } Ok((r, String::new())) }
+}
+/// Makes sure that one of our own models is here, or says honestly why not.
+async fn mine(k: &str) -> Result<(), Sorry> {
+    if on(|a| a.tools.has(k)) { return Ok(()) }
+    if on(|a| a.tools.tool(k).is_none()) && crate::app::list().await.is_err() { return Err("It could not be downloaded: the site that Aangan downloads from does not answer. Tell the reader that, and help without it.".into()) }
+    if need(k, false).await { Ok(()) } else { Err("It is not downloaded yet: the reader closed the question, or the download did not finish. Without it this cannot be done.".into()) }
+}
+/// Puts a question with one button to the reader.
+async fn sure(title: &str, label: &'static str, mark: &'static str) -> bool {
+    let (tell, told) = once::<()>();
+    let yes = Rc::new(Cell::new(false));
+    let y = yes.clone();
+    on(|a| a.show(t(title), move |_| tell.tell(()), move |a| { let y = y.clone(); vec![row(10.0, vec![a.button(id("sure yes"), t(label), Btn::Gold, Some(mark), move |a| { y.set(true); a.close() }), a.button(id("sure no"), t("cancel"), Btn::Plain, None, |a| a.close())])] }));
+    told.await;
+    yes.get()
+}
+async fn paras(s: &str) -> Vec<String> { ask("typed", json!([s])).await.as_array().into_iter().flatten().filter_map(|x| x["t"].as_str().map(Into::into)).collect() }
+
 /// Uses a tool. Always answers, also when something went wrong. The second part is a picture, or empty.
 pub async fn act(name: &str, o: Value, hands: Hands) -> (Value, String) { match work(name, &o, &hands).await { Ok(r) => r, Err(e) => (json!({"error": e}), String::new()) } }
 
@@ -95,14 +155,91 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             if yes(o, "stop") { on(|a| if let Some(p) = a.page() { p.stop(a) }); return said("Stopped.") }
             let p = on_screen(&Value::Null).await?;
             let from = para(&p, o, "from")?;
-            if !need("voice", false).await { return said("The reader did not download the voice.") }
-            // The app's own voice speaks: the microphone waits, or the teacher would hear it
-            let _held = hands.call.as_ref().map(|c| { c.held.set(c.held.get() + 1); let c = c.clone(); Finally(move || c.held.set(c.held.get() - 1)) });
+            mine("voice").await?;
+            let _held = hands.hold().await;
             said(if p.hear_paragraph(from, yes(o, "only")).await { "Done." } else { "It was stopped." })
         }
         "translate_page" => { let p = on_screen(&Value::Null).await?; let both = yes(o, "on"); p.both(both).await; if both { ok(json!({"translations": p.doc.at(p.n()).paras().iter().map(|x| x.tr().unwrap_or_default()).collect::<Vec<_>>()})) } else { said("Hidden.") } }
         "new_page" => { let d = bring::text(text(o, "title"), text(o, "text")).await.map_err(|_| "There was no text.")?; on(|a| pages::show(a, &d, None)); ok(about(&d, 0)) }
-        "open_link" => { let d = pages::opening(bring::link(text(o, "address"))).await.ok_or("This address could not be read.")?; ok(with(about(&d, 0), json!({"paragraphs": numbered(&d.at(0), 4000)}))) }
+        "find_online" => { let all = bring::gather(ask("places", json!([o])).await).await; hands.offer(ask("found", json!([o, all])).await) }
+        "open_link" => {
+            let n = int(o, "result");
+            let to = if n > 0 { on(|a| a.teacher.results.get(n as usize - 1).map(|x| text(x, "address").to_string()).ok_or(format!("There are {} results. Use find_online first.", a.teacher.results.len())))? } else { text(o, "address").to_string() };
+            if to.is_empty() { return Err("Give an address or the number of a result.".into()) }
+            let (front, why) = (RefCell::new(Value::Null), Cell::new(""));
+            let d = pages::opening(async { let r = bring::reach(&to, Some(&front)).await; if let Err(e) = &r { why.set(e) } r }).await;
+            if !front.borrow().is_null() { return hands.offer(with(front.take(), json!({"note": "This page only leads to articles. These are its headlines; open one of them."}))) }
+            let d = d.ok_or(if why.get() == "empty" { "The page came, but there is no article on it that can be read." } else { "This address did not answer." })?;
+            on(|a| a.hide_found());
+            ok(with(about(&d, 0), json!({"paragraphs": numbered(&d.at(0), 4000)})))
+        }
+        "scan" => {
+            mine("eye").await?;
+            let seen = hands.picture().await;
+            let stay = seen.is_some() && hands.call.is_some();
+            let d = match seen {
+                Some(p) => bring::pictures(vec![p]).await,
+                None => { let f = if sure("ask.photo", "ask.choose", "image").await { on(|a| a.shell.clone().pick(true)) } else { vec![] }; if f.is_empty() { return said("The reader chose no photo.") } bring::files(f).await }
+            }.map_err(|_| "This file could not be read.")?;
+            let r = bring::read(&d, 0, &|| {}, &|_, _| {}).await;
+            if r != Ok(true) || d.at(0).paras().is_empty() { on(|a| a.docs.remove(&d)); return Err("No print could be read in the picture. Ask them to come closer, hold still and use more light.".into()) }
+            // While the camera is on the call stays on the screen, or the camera would close
+            on(|a| if stay { a.last = Some((d.id.clone(), 0)) } else { pages::show(a, &d, None) });
+            ok(with(about(&d, 0), json!({"paragraphs": numbered(&d.at(0), 9000), "note": stay.then_some("It is kept as a page. open_page shows it.")})))
+        }
+        "add_file" => {
+            let f = if sure("ask.file", "ask.choose", "file").await { on(|a| a.shell.clone().pick(false)) } else { vec![] };
+            if f.is_empty() { return said("The reader chose nothing.") }
+            let d = pages::opening(bring::files(f)).await.ok_or("This file could not be read.")?;
+            ok(with(about(&d, 0), if d.at(0).read.get() { json!({"paragraphs": numbered(&d.at(0), 4000)}) } else { json!({"note": "It is open. read_page gives its text."}) }))
+        }
+        "say" => {
+            mine("voice").await?;
+            let mut all = vec![];
+            for p in paras(&cut(text(o, "text"), 3000)).await { all.extend(ask("read", json!([p])).await.as_array().cloned().unwrap_or_default()) }
+            if all.is_empty() { return Err("There was nothing to say.".into()) }
+            let rate = if yes(o, "slow") || on(|a| a.state.slow) { 0.8 } else { 1.0 };
+            let _held = hands.hold().await;
+            // The next sentence is made while this one is heard
+            let make = |i: usize| { let (tell, told) = once(); if let Some(s) = all.get(i) { let (s, l) = (text(s, "text").to_string(), text(s, "lang").to_string()); on(|a| a.tasks.start(async move { if let Ok(x) = tools::say(&s, &l, rate).await { tell.tell(x) } })); } told };
+            let mut next = make(0);
+            for i in 0..all.len() {
+                let now = std::mem::replace(&mut next, make(i + 1)).await;
+                let Some(s) = now else { continue };
+                let p = crate::sound::play(s.pcm, 24000);
+                while p.at().is_some() { if !on(|a| hands.alive(a)) { return said("It was stopped.") } sleep(30.0).await }
+            }
+            said("Said.")
+        }
+        "listen" => {
+            mine("ear").await?;
+            let wave = hands.listen().await?;
+            let words = tools::list(&ask("words", json!([text(o, "expected")])).await);
+            let r = if wave.len() > 5000 { tools::follow(wave, words.join(" ").replace('\u{a0}', " ")).await.ok() } else { None };
+            let Some(r) = r.filter(|r| !r.text.is_empty()) else { return said("Nothing could be heard.") };
+            let m = if words.is_empty() { Value::Null } else { ask("matched", json!([words, r.words])).await };
+            ok(with(json!({"heard": r.text}), m))
+        }
+        "translate_text" => {
+            let from = lang_of(text(o, "text")).await;
+            if on(|a| translate::way(a, &from)).is_none() {
+                if on(|a| a.tools.tool(translate::tool(&from)).is_none()) && crate::app::list().await.is_err() { return Err("The translator could not be downloaded: the site that Aangan downloads from does not answer. Translate it yourself and say so.".into()) }
+                if !can_translate(&from, false).await { return Err("The reader chose no way to translate. Translate it yourself and say so.".into()) }
+            }
+            let mut out = vec![];
+            for p in paras(&cut(text(o, "text"), 4000)).await { out.push(translate::paragraph(&p, &lang_of(&p).await, &|_| {}).await.map_err(|_| "It could not be translated.")?) }
+            ok(json!({"translation": out.join("\n\n")}))
+        }
+        "to_nepali" => { mine("keys").await?; let mut out = vec![]; for l in cut(text(o, "text"), 2000).split('\n') { out.push(if l.trim().is_empty() { String::new() } else { tools::convert(l.into()).await? }) } ok(json!({"nepali": out.join("\n")})) }
+        "camera" => {
+            let Some(c) = hands.call.clone() else { return Err("There is no call.".into()) };
+            if !yes(o, "on") { on(|a| crate::screens::call::look(a, false)); return said("The camera is off.") }
+            if !sure("ask.camera", "ask.camera.on", "camera").await { return said("The reader kept the camera off.") }
+            on(|a| { if !matches!(&*a.view(), View::Call) { a.go(View::Call) } crate::screens::call::look(a, true) });
+            let x = c.clone();
+            until(6000.0, move |_| !x.camera.get() || !x.eye.borrow().is_empty()).await;
+            said(if c.camera.get() { "The camera is on. A picture comes to you every second." } else { "The camera could not be opened." })
+        }
         "note" => { on(|a| { let (d, n) = which(a, o)?; let p = d.at(n); { let mut x = p.note.borrow_mut(); if yes(o, "add") && !x.is_empty() { *x = format!("{x}\n{}", text(o, "text")) } else { *x = text(o, "text").into() } } a.docs.save(&d); a.ui.live = true; Ok::<(), Sorry>(()) })?; said("Written.") }
         "correct" => { let p = on_screen(&Value::Null).await?; let i = para(&p, o, "paragraph")?; p.replace(i, text(o, "text")).await; said("Corrected.") }
         "look_up" => {
@@ -118,7 +255,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             k @ ("read_all" | "translate_all") => { let (d, _) = on(|a| which(a, o))?; said(match whole(&d, k == "translate_all").await { None => "The reader did not download what this needs.", Some(true) => "Started. It goes on in the background.", Some(false) => "Nothing was left to do." }) }
             k => on(|a| { if a.works.list.is_empty() { return said("Nothing is running.") } for w in a.works.list.clone() { match k { "pause" => w.pause(true), "continue" => w.pause(false), "cancel" => w.cancel(a), _ => {} } } a.ui.live = true; ok(json!(running(a))) }),
         },
-        "get_tool" => { let k = text(o, "tool"); if !TOOLS.contains(&k) { return Err("There is no such tool.".into()) } said(if need(k, false).await { "Downloaded." } else { "The reader closed it. It may still be downloading." }) }
+        "get_tool" => { let k = text(o, "tool"); if !TOOLS.contains(&k) { return Err("There is no such tool.".into()) } mine(k).await?; said("Downloaded.") }
         "set" => {
             let v = o["value"].as_str().map_or_else(|| o["value"].to_string(), Into::into).to_lowercase();
             let is = matches!(v.as_str(), "on" | "true" | "yes");

@@ -86,19 +86,21 @@ fn who(app: &mut App, c: &Rc<Call>, size: f32, mood: &str) -> El {
 }
 
 /// Turns the camera on or off. The teacher gets a picture every second.
-fn camera(app: &mut App) {
+fn camera(app: &mut App) { let on = app.teacher.call.as_ref().is_some_and(|c| !c.camera.get()); look(app, on) }
+pub fn look(app: &mut App, yes: bool) {
     let Some(c) = app.teacher.call.clone() else { return };
-    if c.camera.replace(!c.camera.get()) { app.ui.live = true; return }
+    if c.camera.replace(yes) || !yes { app.ui.live = true; return }
     app.ui.live = true;
     app.go_on(async move {
         let (send, mut take) = queue();
-        let eye = Camera::open(move |f| send.send(f));
+        let eye = Camera::open(c.want.clone(), move |f| send.send(f));
         let mut n = 0;
         while c.camera.get() && on(|a| a.teacher.call.as_ref().is_some_and(|x| Rc::ptr_eq(x, &c))) {
             let Some(f) = take.next().await else { break };
             let Some(f) = f else { on(|a| a.say(t("camera.denied"))); break };
             n += 1;
             { let mut e = c.eye.borrow_mut(); if e.len() > 2 { e.remove(0); } e.push((n, f.small)) }
+            if f.full.is_some() { *c.full.borrow_mut() = f.full }
             if let Some(b) = f.large { c.picture(&b) }
             on(|a| { a.ui.pics.forget(&format!("eye/{}", n.saturating_sub(4))); a.ui.live = true });
         }

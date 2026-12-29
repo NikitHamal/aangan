@@ -24,19 +24,29 @@ impl Mic {
     pub fn loud(&self) -> f32 { f32::from_bits(self.loud.load(Relaxed)) }
 }
 
+/// Hears when somebody has finished: true after a pause that follows speech, or when nobody says anything.
+pub struct Ending { spoke: f32, quiet: f32, floor: f32 }
+impl Default for Ending { fn default() -> Ending { Ending { spoke: 0.0, quiet: 0.0, floor: 0.01 } } }
+impl Ending {
+    pub fn over(&mut self, part: &[f32]) -> bool {
+        let (loud, step) = ((part.iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt(), part.len() as f32 / 16000.0);
+        self.floor = (self.floor * (1.0 + step * 0.08)).min(loud.max(0.002));
+        if loud > (self.floor * 3.0).max(0.012) { self.spoke += step; self.quiet = 0.0 } else { self.quiet += step }
+        self.spoke > 0.5 && self.quiet > 1.4 || self.spoke < 0.2 && self.quiet > 12.0
+    }
+}
+
 /// Records 16 kHz mono until told to stop, `most` seconds pass, or, with `pause`, a silence follows speech. None without a microphone.
 pub fn record(mic: &Mic, pause: bool, most: usize) -> Option<Vec<f32>> {
     let mut all: Vec<f32> = Vec::new();
-    let (mut spoke, mut quiet, mut floor) = (0f32, 0f32, 0.01f32);
+    let mut ending = Ending::default();
     input(&mut |part| {
         let from = all.len();
         all.extend(part.iter().map(|v| f32::from(*v) / 32768.0));
         let loud = (all[from..].iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt();
-        let step = part.len() as f32 / 16000.0;
-        floor = (floor * 1.005).min(loud.max(0.002));
-        if loud > (floor * 3.0).max(0.012) { spoke += step; quiet = 0.0 } else { quiet += step }
+        let over = ending.over(&all[from..]);
         mic.loud.store((loud * 6.0).min(1.0).to_bits(), Relaxed);
-        !mic.stop.load(Relaxed) && all.len() < most * 16000 && !(pause && spoke > 0.5 && quiet > 1.4)
+        !mic.stop.load(Relaxed) && all.len() < most * 16000 && !(pause && over)
     })?;
     Some(all)
 }
@@ -240,9 +250,15 @@ pub static VOICE: std::sync::Mutex<Option<Vec<i16>>> = std::sync::Mutex::new(Non
 pub static PACE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 #[cfg(not(windows))]
 fn input(take: &mut dyn FnMut(&[i16]) -> bool) -> Option<()> {
-    let voice = VOICE.lock().unwrap().clone()?;
-    let mut parts = voice.chunks(1024);
-    loop { std::thread::sleep(std::time::Duration::from_millis(PACE.load(Relaxed))); if !take(parts.next().unwrap_or(&[0; 1024])) { return Some(()) } }
+    let mut voice = VOICE.lock().unwrap().clone()?;
+    let mut at = 0;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(PACE.load(Relaxed)));
+        // Something new to say, while the microphone stays open
+        if at >= voice.len() { if let Some(v) = VOICE.lock().unwrap().as_ref().filter(|v| v.len() != voice.len()) { voice = v.clone(); at = 0 } }
+        if !take(voice.get(at..(at + 1024).min(voice.len())).filter(|p| !p.is_empty()).unwrap_or(&[0; 1024])) { return Some(()) }
+        at += 1024;
+    }
 }
 #[cfg(not(windows))]
 fn stream(next: &mut dyn FnMut(&mut [i16; STEP], usize) -> Turn) {
