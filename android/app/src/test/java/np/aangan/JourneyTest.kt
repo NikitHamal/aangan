@@ -64,7 +64,7 @@ class JourneyTest {
 
     /** Every screen, with the small downloads, on one shape of device. */
     private fun journey(tag: String) {
-        shot("$tag-1-hello"); tap(t("hello.start")); shot("$tag-2-two"); tap(t("next")); shot("$tag-3-first"); tap(t("four.sample"))
+        shot("$tag-1-hello"); tap(t("hello.start")); shot("$tag-2-two"); tap(t("next")); shot("$tag-3-essentials"); assertTrue(there(t("three.get"))); tap(t("three.skip")); shot("$tag-3-first"); tap(t("four.sample"))
         wait("the sample page") { Nav.now is Route.Read && there("घामले तताएपछि", true) }; shot("$tag-4-read")
         press(t("page.menu")); shot("$tag-5-more"); assertTrue(there(t("page.rename"))); rule.runOnUiThread { Overlay.clear() }
         press(t("page.note").let { _ -> t("close") }); wait("home") { Nav.now == Route.Pages }; shot("$tag-6-pages")
@@ -76,7 +76,7 @@ class JourneyTest {
         rule.runOnUiThread { Nav.go(Route.Words) }; wait("my words") { there("घर") }; shot("$tag-9-words")
         rule.onNode(hasSetTextAction()).performTextInput("water"); wait("results") { there("पानी") }; shot("$tag-10-search")
         rule.runOnUiThread { Nav.go(Route.Practise) }; tap(t("words.show")); shot("$tag-11-practise"); tap(t("words.yes")); wait("the end") { there(t("words.over")) }; assertTrue(Words.due().isEmpty())
-        rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }; shot("$tag-12-settings")
+        rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }; assertTrue(there(t("tools.essentials"))); shot("$tag-12-settings")
         rule.runOnUiThread { Words.remove("घर"); Tools.remove("dict") }; for (d in Docs.list) runBlocking { Docs.remove(d) }
     }
 
@@ -85,7 +85,7 @@ class JourneyTest {
     @Test @Config(sdk = [34], qualifiers = "w340dp-h600dp-night-xhdpi") fun smallDark() = journey("small")
     /** Android 5, where Robolectric cannot draw, so without pictures. */
     @Test @Config(sdk = [21], qualifiers = "w320dp-h568dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.LEGACY) fun old() {
-        tap(t("hello.start")); tap(t("next")); tap(t("four.own")); wait("home") { Nav.now == Route.Pages }
+        tap(t("hello.start")); tap(t("next")); tap(t("three.skip")); tap(t("four.own")); wait("home") { Nav.now == Route.Pages }
         rule.runOnUiThread { Nav.go(Route.Words) }; rule.waitForIdle(); rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }
     }
 

@@ -31,7 +31,13 @@ const tests = {
     const p = await open(b, 'start', null);
     await step('getting started, then the sample page', async () => {
       await p.waitForSelector('.start footer .gold');
-      while (await p.isVisible('.start footer .gold')) { await p.click('.start footer .gold'); await wait(500); }
+      assert.equal(await p.locator('.start .dots i').count(), 4);
+      await p.click('.start footer .gold'); await wait(400);
+      await p.click('.start footer .gold'); await wait(400);
+      // Step 2: Offline essentials — single gold button in body, plain Skip for now in footer
+      assert.equal(await p.locator('.start .gold').count(), 1);
+      await p.click('.start footer .plain'); await wait(400);
+      assert.equal(await p.locator('#dock .job').count(), 0, 'skip starts zero downloads');
       await p.click('.step .gold');
       await p.waitForSelector('.para');
     });
@@ -254,6 +260,15 @@ const tests = {
   async looks(b) {
     await step('fits small and large screens', async () => {
       for (const [width, height] of [[340, 600], [390, 844], [1280, 800]]) for (const app of ['ne', 'en']) {
+        const s = await open(b, 'looks-start', { ready: false, app }, { viewport: { width, height } });
+        await s.waitForSelector('.start footer .gold');
+        await s.click('.start footer .gold'); await wait(200);
+        await s.click('.start footer .gold'); await wait(250);
+        const startCheck = await s.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, gold: document.querySelectorAll('.start .gold').length, small: [...document.querySelectorAll('button,.button')].filter(x => x.offsetParent && !x.closest('.paper,p') && x.offsetHeight < 43).map(x => x.outerHTML.slice(0, 90)) }));
+        assert(startCheck.wide <= 0, `start essentials is ${startCheck.wide} pixels too wide at ${width} (${app})`);
+        assert.equal(startCheck.gold, 1, `start essentials must have 1 gold button at ${width} (${app})`);
+        assert.deepEqual(startCheck.small, [], `small targets on start essentials at ${width} (${app})`);
+        await s.context().close();
         const p = await open(b, 'looks', { ready: true, app }, { viewport: { width, height } });
         for (const where of ['app/#/pages', 'app/#/words', 'app/#/teacher', 'app/#/settings', '']) {
           await p.goto(at + where); await wait(350);

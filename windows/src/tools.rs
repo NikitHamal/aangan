@@ -97,6 +97,7 @@ pub fn list(v: &Value) -> Vec<String> { v.as_array().map(|a| a.iter().filter_map
 #[derive(Clone)] pub struct Part { name: String, parts: Vec<String>, /** where it downloads from */ urls: Vec<String>, bundled: bool, size: u64, sha256: String }
 /// The list of tools, and the small files that come inside the program: tools/models.py says which.
 const LIST: &str = include_str!("../../web/models/models.json");
+pub const ESSENTIALS: &[&str] = &["eye", "voice", "dict"];
 /// build.rs packed them.
 macro_rules! inside { ($($path:literal),*) => { |name: &str| match name { $($path => Some(&include_bytes!(concat!(env!("OUT_DIR"), "/", $path))[..]),)* _ => None } } }
 fn bundled(tool: &str, f: &Part) -> Option<Vec<u8>> {

@@ -121,8 +121,9 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:.9375
 /* Settings */
 .setting { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 24px; } .setting > span { font-weight:500; }
 .settings section { padding-top:20px; } .settings section p { color:var(--cs-ink-secondary); max-width:40em; }
-.tool { position:relative; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px 24px; padding:18px 20px; border-radius:22px; background:linear-gradient(var(--cs-translit) 0 0) 0 0/0 100% no-repeat var(--cs-surface-1); } .tool.coming { background-size:calc(var(--part,0)*100%) 100%; }
-.tool > div { flex:1 1 260px; } .tool strong { display:flex; gap:8px; align-items:center; font-weight:500; } .tool strong .icon { width:20px; color:var(--cs-translit-ink); } .tool .button { background:var(--cs-bg); }
+.tool,.tool-bundle { position:relative; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px 24px; padding:18px 20px; border-radius:22px; background:linear-gradient(var(--cs-translit) 0 0) 0 0/0 100% no-repeat var(--cs-surface-1); } .tool.coming { background-size:calc(var(--part,0)*100%) 100%; }
+.tool-bundle[hidden] { display:none; }
+.tool > div,.tool-bundle > div { flex:1 1 260px; } .tool strong,.tool-bundle strong { display:flex; gap:8px; align-items:center; font-weight:500; } .tool strong .icon { width:20px; color:var(--cs-translit-ink); } .tool .button { background:var(--cs-bg); }
 .connect { display:flex; gap:10px; } .connect .button { flex:none; }
 /* Bringing something in */
 .bring { display:grid; gap:12px; grid-template-columns:1.4fr repeat(3,1fr); }
@@ -185,7 +186,7 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:.9375
 .beside { flex:0 1 26rem; display:grid; gap:16px; } .beside > * { transition:opacity .5s var(--ease),transform .5s var(--ease); } .spoken { font-size:clamp(1.0625rem,.9rem + .8vw,1.5rem); line-height:1.7; }
 .stage[data-at="0"] .spoken .word { animation:said .5s calc(1.2s + var(--n)*.22s) both; } @keyframes said { 0%,100% { background:none; } 40% { background:var(--cs-voice-tide); } }
 .english { color:var(--cs-indigo-ink); background:var(--cs-indigo); padding:16px 18px; border-radius:20px; } .stage[data-at="0"] .english { display:none; } .stage[data-at="1"] .english { animation:rise .6s .12s var(--ease) both; }
-.stage[data-at="2"] .beside { display:none; }
+.stage[data-at="2"] .beside,.stage[data-at="3"] .beside { display:none; }
 @media (prefers-reduced-motion:reduce) { .stage[data-at="0"] .paper i { opacity:1; } .beam { display:none; } }
 
 @media (max-width:899px) { .bring { grid-template-columns:repeat(3,1fr); } .bring .scan-now { grid-column:1/-1; min-height:120px; } .bring button { min-height:112px; padding:16px; } }
@@ -194,8 +195,8 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:.9375
   .doc-view.reading { grid-template-rows:auto minmax(0,1.3fr) minmax(0,1fr) auto; } .reading .sheet-of { width:min(100%,calc((55dvh - 90px)*var(--w)/var(--h))); }
   .doc-view > header { gap:2px; }
 }
-@media (max-width:699px) { .stage { gap:14px; align-items:center; } .paper { height:auto; width:42vw; } .spoken { font-size:1rem; } .english { padding:12px 14px; font-size:.9375rem; } .docs { grid-template-columns:repeat(2,minmax(0,1fr)); } .bring button { font-size:.9375rem; } .act span { width:52px; } }
-@media (max-width:359px) { .doc-view .count { font-size:.8125rem; } .turn .icon-button { width:36px; } .start > footer .button { min-width:0; } }
+@media (max-width:699px) { .stage { gap:14px; align-items:center; } .paper { height:auto; max-height:100%; width:min(42vw,calc(100% * 900 / 1070)); } .spoken { font-size:1rem; } .english { padding:12px 14px; font-size:.9375rem; } .docs { grid-template-columns:repeat(2,minmax(0,1fr)); } .bring button { font-size:.9375rem; } .act span { width:52px; } }
+@media (max-width:359px) { .doc-view .count { font-size:.8125rem; } .turn .icon-button { width:36px; } .start > footer { grid-template-columns:auto auto 1fr; gap:10px; } .start > footer .button { min-width:0; padding-inline:14px; white-space:nowrap; } }
 
 @media (max-width:699px) {
   :root { --nav:72px; }

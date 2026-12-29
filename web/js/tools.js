@@ -3,6 +3,7 @@ import { download, kept, place } from './net.js';
 
 const WORKERS = { voice: { type: 'classic' }, ear: { type: 'module' }, eye: { type: 'module' }, keys: { type: 'module' }, 'ne-en': { type: 'module' }, 'en-ne': { type: 'module' } };
 const FILE = { 'ne-en': 'translate', 'en-ne': 'translate' };
+export const ESSENTIALS = ['eye', 'voice', 'dict'];
 let manifest = null;
 const running = {};
 
@@ -32,6 +33,15 @@ export async function has(id) {
     const tool = (await list()).find(t => t.id === id), names = new Set(await kept.names());
     return tool.files.every(f => names.has(name(tool, f)));
   } catch { return false; }
+}
+
+/** Essential tools for offline use that are not yet downloaded on this device. Returns null if the tool list cannot be reached. */
+export async function missingEssentials() {
+  const all = await list().catch(() => null);
+  if (!all) return null;
+  const picked = ESSENTIALS.map(id => all.find(t => t.id === id)).filter(t => t && t.size > 0);
+  const here = await Promise.all(picked.map(t => has(t.id)));
+  return picked.filter((_, i) => !here[i]);
 }
 
 export async function get(id, onProgress = () => {}, gate) {

@@ -59,6 +59,7 @@ fun StartScreen() {
     var at by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val missing = Tools.missingEssentials()
     BackHandler(at > 0) { at-- }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(gutter(), 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -69,16 +70,29 @@ fun StartScreen() {
         AnimatedContent(at, Modifier.fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(tween(200, 120)), fadeOut(tween(120))) }) { step ->
             Column(Modifier.fillMaxWidth().padding(gutter(), 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().heightIn(min = 144.dp), Arrangement.spacedBy(18.dp)) {
-                    val name = listOf("hello", "two", "four")[step]
+                    val name = listOf("hello", "two", "three", "four")[step]
                     Title(t("$name.title"), Modifier.arrive(0))
-                    if (step < 2) Lead(t("$name.text"), Modifier.arrive(2)) else Button(t("four.sample"), Modifier.arrive(2), Look.gold) { scope.launch { openSample(context) } }
+                    when (step) {
+                        0, 1 -> Lead(t("$name.text"), Modifier.arrive(2))
+                        2 -> if (missing.isNotEmpty()) {
+                            Lead(t("three.text", "tools" to missing.joinToString(", ") { t("tool.${it.id}") }, "size" to sizeText(missing.sumOf { it.size })), Modifier.arrive(2))
+                            Button(t("three.get"), Modifier.arrive(4), Look.gold, icon = "download") {
+                                for (tool in missing) Jobs.enqueueDownload(tool.id) { Overlay.say(errorOf(it)) }
+                                at = 3
+                            }
+                        } else {
+                            Lead(t("three.ready"), Modifier.arrive(2))
+                        }
+                        else -> Button(t("four.sample"), Modifier.arrive(2), Look.gold) { scope.launch { openSample(context) } }
+                    }
                 }
             }
         }
+        val hasMissing = at == 2 && missing.isNotEmpty()
         Row(Modifier.fillMaxWidth().padding(gutter(), 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(if (LocalSpace.current.width < 360) .4f else 1f)) { if (at > 0) IconButton("back", t("back"), size = 52.dp) { at-- } }
-            Dots(3, at)
-            Box(Modifier.weight(1f), Alignment.CenterEnd) { Button(t(when (at) { 0 -> "hello.start"; 2 -> "four.own"; else -> "next" }), Modifier.widthIn(min = 112.dp), if (at == 2) Look.plain else Look.gold, side = if (LocalSpace.current.width < 360) 8.dp else 14.dp) { if (at < 2) at++ else { State.ready = true; Nav.go(Route.Pages) } } }
+            Dots(4, at)
+            Box(Modifier.weight(1f), Alignment.CenterEnd) { Button(t(when { at == 0 -> "hello.start"; at == 3 -> "four.own"; hasMissing -> "three.skip"; else -> "next" }), Modifier.widthIn(min = 112.dp), if (at == 3 || hasMissing) Look.plain else Look.gold, side = if (LocalSpace.current.width < 360) 8.dp else 14.dp) { if (at < 3) at++ else { State.ready = true; Nav.go(Route.Pages) } } }
         }
     }
 }
@@ -110,7 +124,7 @@ private fun Stage(at: Int, modifier: Modifier) {
     val wide = wide()
     BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.Center) {
         val tall = minOf(maxHeight, 560.dp)
-        val paper = if (wide) tall * (w / h) else minOf(if (at == 2) maxWidth * .7f else maxWidth * .42f, tall * (w / h))
+        val paper = if (wide) tall * (w / h) else minOf(if (at >= 2) maxWidth * .7f else maxWidth * .42f, tall * (w / h))
         Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 48.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val red = palette.accent
             Box(Modifier.width(paper).aspectRatio(w / h).clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, palette.line, RoundedCornerShape(14.dp)).drawWithContent {

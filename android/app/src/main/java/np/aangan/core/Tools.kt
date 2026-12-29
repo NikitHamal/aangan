@@ -95,6 +95,11 @@ object Tools {
 
     fun has(id: String) = here[id] == true
 
+    val ESSENTIALS = listOf("eye", "voice", "dict")
+
+    /** Essential tools for offline use that are not yet downloaded on this device. */
+    fun missingEssentials(): List<Tool> = ESSENTIALS.mapNotNull { id -> list().find { it.id == id } }.filter { it.size > 0L && offered(it.id) && !has(it.id) }
+
     /** Whether it can be had at all: the translators have no public address yet. */
     fun offered(id: String) = has(id) || Net.mirror.isNotEmpty() || list().first { it.id == id }.files.all { it.bundled || it.urls.isNotEmpty() }
 

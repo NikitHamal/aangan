@@ -81,7 +81,7 @@ impl Walk {
 fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     let mut k = Walk::new(tag, w, h, scale);
     k.app.night = night;
-    k.rest(1500); k.shot("01-hello"); k.click(&t("hello.start")); k.shot("02-two"); k.click(&t("next")); k.shot("03-four"); k.click(&t("four.sample"));
+    k.rest(1500); k.shot("01-hello"); k.click(&t("hello.start")); k.shot("02-two"); k.click(&t("next")); k.shot("03-essentials"); k.click(&t("three.skip")); k.shot("03-four"); k.click(&t("four.sample"));
     assert!(k.app.state.ready);
     let r = k.page();
     k.wait("the page", |_| r.settled());
@@ -111,6 +111,38 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
 #[test] fn phone_size() { journey("phone", 390.0, 844.0, 2.0, false) }
 #[test] fn desktop_size() { journey("wide", 1280.0, 800.0, 1.0, false) }
 #[test] fn small_and_dark() { journey("small", 340.0, 600.0, 1.5, true) }
+
+#[test]
+fn essentials_bundle() {
+    let mut k = Walk::new("essentials", 390.0, 844.0, 1.0);
+    // Dictionary is bundled on Windows, so missing essentials are eye and voice (~9.4 MB)
+    let missing = k.app.missing_essentials();
+    assert_eq!(missing.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["eye", "voice"]);
+    k.click(&t("hello.start"));
+    k.click(&t("next"));
+    // Skip for now queues zero downloads and advances to step 3
+    k.click(&t("three.skip"));
+    assert_eq!(k.app.start, 3);
+    assert!(k.app.works.list.is_empty());
+    // Go back and tap Get offline essentials: queues eye & voice and advances immediately without blocking
+    k.tap(&t("back"));
+    assert_eq!(k.app.start, 2);
+    k.click(&t("three.get"));
+    assert_eq!(k.app.start, 3);
+    assert!(k.app.works.find("download", "eye").is_some() || k.app.tools.has("eye"));
+    assert!(k.app.works.find("download", "voice").is_some() || k.app.tools.has("voice"));
+    // Wait for downloads to complete, then check Settings hides the bundle action
+    k.wait("essentials installed", |a| a.tools.has("eye") && a.tools.has("voice") && a.works.list.is_empty());
+    assert!(k.app.missing_essentials().is_empty());
+    k.app.go(View::Settings);
+    k.rest(200);
+    assert!(k.app.ui.act_of(&tf("tools.essentials.get", &[("size", size_text(0))])).is_none());
+    // Removing voice brings the bundle action back in Settings with only voice's size
+    k.app.tools.remove("voice");
+    k.frame();
+    let voice_size = k.app.tools.tool("voice").unwrap().size;
+    assert!(k.app.ui.act_of(&tf("tools.essentials.get", &[("size", size_text(voice_size))])).is_some());
+}
 
 /// The real models: a photo and a PDF are read, heard, read back and translated.
 #[test]

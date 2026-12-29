@@ -51,6 +51,10 @@ impl App {
     pub fn source(&self) -> Source { Source { mirror: self.mirror.clone() } }
     /// Whether a tool can be had at all: the translators have no public address yet.
     pub fn offers(&self, id: &str) -> bool { self.tools.has(id) || !self.mirror.is_empty() || self.tools.tool(id).is_some_and(|t| t.public()) }
+    /// Essential tools for offline use that are not yet downloaded on this device.
+    pub fn missing_essentials(&self) -> Vec<crate::tools::Tool> {
+        crate::tools::ESSENTIALS.iter().filter_map(|id| self.tools.tool(id)).filter(|t| t.size > 0 && self.offers(&t.id) && !self.tools.has(&t.id)).cloned().collect()
+    }
     // Where the reader is. Tabs replace each other; everything else is laid on top and taken off again.
     pub fn go(&mut self, view: View) {
         self.close();

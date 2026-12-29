@@ -12,6 +12,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -67,6 +68,11 @@ object Jobs {
         if (Tools.has(id)) return
         val w = find("download", id) ?: add(Work("download", id, { t("tool.$id") }, 1f)) { w -> Tools.get(id, w::gate) { w.done = it } }
         try { w.end.await() } catch (e: CancellationException) { kotlin.coroutines.coroutineContext.let { if (it[kotlinx.coroutines.Job]?.isActive == false) throw e } }
+    }
+    /** Queues a tool download in the background without blocking the caller. */
+    fun enqueueDownload(id: String, onError: (Exception) -> Unit = {}) {
+        if (Tools.has(id)) return
+        scope.launch { try { download(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e) } }
     }
     /** Reads every page of a document that is not read yet. */
     fun readAll(doc: Doc): Work? {

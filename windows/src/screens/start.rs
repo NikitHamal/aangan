@@ -1,6 +1,6 @@
 //! Getting started: one printed page, and what Aangan does with it.
 use super::*;
-use crate::{app::*, docs::{Fresh, Page, Para}, store::*, ui::{canvas::*, kit::*, text::*}};
+use crate::{app::*, docs::{Fresh, Page, Para}, store::*, ui::{canvas::*, kit::*, text::*}, work};
 use serde_json::Value;
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::Arc};
 
@@ -22,17 +22,42 @@ pub fn open_sample(app: &mut App) {
 
 pub fn view(app: &mut App) -> El {
     let p = app.p;
-    let (g, at, wide) = (app.ui.gutter(), app.start.min(2), app.ui.wide());
+    let (g, at, wide) = (app.ui.gutter(), app.start.min(3), app.ui.wide());
+    let missing = app.missing_essentials();
     let seg = app.segments(id("app language"), vec![(false, "नेपाली".into()), (true, "English".into())], &english(), |a, v| { set_english(v); a.state.save() });
     let head = row(0.0, vec![text(t("app"), HEAD, p.ink), seg]).justify(Side::Between).full().pad(g, 10.0);
-    let name = ["hello", "two", "four"][at];
+    let name = ["hello", "two", "three", "four"][at];
     let mut words = vec![app.title(t(&format!("{name}.title"))).arrive(&mut app.ui, id(("start title", at)), 0)];
-    words.push(if at < 2 { app.lead(t(&format!("{name}.text"))) } else { app.button(id("sample"), t("four.sample"), Btn::Gold, None, open_sample) }.arrive(&mut app.ui, id(("start text", at)), 2));
+    if at < 2 {
+        words.push(app.lead(t(&format!("{name}.text"))).arrive(&mut app.ui, id(("start text", at)), 2));
+    } else if at == 2 {
+        if !missing.is_empty() {
+            let names = missing.iter().map(|tool| t(&format!("tool.{}", tool.id))).collect::<Vec<_>>().join(", ");
+            let total: u64 = missing.iter().map(|tool| tool.size).sum();
+            let ids: Vec<String> = missing.iter().map(|tool| tool.id.clone()).collect();
+            words.push(app.lead(tf("three.text", &[("tools", names), ("size", size_text(total))])).arrive(&mut app.ui, id(("start text", at)), 2));
+            words.push(app.button(id("essentials"), t("three.get"), Btn::Gold, Some("download"), move |a| {
+                for key in &ids {
+                    let k = key.clone();
+                    a.go_on(async move { work::download(&k).await; });
+                }
+                a.start = 3;
+                a.ui.live = true;
+            }).arrive(&mut app.ui, id(("start get", at)), 4));
+        } else {
+            words.push(app.lead(t("three.ready")).arrive(&mut app.ui, id(("start text", at)), 2));
+        }
+    } else {
+        words.push(app.button(id("sample"), t("four.sample"), Btn::Gold, None, open_sample).arrive(&mut app.ui, id(("start text", at)), 2));
+    }
     let words = col(0.0, vec![col(18.0, words).full().most(840.0).least(0.0, 144.0)]).align(Side::Mid).full().pad(g, 20.0);
     let stage = stage(app, at);
     let back = if at > 0 { app.round(id("back"), "back", t("back"), 52.0, None, |a| a.start -= 1) } else { space(52.0, 52.0) };
-    let dots = app.dots(id("start dots"), 3, at, &[]);
-    let next = app.button(id(("next", at)), t(match at { 0 => "hello.start", 2 => "four.own", _ => "next" }), if at == 2 { Btn::Plain } else { Btn::Gold }, None, |a| if a.start < 2 { a.start += 1; a.ui.live = true } else { done(a) }).least(if wide { 112.0 } else { 96.0 }, 48.0);
+    let dots = app.dots(id("start dots"), 4, at, &[]);
+    let has_missing = at == 2 && !missing.is_empty();
+    let next_label = t(if at == 0 { "hello.start" } else if at == 3 { "four.own" } else if has_missing { "three.skip" } else { "next" });
+    let next_look = if at == 3 || has_missing { Btn::Plain } else { Btn::Gold };
+    let next = app.button(id(("next", at)), next_label, next_look, None, |a| if a.start < 3 { a.start += 1; a.ui.live = true } else { done(a) }).least(if wide { 112.0 } else { 96.0 }, 48.0);
     let foot = row(8.0, vec![stack(vec![back]).share(if app.ui.w < 360.0 { 0.4 } else if wide { 1.0 } else { 0.6 }), dots, stack(vec![next]).align(Side::End).share(1.0)]).full().pad(g, 12.0);
     col(0.0, vec![head, stage.grow(), words, foot]).full().tall()
 }
@@ -53,8 +78,8 @@ fn stage(app: &mut App, at: usize) -> El {
     let marks: Vec<_> = said.split(' ').enumerate().filter_map(|(i, x)| { let a = to; to += x.len() + 1; (i == n).then_some((a, a + x.len(), p.voice.tide)) }).collect();
     if since < 1200.0 || !marks.is_empty() { app.ui.live = true }
     let room = app.ui.w - 2.0 * app.ui.gutter();
-    let tall = (app.ui.h - 64.0 - 76.0 - 16.0 - if wide { 200.0 } else if low { 200.0 } else { 236.0 }).clamp(120.0, 560.0);
-    let paper = if wide { tall * w / h } else { (tall * w / h).min(room * if at == 2 { 0.7 } else { 0.42 }) };
+    let tall = (app.ui.h - 64.0 - 76.0 - 16.0 - if at == 2 && low { 280.0 } else if wide { 200.0 } else if low { 200.0 } else { 236.0 }).clamp(100.0, 560.0);
+    let paper = if wide { tall * w / h } else { (tall * w / h).min(room * if at >= 2 { 0.7 } else { 0.42 }) };
     let lines: Vec<[f32; 4]> = o["lines"].as_array().unwrap().iter().map(|b| [0, 1, 2, 3].map(|i| num(&b[i]))).collect();
     let page = draw(move |d, r| {
         d.fill(r, 14.0, WHITE);

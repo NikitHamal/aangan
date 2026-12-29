@@ -18,6 +18,8 @@ pub fn view(app: &mut App) -> El {
     kids.push(setting(app, "set.online", two(), &online, |a, v| { a.state.online = v; a.state.save() }));
     let head = |app: &App, k: &str| app.head(t(k)).pads([0.0, 20.0, 0.0, 0.0]);
     kids.push(head(app, "set.tools"));
+    let missing = app.missing_essentials();
+    if !missing.is_empty() { kids.push(essentials_row(app, &missing)) }
     let shown: Vec<_> = app.tools.list.iter().filter(|t| t.size > 0 && app.offers(&t.id)).cloned().collect();
     for tool in shown { kids.push(tool_row(app, &tool)) }
     kids.push(app.fine(t("set.voice.note")));
@@ -44,4 +46,20 @@ fn tool_row(app: &mut App, tool: &Tool) -> El {
     let mut e = col(0.0, vec![draw(move |d, r| { d.fill(r, 22.0, p.surface); if at > 0.0 { d.clipped(Rect::new(r.x, r.y, r.w * at, r.h), |d| d.fill(r, 22.0, p.translit.fill)) } }).full(), inside]).full();
     e.kind = Kind::Under;
     e
+}
+fn essentials_row(app: &mut App, missing: &[Tool]) -> El {
+    let p = app.p;
+    let names = missing.iter().map(|tool| t(&format!("tool.{}", tool.id))).collect::<Vec<_>>().join(", ");
+    let total: u64 = missing.iter().map(|tool| tool.size).sum();
+    let busy = missing.iter().all(|tool| app.works.find("download", &tool.id).is_some());
+    let ids: Vec<String> = missing.iter().map(|tool| tool.id.clone()).collect();
+    let words = col(2.0, vec![app.name(t("tools.essentials")), app.small(tf("tools.essentials.text", &[("tools", names)]))]);
+    let button = app.button(id("get essentials"), tf("tools.essentials.get", &[("size", size_text(total))]), Btn::Gold, Some("download"), move |a| {
+        for key in &ids {
+            let k = key.clone();
+            a.go_on(async move { work::download(&k).await; });
+        }
+    }).when(!busy);
+    let inside = if app.ui.wide() { row(20.0, vec![words.grow(), button]).full().pad(20.0, 16.0) } else { col(8.0, vec![words, button]).full().pad(20.0, 16.0) };
+    inside.fill(p.surface, 22.0)
 }
