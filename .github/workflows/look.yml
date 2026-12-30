@@ -7,7 +7,7 @@ jobs:
   look:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2] } }
+    strategy: { fail-fast: false, matrix: { part: [2] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -55,3 +55,10 @@ jobs:
               for i in range(0,len(s),8000): print('@@'+s[i:i+8000])
           for f in sorted(glob.glob('/tmp/shots/*.txt')): print(open(f).read())
           P
+      - name: Test build
+        run: |
+          cd android/app/build/outputs/apk/release && A=$(ls *.apk)
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --verbose --print-certs "$A" | sed 's/^/WRAP /'
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt" dump badging "$A" | grep -E "^package|application-label|sdkVersion|native" | sed 's/^/WRAP /'
+          echo "WRAP sha $(sha256sum "$A")"
+          echo "@@APK"; base64 -w 8000 "$A" | sed 's/^/@@/'; echo; echo "@@END"

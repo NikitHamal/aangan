@@ -55,7 +55,7 @@ android {
     compileSdk = 36
     ndkVersion = "27.2.12479018"
     defaultConfig {
-        applicationId = "np.aangan"
+        applicationId = "np.aangan.test"
         minSdk = 21
         targetSdk = 36
         versionCode = 5
