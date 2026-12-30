@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -91,25 +92,11 @@ suspend fun need(id: String, patient: Boolean = false): Boolean {
     return done.await() || patient && Jobs.find("download", id) != null && fetchTool(id)
 }
 
-/** Lets the reader choose how to translate, the first time. */
+/** Translates directly on tap: uses on-device model if installed, otherwise enables online translation immediately. */
 suspend fun canTranslate(from: String, patient: Boolean = false): Boolean {
     if (Translate.way(from) != null) return true
-    val id = Translate.tool(from)
-    val size = Tools.list().first { it.id == id }.size
-    val done = CompletableDeferred<String>()
-    Overlay.show(t("tr.title"), { done.complete("") }) { close ->
-        val ways: @Composable (Modifier) -> Unit = { m ->
-            if (Tools.offered(id)) Way("download", t("tr.device"), t("tr.device.text", "size" to (size?.let(::sizeText) ?: "")), palette.indigo, m) { done.complete("device"); close() }
-            Way("link", t("tr.net"), t("tr.net.text"), null, m) { done.complete("net"); close() }
-        }
-        if (wide()) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { ways(Modifier.weight(1f).fillMaxHeight()) } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ways(Modifier.fillMaxWidth()) }
-    }
-    return when (done.await()) { "device" -> need(id, patient); "net" -> { State.online = true; true }; else -> false }
-}
-@Composable
-private fun Way(icon: String, name: String, text: String, tone: Tone?, modifier: Modifier, onClick: () -> Unit) = Column(modifier.press(onClick = onClick).clip(RoundedCornerShape(22.dp)).background(tone?.fill ?: palette.surface).padding(20.dp), Arrangement.spacedBy(8.dp)) {
-    val ink = tone?.ink ?: palette.ink
-    Icon(icon, ink); Text(name, Type.name.copy(fontSize = 18.sp), ink); Text(text, Type.small, ink)
+    State.online = true
+    return true
 }
 
 /** The microphone, for one phrase. Pressing again ends it early. */
@@ -139,7 +126,7 @@ private val ENDED = Regex("([A-Za-z']+)([\\s.,!?।]+)$")
 
 /** The text box used everywhere: type Nepali with Roman letters, or say it. */
 @Composable
-fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: Boolean = false, low: Boolean = false, before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {}, onChange: (String) -> Unit) {
+fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: Boolean = false, low: Boolean = false, full: Boolean = false, before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {}, onChange: (String) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     var roman by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
@@ -169,13 +156,17 @@ fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: B
         }
     }
     val source = remember { MutableInteractionSource() }
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        BasicTextField(value, ::typed, Modifier.fillMaxWidth().then(if (low) Modifier.heightIn(max = 180.dp) else Modifier).semantics { contentDescription = label }, textStyle = Type.body.copy(fontSize = 20.sp, lineHeight = 32.sp, color = palette.ink), singleLine = line, cursorBrush = SolidColor(palette.accent), interactionSource = source,
-            keyboardOptions = if (roman) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password) else KeyboardOptions.Default) { inner -> Boxed(source, line, if (line || low) 52.dp else 112.dp) { if (value.text.isEmpty()) Text(label, Type.body.copy(fontSize = if (line) 17.sp else 20.sp), palette.third); inner() } }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+    val editor: @Composable ColumnScope.() -> Unit = {
+        BasicTextField(value, ::typed, Modifier.fillMaxWidth().then(if (full) Modifier.weight(1f) else if (low) Modifier.heightIn(max = 180.dp) else Modifier).semantics { contentDescription = label }, textStyle = Type.body.copy(fontSize = 20.sp, lineHeight = 32.sp, color = palette.ink), singleLine = line, cursorBrush = SolidColor(palette.accent), interactionSource = source,
+            keyboardOptions = if (roman) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password) else KeyboardOptions.Default) { inner -> Boxed(source, line, if (full) 200.dp else if (line || low) 52.dp else 112.dp) { if (value.text.isEmpty()) Text(label, Type.body.copy(fontSize = if (line) 17.sp else 20.sp), palette.third); inner() } }
+    }
+    val bar: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             before()
             @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { for (w in choices) Box(Modifier.press { ROMAN.find(value.text.substring(0, value.selection.start))?.let { put(it.range.first, it.value, if (line) w else "$w "); choices = emptyList() } }.clip(RoundedCornerShape(12.dp)).background(palette.translit.fill).heightIn(min = 44.dp).padding(14.dp, 8.dp), Alignment.Center) { Text(w, Type.body, palette.translit.ink) } }
+            FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+                for ((idx, w) in choices.withIndex()) Box(Modifier.press { ROMAN.find(value.text.substring(0, value.selection.start))?.let { put(it.range.first, it.value, if (line) w else "$w "); choices = emptyList() } }.clip(RoundedCornerShape(12.dp)).background(palette.translit.fill).then(if (idx == 0) Modifier.border(1.5.dp, palette.translit.ink, RoundedCornerShape(12.dp)) else Modifier).heightIn(min = 44.dp).padding(14.dp, 8.dp), Alignment.Center) { Text(w, Type.body, palette.translit.ink) }
+            }
             Toggle(t("write.roman"), roman) { scope.launch { if (roman || need("keys")) { roman = !roman; choices = emptyList(); if (roman) Tools.warm("keys") } } }
             Box(Modifier.press(!mic.busy) { mic.press { s ->
                 if (line) { value = TextFieldValue(s, TextRange(s.length)); onChange(s) }
@@ -185,6 +176,9 @@ fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: B
             }
             after()
         }
+    }
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        if (full) { bar(); editor() } else { editor(); bar() }
     }
 }
 
@@ -196,7 +190,7 @@ fun Toggle(text: String, on: Boolean, fill: Color = palette.translit.fill, ink: 
 
 /** Says a word or a line, after asking for the voice when it is not here yet. */
 suspend fun sayIt(text: String) {
-    if (!need("voice")) return
+    if (!need(Tools.activeVoice())) return
     try { val s = Tools.say(text, Tools.ask("langOf", text) as String); Sound.play(s.pcm, 24000) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { }
 }
 

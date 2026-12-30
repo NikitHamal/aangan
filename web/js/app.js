@@ -11,7 +11,7 @@ import { drawDock } from './dock.js';
 
 const SCREENS = {
   start: () => import('./screens/start.js'), pages: () => import('./screens/pages.js'), page: () => import('./screens/page.js'), scan: () => import('./screens/scan.js'),
-  words: () => import('./screens/words.js'), settings: () => import('./screens/settings.js'),
+  write: () => import('./screens/write.js'), words: () => import('./screens/words.js'), settings: () => import('./screens/settings.js'),
   teacher: () => import('./screens/teacher.js'), call: () => import('./screens/call.js'),
 };
 const TABS = ['pages', 'words', 'teacher', 'settings'];

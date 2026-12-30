@@ -11,7 +11,7 @@ import { app } from './hands.js';
 import { site, t } from './state.js';
 import { lookupSampleWord } from './samples.js';
 
-export const sayIt = async text => { if (await need('voice')) await sound.playSpeech(await tools.say(text, langOf(text))); };
+export const sayIt = async text => { sound.unlock(); const v = await tools.activeVoice(); if (await need(v)) await sound.playSpeech(await tools.say(text, langOf(text))); };
 export const meaning = row => el('li', {}, el('span', { lang: langOf(row.means[0]) }, row.means.slice(0, 5).join('; ')), el('small', {}, [row.part && t('part.' + row.part), row.kind === 'm' && t('dict.machine')].filter(Boolean).join(' · ')));
 
 export function wordCard({ word, sentence, onclose, hear, aloud, edit, demo = false }) {

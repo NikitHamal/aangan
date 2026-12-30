@@ -2,11 +2,19 @@
 // The three apps bring those and run this same file, so a call and a chat behave the same everywhere.
 import { HOW, PICTURES } from './how.js';
 export const LIVE = 'gemini-4-live';
-export const MODELS = [{ id: 'gemini-helium', name: 'Gemini Helium' }, { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' }];
+export const VOICES = [
+  { id: 'Leda', label: 'teacher.voice.Leda', about: 'teacher.voice.Leda.about' },
+  { id: 'Kore', label: 'teacher.voice.Kore', about: 'teacher.voice.Kore.about' },
+  { id: 'Aoede', label: 'teacher.voice.Aoede', about: 'teacher.voice.Aoede.about' },
+  { id: 'Puck', label: 'teacher.voice.Puck', about: 'teacher.voice.Puck.about' },
+  { id: 'Charon', label: 'teacher.voice.Charon', about: 'teacher.voice.Charon.about' },
+];
+export const MODELS = [
+  { id: 'gemini-helium', name: 'Gemini Helium', label: 'teacher.model.fast', about: 'teacher.model.fast.about' },
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', label: 'teacher.model.deep', about: 'teacher.model.deep.about' },
+];
 const HOST = 'generativelanguage.googleapis.com';
 export const SOCKET = `wss://${HOST}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
-/** What Google allows a free key each minute in a call. It publishes no daily limit for this model. */
-export const LIVE_TOKENS = 65000;
 
 // What the teacher can do in the app. Each app answers to these names; docs/teacher.md describes the answers.
 const S = 'string', N = 'integer', B = 'boolean';
@@ -62,7 +70,7 @@ const CALL_ONLY = ['camera', 'end_call'];
 export function prompt({ app = 'ne', live = false, now = '' }) {
   return [
     `You are Habre, the teacher inside Aangan, an app in which people in Nepal read any page: they scan it, bring a photo, a PDF, a web article or their own text, listen to it word by word, translate it between Nepali and English, look up words and practise them. Your name is the Nepali word for the red panda, and that is how you look on the screen.`,
-    `Speak ${app === 'ne' ? 'Nepali' : 'English'} first and follow the reader if they change between Nepali and English. In Nepali say तपाईं, and use the everyday words that a good teacher in Nepal uses, with the English term beside a school word when it helps. You know only Nepali and English: if asked for another language, say so.`,
+    `Always speak Nepali first by default. Switch to English or another language only when the reader explicitly asks you to, and switch back to Nepali when they do. In Nepali say तपाईं, and use the everyday words that a good teacher in Nepal uses, with the English term beside a school word when it helps.`,
     live ? 'This is a call. Speak in short, warm sentences, one idea at a time, and stop often to let them answer. Never read out ids, addresses, symbols or long lists.' : 'This is a written chat. Keep answers short. Use plain sentences, "- " for lists and **bold** for a key word. Never use LaTeX, tables or headings: write maths plainly, such as x² + 3x = 10.',
     'With homework, find out what they tried, give the next step, and let them do it. Give the whole solution when they ask for it or are stuck, and say why each step is right. If you are not sure of a fact, say so.',
     'You can use the whole app. Do things instead of describing how to do them, and say in a few words what you are doing. Call look first when you do not know what they mean. When you explain something on a page, open it and use show so they can follow. Use board for sums and steps and draw for diagrams and figures, and say what you draw while you draw it. The answer of draw tells you what is really there: never speak of a drawing that failed. The reader can draw on the board too; its picture then comes to you, and you see their strokes beside your own. Offer to save a word they did not know.',
@@ -195,6 +203,56 @@ export function makeCall({ voice = 'Leda', app = 'ne', now = '', before = [] } =
 /** Microphone sound, 16 kHz mono 16 bit in base64, and a camera picture, as they are sent. */
 export const sound = data => `{"realtimeInput":{"audio":{"data":"${data}","mimeType":"audio/pcm;rate=16000"}}}`;
 export const frame = data => `{"realtimeInput":{"video":{"data":"${data}","mimeType":"image/jpeg"}}}`;
+
+/**
+ * One receive-only voice preview: opens a short Live session without a microphone, asks for a one-sentence greeting
+ * in the chosen voice, emits { chunk: base64 } for each 24 kHz PCM piece, and ends with { close: true }, { over: kind }.
+ */
+export function makeSample({ voice = 'Leda', app = 'ne' } = {}) {
+  let out = [], ended = false, got = false, up = false;
+  const view = { state: 'loading', tokens: 0, error: '' };
+  const todo = x => { out.push(x); }, take = () => { const o = out; out = []; return o; };
+  const finish = kind => { if (ended) return; ended = true; up = false; view.state = 'over'; view.error = kind; todo({ close: true }); todo({ over: kind }); };
+  return {
+    view,
+    start() { todo({ open: true }); return take(); },
+    opened() {
+      if (ended) return take();
+      todo({ send: JSON.stringify({ setup: {
+        model: 'models/' + LIVE,
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+        systemInstruction: { parts: [{ text: app === 'ne'
+          ? 'You are Habre, a warm teacher in Aangan. Say only one short friendly greeting in Nepali (about five words), such as "नमस्ते, म हाब्रे हुँ। आज के पढौँ?"'
+          : 'You are Habre, a warm teacher in Aangan. Say only one short friendly greeting in English (about six words), such as "Hello, I am Habre. What shall we read?"' }] },
+      } }) });
+      return take();
+    },
+    message(raw) {
+      const m = parse(raw);
+      if (!m || ended) return take();
+      if (m.setupComplete && !up) {
+        up = true;
+        todo({ send: JSON.stringify({ realtimeInput: { text: app === 'ne' ? 'Greet the reader in Nepali now.' : 'Greet the reader in English now.' } }) });
+      }
+      if (m.usageMetadata?.totalTokenCount) view.tokens += m.usageMetadata.totalTokenCount;
+      const c = m.serverContent;
+      if (c) {
+        for (const p of c.modelTurn?.parts || []) if (p.inlineData?.data) { got = true; todo({ chunk: p.inlineData.data }); }
+        if (c.turnComplete) finish(got ? '' : 'empty');
+      }
+      if (m.error) finish(failure({ http: m.error.code, message: m.error.message }).kind);
+      return take();
+    },
+    closed(why) {
+      if (ended) return take();
+      const f = failure(why);
+      finish(got && f.kind === 'ended' ? '' : f.kind);
+      return take();
+    },
+    ready: () => up,
+    end() { finish(''); return take(); },
+  };
+}
 
 /**
  * One answer in the written chat. Like the call: ask() and the others give { fetch: { url, body } }, { tool }, { over } to do,

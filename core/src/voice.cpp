@@ -1,6 +1,7 @@
 // Speech: the text rules are the ones the Sakhiya web SDK runs; the sound comes from its C++ engine.
 #include "core.hpp"
 #include "engines/sakhiya_laya.hpp"
+#include "pool.hpp"
 
 #include <stdexcept>
 
@@ -12,6 +13,7 @@ struct Voice final : an_handle {
     std::unique_ptr<Script> js;
     JSValue speaker = JS_UNDEFINED;
     sakhiya_laya::SakhiyaLayaEngine engine;
+    int threads = cores();
     std::vector<int16_t> pcm;
     std::vector<int32_t> marks;
 
@@ -53,7 +55,7 @@ JSValue synthesize(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
     sakhiya_laya::ChunkResult out;
     if (!self->engine.synthesize_chunk(tokens.data(), stress.data(), int(tokens.size()), float(num("speed", 1)),
                                        float(num("pauseScale", 1)), float(num("pitchRange", 1)), uint32_t(num("seed", 42)),
-                                       int(num("hidFrom", -1)), int(num("hidTo", -1)), int(num("hidLeast", 0)), out, 1))
+                                       int(num("hidFrom", -1)), int(num("hidTo", -1)), int(num("hidLeast", 0)), out, self->threads))
         return JS_ThrowInternalError(ctx, "speech failed");
     JSValue r = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, r, "wav", js->floats(out.wav.data(), out.wav.size()));
@@ -112,6 +114,7 @@ an_handle* an_voice_open(const char* dir, char* err, int err_len) {
         JS_SetPropertyStr(ctx, session, "masterAudio", JS_NewCFunction(ctx, master, "masterAudio", 2));
         JS_SetPropertyStr(ctx, options, "session", session);
         JS_SetPropertyStr(ctx, options, "config", JS_ParseJSON(ctx, an_js_voice_config, std::strlen(an_js_voice_config), "voice.json"));
+        JS_SetPropertyStr(ctx, options, "rules", JS_ParseJSON(ctx, an_js_linguistic_rules, std::strlen(an_js_linguistic_rules), "linguistic-rules.v1.json"));
         JS_SetPropertyStr(ctx, options, "frontend", JS_NewString(ctx, "frontend.json"));
         JS_SetPropertyStr(ctx, options, "lexicon", JS_NewString(ctx, "en_lexicon.bin"));
         JSValue g = JS_GetGlobalObject(ctx);

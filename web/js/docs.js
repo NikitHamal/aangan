@@ -6,16 +6,19 @@ let all = [];
 const json = bytes => JSON.parse(new TextDecoder().decode(bytes));
 export async function load() {
   all = [];
-  for (const n of await kept.names().catch(() => [])) if (/^doc\/[^/]+\/doc\.json$/.test(n)) all.push(json(await kept.get(n)));
+  const names = (await kept.names().catch(() => [])).filter(n => /^doc\/[^/]+\/doc\.json$/.test(n));
+  all = (await kept.getMany(names)).filter(Boolean).map(json);
 }
 export const list = () => [...all].sort((a, b) => (b.open || b.at) - (a.open || a.at));
 export const find = id => all.find(d => d.id === id);
 export const save = doc => kept.put(`doc/${doc.id}/doc.json`, JSON.stringify(doc));
 export async function add({ title, from, source, pages, pictures = [], file }) {
   const doc = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, from, source, at: Date.now(), page: 0, pages };
-  for (let i = 0; i < pictures.length; i++) if (pictures[i]) await kept.put(`doc/${doc.id}/p${i}.jpg`, pictures[i]);
-  if (file) await kept.put(`doc/${doc.id}/file.pdf`, file);
-  await save(doc);
+  const entries = [];
+  for (let i = 0; i < pictures.length; i++) if (pictures[i]) entries.push([`doc/${doc.id}/p${i}.jpg`, pictures[i]]);
+  if (file) entries.push([`doc/${doc.id}/file.pdf`, file]);
+  entries.push([`doc/${doc.id}/doc.json`, JSON.stringify(doc)]);
+  await kept.putMany(entries);
   all.push(doc);
   return doc;
 }
@@ -25,7 +28,7 @@ export async function addPage(doc, page, picture) {
   await save(doc);
 }
 export async function remove(id) {
-  for (const n of await kept.names()) if (n.startsWith(`doc/${id}/`)) await kept.remove(n);
+  await kept.removePrefix(`doc/${id}/`);
   all = all.filter(d => d.id !== id);
 }
 export const picture = async (id, n) => { const b = await kept.get(`doc/${id}/p${n}.jpg`); return b && new Blob([b], { type: 'image/jpeg' }); };

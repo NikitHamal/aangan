@@ -80,6 +80,7 @@ sealed class Route(val tab: String? = null) {
     data object Settings : Route("settings")
     data class Read(val id: String, val page: Int? = null) : Route()
     data class Scan(val into: String? = null) : Route()
+    data object Write : Route()
     data object Practise : Route()
 }
 val TABS get() = listOfNotNull(Route.Pages, Route.Words, if (Teacher.offered) Route.Teacher else null, Route.Settings)
@@ -150,7 +151,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> emptyList()
-        }
+        }.filter { Bring.allowed(this, it) }
         val text = (intent?.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: if (Build.VERSION.SDK_INT >= 23) intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) else null)?.toString()?.trim().orEmpty()
         if (files.isEmpty() && text.isEmpty()) return
         State.ready = true
@@ -181,7 +182,7 @@ fun Shell() = BoxWithConstraints(Modifier.fillMaxSize().background(palette.groun
             Box(Modifier.fillMaxSize().padding(start = if (route.tab != null && wide) 104.dp else 0.dp).then(if (route is Route.Scan) Modifier else Modifier.windowInsetsPadding(if (route.tab == null) sides else sides.only(WindowInsetsSides.Horizontal)))) {
                 when (route) {
                     Route.Start -> StartScreen(); Route.Pages -> PagesScreen(); Route.Words -> WordsScreen(); Route.Settings -> SettingsScreen()
-                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Practise -> PractiseScreen(); Route.Teacher -> TeacherScreen(); Route.Call -> CallScreen()
+                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Write -> WriteScreen(); Route.Practise -> PractiseScreen(); Route.Teacher -> TeacherScreen(); Route.Call -> CallScreen()
                 }
             }
         }

@@ -2,10 +2,9 @@
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
 
-import { button, el, icon, say, sheet, stagger } from '../ui.js';
+import { el, icon, say, sheet, stagger } from '../ui.js';
 import { set, state, t } from '../state.js';
 import { loadSamples, openSample } from '../samples.js';
-import { writing } from '../writing.js';
 
 const pick = (accept, multiple) => new Promise(done => el('input', { type: 'file', accept, multiple, onchange: e => done([...e.target.files]) }).click());
 const busy = async (work, node) => { node?.classList.add('busy'); try { return await work(); } catch (e) { console.error(e); say(t('bring.' + (['nolink', 'empty'].includes(e.message) ? e.message : 'bad'))); } finally { node?.classList.remove('busy'); } };
@@ -30,10 +29,7 @@ export default async function pages({ go }) {
     const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
     const box = sheet(t('bring.link'), form); input.focus();
   };
-  const write = () => {
-    let body = '';
-    const box = sheet(t('bring.text'), el('div', { class: 'form' }, writing('', x => { body = x; }, { rows: 6 }), button(t('bring.read'), async () => { if (!body.trim()) return; const doc = await bring.text('', body); box.close(); go('page/' + doc.id); }, { kind: 'gold' })));
-  };
+  const write = () => go('write');
   const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));
   const ways = el('div', { class: 'bring' }, big, [['file', 'bring.file', file], ['link', 'bring.link', link], ['write', 'bring.text', write]].map(([i, k, f]) => el('button', { type: 'button', onclick: f }, icon(i), el('span', {}, t(k)))));
 
