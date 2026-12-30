@@ -20,7 +20,7 @@ For live scanning, voice read-aloud, speech listening, and full dictionary looku
 1. **Scan.** Tap Scan pages and hold the phone over a textbook page. It is found, straightened and taken without a tap.
 2. **Listen.** Tap Listen. Each word lights as it is said, and its paragraph lights on the photo.
 3. **Tap a word.** Its meaning opens. Save it.
-4. **Translate in one tap.** Tap Translate and the app auto-detects Nepali or English and places the translation under each paragraph via MyMemory—no 400 MB model download needed.
+4. **Translate in one tap.** On the web, the first tap asks how: choose Over the internet before you go on stage. Tap Translate and the app auto-detects Nepali or English and places the translation under each paragraph via MyMemory—no 400 MB model download needed.
 5. **Read aloud.** Tap Read aloud and read the first sentence. The words it heard turn green.
 6. **Bring a PDF** of a government textbook, open the menu and choose Translate everything. Leave the page. The work goes on above every screen, and can be paused.
 7. **Write & Words.** Open the dedicated full-screen Write / Note screen and type `ghar` with Roman transliteration on. Then practise saved words in Words.
