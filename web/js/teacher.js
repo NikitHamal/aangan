@@ -10,7 +10,7 @@ import { kept } from './net.js';
 import { say } from './ui.js';
 import { state, t } from './state.js';
 
-const read = async name => { const b = await kept.get(name).catch(() => null); return b ? JSON.parse(new TextDecoder().decode(b)) : null; };
+const parse = b => (b ? JSON.parse(new TextDecoder().decode(b)) : null);
 let key = '', used = null, saving = 0;
 /** The conversation: { who: 'me' | 'teacher', text, photo?, used?, board?, spoken? }. */
 export let thread = [];
@@ -23,7 +23,8 @@ let soon = 0;
 export const tell = () => { soon ||= setTimeout(() => { soon = 0; watchers.forEach(f => f()); }, 40); };
 
 export async function load() {
-  key = (await read('teacher/key.json'))?.key || ''; used = await read('teacher/used.json'); thread = ((await read('teacher/thread.json')) || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
+  const [k, u, th] = (await kept.getMany(['teacher/key.json', 'teacher/used.json', 'teacher/thread.json']).catch(() => [null, null, null])).map(parse);
+  key = k?.key || ''; used = u; thread = (th || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
 }
 const keep = () => { clearTimeout(saving); saving = setTimeout(() => kept.put('teacher/thread.json', JSON.stringify(thread.slice(-120))), 400); };
 export const ready = () => !!key;
