@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S core -B build/core -DAANGAN_CLI=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build/core -j
+      - run: g++ -std=c++17 -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1 -I core/include core/src/paper.cpp core/tests/paper.cpp -o build/core/aangan-paper-asan && ./build/core/aangan-paper-asan
       - run: python3 tools/models.py build/models
       - run: sudo apt-get update && sudo apt-get install -y python3-pil libraqm0 && python3 -c "from PIL import features; assert features.check('raqm')"
       - run: python3 core/tests/run.py build/core/aangan-core build/models
