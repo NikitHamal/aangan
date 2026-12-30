@@ -1,6 +1,15 @@
 // Playing and recording. One sound at a time, and the microphone is only open while a button says so.
 let audio, playing;
-const context = () => (audio ??= new (self.AudioContext || self.webkitAudioContext)());
+const context = () => (audio ??= new AudioContext());
+const worklets = new WeakMap();
+const worklet = c => {
+  let ready = worklets.get(c);
+  if (!ready) {
+    ready = c.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url)).catch(e => { worklets.delete(c); throw e; });
+    worklets.set(c, ready);
+  }
+  return ready;
+};
 export function stop() { if (playing) { const p = playing; playing = null; try { p.source.stop(); } catch { /* already over */ } p.done(false); } }
 
 async function start(buffer, onTime) {
@@ -29,7 +38,7 @@ export function playSpeech({ wav, rate, marks }, onWord) {
     if (w !== last) onWord?.(last = w);
   });
 }
-export const playFile = async bytes => start(await new Promise((ok, no) => context().decodeAudioData(bytes.slice(0), ok, no)));
+export const playFile = async bytes => start(await context().decodeAudioData(bytes.slice(0)));
 
 /** Hears when somebody has finished: true after a pause that follows speech. Given how loud each moment is and how long. */
 export function ending() {
@@ -45,13 +54,15 @@ export async function record({ onLevel = () => {}, onQuiet, most = 60 } = {}) {
   stop();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   const c = context();
-  await c.resume();
-  const source = c.createMediaStreamSource(stream), node = c.createScriptProcessor(4096, 1, 1), parts = [];
+  try {
+    await c.resume();
+    await worklet(c);
+  } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
+  const source = c.createMediaStreamSource(stream), node = new AudioWorkletNode(c, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 0 }), parts = [];
   const ended = ending();
   let size = 0, over = false;
-  node.onaudioprocess = e => {
+  node.port.onmessage = ({ data }) => {
     if (over) return;
-    const data = e.inputBuffer.getChannelData(0).slice();
     parts.push(data); size += data.length;
     let sum = 0;
     for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
@@ -59,10 +70,11 @@ export async function record({ onLevel = () => {}, onQuiet, most = 60 } = {}) {
     onLevel(Math.min(1, loud * 6));
     if ((onQuiet && done) || size / c.sampleRate > most) { over = true; onQuiet?.(); }
   };
-  source.connect(node); node.connect(c.destination);
+  source.connect(node);
   return {
     stop() {
       over = true;
+      node.port.onmessage = null; node.port.postMessage('stop'); node.port.close();
       node.disconnect(); source.disconnect();
       stream.getTracks().forEach(t => t.stop());
       const whole = new Float32Array(size);

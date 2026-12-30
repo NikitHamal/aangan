@@ -5,15 +5,17 @@ export const base64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 81
 /** Opens the microphone, or throws. onPiece gets base64 PCM; onSounding says when the voice starts and stops. */
 export async function openSound({ onPiece, onSounding }) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const c = new (self.AudioContext || self.webkitAudioContext)();
-  await c.resume();
-  const source = c.createMediaStreamSource(stream), node = c.createScriptProcessor(4096, 1, 1), voice = c.createAnalyser(), wave = new Uint8Array(voice.fftSize = 512);
+  const c = new AudioContext();
+  try {
+    await c.resume();
+    await c.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
+  } catch (e) { stream.getTracks().forEach(t => t.stop()); c.close(); throw e; }
+  const source = c.createMediaStreamSource(stream), node = new AudioWorkletNode(c, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 0 }), voice = c.createAnalyser(), wave = new Uint8Array(voice.fftSize = 512);
   voice.connect(c.destination);
-  let mic = 0, left = [], next = 0, playing = new Set(), sounding = false, timer = 0, muted = false;
+  let mic = 0, next = 0, playing = new Set(), sounding = false, timer = 0, muted = false;
   const step = c.sampleRate / 16000;
   let rest = new Float32Array(0), at = 0;
-  node.onaudioprocess = e => {
-    const x = e.inputBuffer.getChannelData(0);
+  node.port.onmessage = ({ data: x }) => {
     let top = 0; for (let i = 0; i < x.length; i += 4) top = Math.max(top, Math.abs(x[i]));
     mic = muted ? 0 : Math.min(1, top * 2.6);
     if (muted) { rest = new Float32Array(0); at = 0; return; }
@@ -24,7 +26,7 @@ export async function openSound({ onPiece, onSounding }) {
     const used = Math.min(all.length, Math.floor(at)); rest = all.slice(used); at -= used;
     onPiece(base64(new Uint8Array(out.buffer)));
   };
-  source.connect(node); node.connect(c.destination);
+  source.connect(node);
   const quiet = () => { clearTimeout(timer); timer = setTimeout(() => { if (!playing.size && sounding) { sounding = false; onSounding(false); } }, 180); };
   return {
     play(b64) {
@@ -43,7 +45,7 @@ export async function openSound({ onPiece, onSounding }) {
       let sum = 0, cross = 0; for (let i = 1; i < wave.length; i++) { const v = wave[i] - 128; sum += v * v; if ((v >= 0) !== (wave[i - 1] >= 128)) cross++; }
       return { mic, voice: Math.min(1, Math.sqrt(sum / wave.length) / 26), bright: Math.min(1, cross / 60) };
     },
-    close() { node.onaudioprocess = null; node.disconnect(); source.disconnect(); this.hush(); clearTimeout(timer); stream.getTracks().forEach(t => t.stop()); c.close(); },
+    close() { node.port.onmessage = null; node.port.postMessage('stop'); node.port.close(); node.disconnect(); source.disconnect(); this.hush(); clearTimeout(timer); stream.getTracks().forEach(t => t.stop()); c.close(); },
   };
 }
 
