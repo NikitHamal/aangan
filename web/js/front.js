@@ -104,7 +104,6 @@ function show(n) {
 }
 const open = on => { hero.classList.toggle('reading', on); reader.inert = pips.inert = !on; document.querySelector('.front').inert = on; };
 async function read() {
-  globalThis.InkPress?.animate?.(lesson);
   if (over) { over = false; show(0); }
   open(true);
   for (;;) {

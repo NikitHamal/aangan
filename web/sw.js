@@ -1,6 +1,6 @@
 // Keeps the app's own files so that it opens without a network. Tool runtimes are saved when each tool is downloaded.
 importScripts('js/runtimes.js');
-const SHELL = 'shell-22';
+const SHELL = 'shell-23';
 const RUNTIMES = globalThis.TOOL_RUNTIME_CACHE;
 const RUNTIME_FILES = new Set(Object.values(globalThis.TOOL_RUNTIMES).flat());
 const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'css/look.css', 'ink/worker.js', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg', 'engine/shared/linguistic-rules.v1.json',
@@ -9,6 +9,7 @@ const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'cs
   ...['call', 'chat', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words', 'write'].map(n => `js/screens/${n}.js`),
   ...['page', 'phrase', 'article', 'online', 'meaning', 'teacher', 'board', 'how', 'draw', 'chalk', 'hand', 'pictures', 'rough', 'dagre', 'freehand', 'avatar'].map(n => `engine/shared/${n}.js`),
   ...['press', 'parts', 'flora', 'plate-steps', 'plate-tools', 'plate-app'].map(n => `ink/${n}.js`),
+  ...['b-scan', 'b-file', 'b-link', 'b-write', 'c-water', 'c-place', 'c-parts', 'growing-en', 'growing-ne', 't-dict'].flatMap(n => ['light', 'dark'].map(m => `art/plates/${n}-s-${m}.webp`)),
   ...['light', 'regular', 'medium', 'hand'].flatMap(w => ['nagari', 'latin'].map(s => `fonts/aangan-${w}-${s}.woff2`))];
 
 self.addEventListener('install', e => e.waitUntil((async () => {

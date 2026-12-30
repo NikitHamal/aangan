@@ -12,7 +12,7 @@ body { font-size:1rem; -webkit-font-smoothing:antialiased; }
 h1 { line-height:1.16; letter-spacing:-.037em; } h2 { letter-spacing:-.03em; }
 ::selection { background:var(--cs-selection); }
 .logo { width:36px; height:36px; flex:none; overflow:visible; } .m-wall { fill:var(--m-wall); } .m-book { fill:var(--m-book); } .m-sun { fill:var(--m-sun); transition:transform .6s var(--ease); } a:hover > .logo .m-sun { transform:translateY(-5px); }
-.plate { display:block; width:100%; opacity:0; image-rendering:pixelated; transition:opacity .45s; pointer-events:none; } .plate.ready { opacity:1; }
+.plate { display:block; width:100%; background:center/contain no-repeat content-box; pointer-events:none; } .plate.ready { background-image:none!important; image-rendering:pixelated; }
 
 /* A page corner, turned down. It turns further when you point at the page. */
 @property --f { syntax:'<length>'; inherits:true; initial-value:22px; }
@@ -52,7 +52,7 @@ body:not(.full) main { padding-inline-start:96px; }
 .demo-card::before { content:''; position:absolute; inset:0 auto 0 0; width:clamp(14px,1.3vw,20px); background:var(--deep); } .demo-card:hover { background:var(--tint); color:inherit; border-radius:4px 14px 3px 3px; transform:translateY(-8px); } .demo-card:hover small,.demo-card:hover span { color:inherit; }
 .demo-card .cover { display:grid; gap:6px; color:var(--cs-ink); } .demo-card strong { font-weight:400; overflow-wrap:break-word; font-size:clamp(1.0625rem,.8rem + .5vw,1.4375rem); line-height:1.2; letter-spacing:-.025em; } :lang(ne) .demo-card strong { line-height:1.4; letter-spacing:-.01em; } .demo-card small { color:var(--cs-ink-secondary); line-height:1.4; }
 .docs { gap:28px 0; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); overflow:hidden; padding-top:2px; } .doc { position:relative; gap:0; padding-inline:9px; border-radius:0; } .doc::before { content:''; position:absolute; left:-1px; right:-1px; top:calc((100% - 5.2rem)); height:10px; background:var(--wood); }
-.doc { grid-template-rows:minmax(0,1fr) 5.2rem; } .doc > span { padding:20px 2px 0; align-content:start; } .doc strong { font-size:.9375rem; } .thumb { aspect-ratio:4/4.6; border:1px solid var(--cs-line); border-bottom:0; border-radius:10px 10px 0 0; background:var(--sheet); --deep:var(--amber-d); transform-origin:50% 100%; } .doc:hover .thumb { border-radius:10px 10px 0 0; } .thumb p { align-self:start; margin:0; padding:26px 14px 0; font-size:.6875rem; line-height:1.7; color:var(--cs-ink-secondary); overflow:hidden; } .thumb > .plate { padding:8px; background:none; }
+.doc { grid-template-rows:minmax(0,1fr) 5.2rem; } .doc > span { padding:20px 2px 0; align-content:start; } .doc strong { font-size:.9375rem; } .thumb { aspect-ratio:4/4.6; border:1px solid var(--cs-line); border-bottom:0; border-radius:10px 10px 0 0; background:var(--sheet); --deep:var(--amber-d); transform-origin:50% 100%; } .doc:hover .thumb { border-radius:10px 10px 0 0; } .thumb p { align-self:start; margin:0; padding:26px 14px 0; font-size:.6875rem; line-height:1.7; color:var(--cs-ink-secondary); overflow:hidden; } .thumb > .plate { padding:8px; }
 
 /* Getting started */
 .start { min-height:520px; } .start > header { padding-block:10px; } .mark { display:flex; align-items:center; gap:10px; letter-spacing:-.045em; font-size:1.375rem; } :lang(ne) .mark { letter-spacing:-.01em; } .mark .logo { width:32px; height:32px; }

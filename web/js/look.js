@@ -62,14 +62,22 @@ function draw(job) {
   return made;
 }
 
+// Each picture is also kept ready, in two sizes (tools/plates.cjs makes them). It lies under the canvas and is there at once; the drawing
+// for the exact size takes its place when it is done.
+const KEPT = new URL('../art/plates/', import.meta.url), SMALL = { 'b-scan': 500, 'growing-en': 380, 'growing-ne': 380, 't-dict': 380 };
+const isDark = () => document.documentElement.dataset?.theme === 'dark';
+const keptUrl = (scene, width) => { const name = scene.replace(':', '-'); return new URL(`${name}${width <= (SMALL[name] || 280) ? '-s' : ''}-${isDark() ? 'dark' : 'light'}.webp`, KEPT).href; };
+if (self.Image && self.innerWidth) for (const [scene, part] of [['b-scan', innerWidth < 761 ? .6 : .3], ...['b-file', 'b-link', 'b-write', 'c-water', 'c-place', 'c-parts'].map(s => [s, innerWidth < 761 ? .23 : .13])]) new Image().src = keptUrl(scene, innerWidth * part * Math.min(2, self.devicePixelRatio || 1));
+
 /** A canvas with one of the pictures. It is drawn again when its size or the theme changes. */
 export function plate(scene, tall = 640 / 720) {
   const canvas = el('canvas', { class: 'plate', 'aria-hidden': 'true', style: { 'aspect-ratio': String(1 / tall) } });
   let had = '';
   const show = async () => {
-    const dpr = Math.min(2, self.devicePixelRatio || 1), width = Math.round(canvas.clientWidth * dpr), height = Math.round(canvas.clientHeight * dpr), dark = document.documentElement.dataset.theme === 'dark';
+    const dpr = Math.min(2, self.devicePixelRatio || 1), width = Math.round(canvas.clientWidth * dpr), height = Math.round(canvas.clientHeight * dpr), dark = isDark();
     const now = [width, height, dark].join();
     if (width < 40 || height < 40 || now === had) return;
+    if (!had || had.endsWith('true') !== dark) { canvas.classList.remove('ready'); canvas.width = canvas.width; canvas.style.backgroundImage = `url("${keptUrl(scene, width)}")`; }
     had = now;
     try {
       const p = await draw({ scene, dark, width, height, dot: Math.max(1, Math.min(Math.round(dpr), Math.floor(width / 520))) }), cell = p.dot;
