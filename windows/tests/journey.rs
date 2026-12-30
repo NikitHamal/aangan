@@ -44,7 +44,7 @@ impl Walk {
         Walk { app, c: Canvas::new((w * scale) as usize, (h * scale) as usize), scale, start: Instant::now(), tag: tag.into(), dir, told }
     }
     fn frame(&mut self) { let now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; self.app.work(now); self.app.frame(&mut self.c, self.scale, now); }
-    fn wait(&mut self, why: &str, ok: impl Fn(&mut App) -> bool) { let t = Instant::now(); loop { self.frame(); if ok(&mut self.app) { return } assert!(t.elapsed() < Duration::from_secs(25), "waited too long for {why}. It says {:?}. On the screen: {:?}", self.app.note(), self.app.ui.names().iter().map(|n| &n.0).collect::<Vec<_>>()); thread::sleep(Duration::from_millis(8)) } }
+    fn wait(&mut self, why: &str, mut ok: impl FnMut(&mut App) -> bool) { let t = Instant::now(); loop { self.frame(); if ok(&mut self.app) { return } assert!(t.elapsed() < Duration::from_secs(25), "waited too long for {why}. It says {:?}. On the screen: {:?}", self.app.note(), self.app.ui.names().iter().map(|n| &n.0).collect::<Vec<_>>()); thread::sleep(Duration::from_millis(8)) } }
     fn rest(&mut self, ms: u64) { let t = Instant::now(); while t.elapsed() < Duration::from_millis(ms) { self.frame(); thread::sleep(Duration::from_millis(10)) } }
     fn tap(&mut self, name: &str) { 
         // What is below the edge is scrolled to, as a person would
@@ -388,4 +388,34 @@ fn scan_and_append() {
         set_english(was_en);
     }
     aangan::camera::SAMPLE.with(|s| *s.borrow_mut() = None);
+}
+=======
+/// Library search, source filters, sort toggle, and reset on Pages.
+#[test]
+fn library_search_filter_sort() {
+    let mut k = Walk::new("library", 1280.0, 800.0, 1.0);
+    k.app.state.ready = true;
+    let d1 = k.app.docs.add(Fresh { title: "Zebra Scan".into(), from: "scan", pages: vec![Page::written(vec![Rc::new(Para { text: "जलचक्र विज्ञान पाठ".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    let d2 = k.app.docs.add(Fresh { title: "Alpha PDF".into(), from: "pdf", pages: vec![Page::written(vec![Rc::new(Para { text: "Photosynthesis uses sunlight".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    let d3 = k.app.docs.add(Fresh { title: "Canals".into(), from: "link", source: Some("https://example.edu.np/irrigation".into()), pages: vec![Page::written(vec![Rc::new(Para { text: "Water flows to fields".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    k.app.go(View::Pages);
+    k.wait("initial list", |a| a.library.ids.as_ref().is_some_and(|ids| ids.len() == 3));
+    assert_eq!(k.app.library.from, "all");
+    assert_eq!(k.app.library.sort, "recent");
+    // Sort A-Z
+    k.tap(&t("pages.sort.az"));
+    k.wait("A-Z order", |a| a.library.ids.as_deref() == Some(&[d2.id.clone(), d3.id.clone(), d1.id.clone()][..]));
+    // Filter PDFs
+    k.tap(&t("pages.filter.pdf"));
+    k.wait("PDF filter", |a| a.library.ids.as_deref() == Some(&[d2.id.clone()][..]));
+    // Search body keyword that does not match PDF -> empty state + reset
+    k.app.ui.focus = Some(id("pages search"));
+    k.write("irrigation");
+    k.wait("empty state", |a| a.library.ids.as_ref().is_some_and(Vec::is_empty) && a.ui.act_of(&t("pages.reset")).is_some());
+    k.tap(&t("pages.reset"));
+    k.wait("reset restores all", |a| a.library.ids.as_ref().is_some_and(|ids| ids.len() == 3) && a.library.from == "all" && a.library.sort == "recent");
+    // Search by Nepali body text
+    k.app.ui.focus = Some(id("pages search"));
+    k.write("जलचक्र");
+    k.wait("Nepali body match", |a| a.library.ids.as_deref() == Some(&[d1.id.clone()][..]));
 }

@@ -60,6 +60,13 @@ impl App {
         let kids = options.into_iter().enumerate().map(|(i, (v, label))| { let (on, f) = (v == *now, f.clone()); self.chosen(id((name, i)), on, (p.ink, p.ground, CLEAR), move |a| f(a, v.clone()), |ink| text(label, if on { LABEL } else { SMALL }, ink)).pad(14.0, 0.0).least(44.0, 44.0) }).collect();
         across(name, row(4.0, kids).pad(4.0, 4.0)).fill(p.surface, 16.0)
     }
+    fn chip_list<T: Clone + PartialEq + 'static>(&mut self, name: Id, options: Vec<(T, String)>, now: &T, f: impl Fn(&mut App, T) + 'static) -> Vec<El> {
+        let f = Rc::new(f);
+        let p = self.p;
+        options.into_iter().enumerate().map(|(i, (v, label))| { let (on, f) = (v == *now, f.clone()); self.chosen(id((name, i)), on, (p.recognition.fill, p.recognition.ink, p.surface), move |a| f(a, v.clone()), |ink| text(label, if on { LABEL } else { SMALL }, ink)).pad(16.0, 0.0).least(0.0, 44.0) }).collect()
+    }
+    pub fn chips<T: Clone + PartialEq + 'static>(&mut self, name: Id, options: Vec<(T, String)>, now: &T, f: impl Fn(&mut App, T) + 'static) -> El { let k = self.chip_list(name, options, now, f); across(name, row(8.0, k)) }
+    pub fn chip_flow<T: Clone + PartialEq + 'static>(&mut self, name: Id, options: Vec<(T, String)>, now: &T, f: impl Fn(&mut App, T) + 'static) -> El { let k = self.chip_list(name, options, now, f); flow(8.0, 8.0, k) }
 
     pub fn meter(&mut self, name: Id, part: f32, h: f32, radius: f32) -> El { let at = self.ui.anim(name, part, 400.0); let p = self.p; draw(move |d, r| { d.fill(r, radius, p.surface3); d.bar(Rect::new(r.x, r.y, r.w * at, r.h), radius, p.translit.ink) }).full().high(h) }
 

@@ -142,6 +142,18 @@ fun <T> Segments(options: List<Pair<T, String>>, chosen: T, modifier: Modifier =
 ) { for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.ink, palette.ground, Color.Transparent, Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp)) { ink -> Text(name, if (value == chosen) Type.label else Type.small, ink, lines = 1) } }
 
 @Composable
+fun <T> Chips(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, pad: Dp = gutter(), onPick: (T) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad).selectableGroup(), Arrangement.spacedBy(8.dp)) { ChipItems(options, chosen, onPick) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> ChipFlow(options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) = FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { ChipItems(options, chosen, onPick) }
+
+@Composable
+private fun <T> ChipItems(options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) {
+    for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.recognition.fill, palette.recognition.ink, palette.surface, Modifier.heightIn(min = 44.dp), 16.dp) { ink -> Text(name, if (value == chosen) Type.label else Type.small, ink, lines = 1) }
+}
+
+@Composable
 fun Chosen(on: Boolean, onPick: () -> Unit, fill: Color, ink: Color, rest: Color, modifier: Modifier = Modifier, side: Dp = 14.dp, label: String? = null, content: @Composable (Color) -> Unit) {
     val corner by motionDpAsState(if (on) 28.dp else 8.dp, open(350))
     val back by motionColorAsState(if (on) fill else rest, tween(160))

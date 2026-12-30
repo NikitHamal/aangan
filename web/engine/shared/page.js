@@ -58,8 +58,42 @@ export function chunks(paras) {
   for (const p of paras) { if (size > 1400) { out.push([]); size = 0; } out[out.length - 1].push(p); size += p.t.length; }
   return out;
 }
-/** A name for a page without one: its first line that says something. */
-export const titleOf = paras => (paras.length ? short((paras.find(p => p.t.length > 8) || paras[0]).t) : '');
+const WORD_LETTER = /[\u0904-\u0939\u0958-\u0961A-Za-z]/, WORD_ALNUM = /[\u0904-\u0939\u0958-\u0961A-Za-z0-9\u0966-\u096F]/g;
+/** A name for a page without one: its first meaningful OCR line, including short headings such as chapter numbers. */
+export function titleOf(paras) {
+  const lines = (paras || []).map(p => String(p?.t || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const good = lines.find(t => WORD_LETTER.test(t) && (t.match(WORD_ALNUM) || []).length >= 2);
+  const fallback = lines.find(t => LETTER.test(t)) || lines[0];
+  return short(good || fallback);
+}
+/** Filters and sorts library documents by search query, source type, and sort order. */
+export function filterDocs(docs, { query = '', from = 'all', sort = 'recent', idsOnly = false } = {}) {
+  const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const kind = from && from !== 'all' ? String(from) : '';
+  const bodyOf = d => (typeof d.text === 'string' ? d.text : (d.pages || []).flatMap(p => (p.paras || []).map(x => x.t || '')).join('\n'));
+  const labelOf = d => String(d.name || d.title || '').trim();
+  const recentOf = d => Math.max(Number(d.open) || 0, Number(d.at) || 0);
+  const matched = (docs || []).filter(d => {
+    if (kind && d.from !== kind) return false;
+    if (!terms.length) return true;
+    const hay = [labelOf(d), d.title || '', d.source || '', bodyOf(d)].join('\n').toLowerCase();
+    return terms.every(w => hay.includes(w));
+  });
+  matched.sort((a, b) => {
+    if (sort === 'az') {
+      const la = labelOf(a).toLowerCase(), lb = labelOf(b).toLowerCase();
+      if (la !== lb) return la < lb ? -1 : 1;
+      const ra = labelOf(a), rb = labelOf(b);
+      if (ra !== rb) return ra < rb ? -1 : 1;
+    }
+    const dt = recentOf(b) - recentOf(a);
+    if (dt !== 0) return dt;
+    const ia = String(a.id || ''), ib = String(b.id || '');
+    return ia === ib ? 0 : ia < ib ? -1 : 1;
+  });
+  return idsOnly ? matched.map(d => d.id) : matched;
+}
 /** What was heard of the words that were asked for. marks are the ear's 0 to 100 for each part; a word with a space inside has several. */
 export function matched(list, marks) {
   let at = 0;

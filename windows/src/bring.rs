@@ -105,7 +105,7 @@ pub async fn read(doc: &Rc<Doc>, n: usize, seen: &dyn Fn(), line: &dyn Fn(usize,
     let paras = ask("paragraphs", json!([lines])).await;
     *page.paras.borrow_mut() = paras.as_array().map(|a| a.iter().map(Para::of).collect()).unwrap_or_default();
     page.read.set(true);
-    if doc.title.borrow().is_empty() && !page.paras.borrow().is_empty() { let s = ask("titleOf", json!([paras])).await; *doc.title.borrow_mut() = s.as_str().unwrap_or("").into() }
+    if doc.title.borrow().trim().is_empty() && !page.paras.borrow().is_empty() { let s = ask("titleOf", json!([paras])).await; if let Some(t) = s.as_str().filter(|x| !x.trim().is_empty()) { *doc.title.borrow_mut() = t.into() } }
     on(|a| a.docs.save(doc));
     Ok(true)
 }
