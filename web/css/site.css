@@ -16,13 +16,13 @@ button,input { font:inherit; color:inherit; letter-spacing:inherit; } button { b
 [data-theme=dark] { --print:#9cc7e4; --tint:#9cc7e440; --paper:#0b0c10; --words:#f4efe7; --words-2:#c6c7cd;
   --sky:#143347; --far:#3b5c4a; --snow:#e8eef2; --hill:#2f5a45; --field:#3e6b48; --leaf:#4a7d55; --trunk:#6a4c36; --sea:#1c6189; --crest:#4f97bb; --river:#2f7ba6; --pond:#3683a8; --cloud:#c4d5df; --rain:#8cc6e4; --soil:#5a3f2c; --under:#2f7ba6; --wall:#d9cfbd; --roof:#a24a2e; --tile:#7d3520; }
 .site { overflow-x:clip; }
-.site main > section:not(.stage) { max-width:1360px; margin:auto; padding:clamp(56px,7vw,112px) var(--gutter); }
+.site main > section { max-width:1360px; margin:auto; padding:clamp(56px,7vw,112px) var(--gutter); }
 .skip { position:absolute; left:16px; top:-80px; z-index:9; padding:12px 18px; background:var(--cs-ink); color:var(--cs-bg); border-radius:12px; } .skip:focus { top:12px; }
 .site h2 { font-size:clamp(1.65rem,1.25rem + 1.5vw,2.6rem); line-height:1.16; letter-spacing:-.04em; text-wrap:balance; max-width:20em; } .site h2:lang(ne) { line-height:1.36; letter-spacing:-.02em; }
 .site .lead { font-size:clamp(1rem,.97rem + .15vw,1.125rem); max-width:34em; text-wrap:pretty; } .site h2 + .lead { margin-top:12px; }
 
 /* One picture for the first three screens: day, evening, night */
-.stage { position:relative; height:330vh; height:330svh; }
+.site main > .stage { position:relative; max-width:none; margin:0; padding:0; height:330vh; height:330svh; }
 .pin { position:sticky; top:0; height:100vh; height:100svh; min-height:560px; overflow:hidden; background:var(--paper); color:var(--words); transition:color .5s; }
 .stage[data-step='1'],.stage[data-step='2'] { --words:#fff7e8; --words-2:#e6dccb; --sky:#4b3f69; --far:#4e4d72; --snow:#b9adc4; --hill:#3b4a61; --field:#3c5650; --leaf:#2c4745; --trunk:#33302f; --sea:#38507f; --crest:#6f7fb0; --river:#4d669a; --pond:#5a70a0; --cloud:#77648d; --rain:#a9bfe0; --soil:#3a2b2b; --under:#38507f; --wall:#b79f86; --roof:#6d3838; --tile:#552a2c; --door:#3b2a26; --window:#ffc75a; --mat:#b84444; --shirt:#4a8cc0; --skin:#c98a5e; --hair:#1a1010; --legs:#525f86; --bulb:#ffe08a; --pool:.3; }
 .stage[data-step='2'] { --sky:#10162b; --far:#1a2440; --snow:#5d6a8c; --hill:#16233a; --field:#172c33; --leaf:#0f2229; --trunk:#1a1c22; --sea:#13274a; --crest:#2f4c7c; --river:#1c3762; --pond:#24457a; --cloud:#28324f; --rain:#4c6ea6; --soil:#17131a; --under:#1c3762; --wall:#7d6c62; --roof:#40252b; --tile:#2f1b21; }
@@ -128,6 +128,7 @@ button,input { font:inherit; color:inherit; letter-spacing:inherit; } button { b
 @media (max-width:640px),(max-aspect-ratio:3/4) {
   .sun { --d:clamp(96px,28vw,150px); right:clamp(26px,9vw,80px); top:auto; bottom:min(33svh,63vw); } .disc { font-size:.8125rem; padding:8%; } .sign { width:28px; height:28px; }
   .panel { top:68px; } .line { margin-top:14px; min-height:0; gap:4px; } .line .ne { font-size:clamp(1.2rem,1rem + 1vw,2rem); line-height:1.5; } .lesson h1 + .lead { font-size:.9375rem; line-height:1.45; margin-top:6px; } .tip { display:none; }
+  .clean .sheet-of { width:78%; justify-self:start; margin-inline-start:6%; }
   .drops { grid-template-columns:repeat(6,minmax(0,1fr)); } .drop { grid-column:span 2; } .drop:nth-child(n+4) { grid-column:span 3; } .drop b { white-space:normal; font-size:.875rem; }
 }
 @media (min-width:641px) and (max-aspect-ratio:3/4) { .sun { bottom:auto; top:clamp(330px,31svh,460px); } .lesson h1 + .lead { font-size:1.125rem; } .line .ne { font-size:2rem; } .line { margin-top:26px; } }
