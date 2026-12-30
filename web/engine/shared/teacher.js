@@ -15,8 +15,6 @@ export const MODELS = [
 ];
 const HOST = 'generativelanguage.googleapis.com';
 export const SOCKET = `wss://${HOST}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
-/** What Google allows a free key each minute in a call. It publishes no daily limit for this model. */
-export const LIVE_TOKENS = 65000;
 
 // What the teacher can do in the app. Each app answers to these names; docs/teacher.md describes the answers.
 const S = 'string', N = 'integer', B = 'boolean';
