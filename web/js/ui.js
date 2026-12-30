@@ -93,3 +93,158 @@ export const pickFile = accept => new Promise(resolve => {
   const input = el('input', { type: 'file', accept, onchange: () => resolve(input.files[0]) });
   input.click();
 });
+
+const HOTSPOT_MIN = 24, HOTSPOT_GAP = 0.5;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const hitTarget = node => {
+  const raw = parseFloat(getComputedStyle(node).getPropertyValue('--cs-hit'));
+  return Number.isFinite(raw) && raw >= HOTSPOT_MIN ? raw : 44;
+};
+
+/**
+ * Shared accessible hotspot overlay for scanned textbook pages.
+ * Renders semantic <button type="button" class="hotspot"> targets with separated
+ * visual highlights (.hotspot-mark), >=24x24 CSS px hit areas, symmetric vertical
+ * collision spacing, and expansion toward --cs-hit (44px) when vertical room allows.
+ */
+export function pageHotspots(container, { w, h, items = [], label, onpick } = {}) {
+  if (!container || !w || !h) return { nodes: new Map(), layout() {}, destroy() {} };
+  const entries = [], nodes = new Map();
+  items.forEach((item, index) => {
+    const b = item?.b;
+    if (!b || b.length < 4) return;
+    const mark = el('span', { class: 'hotspot-mark', 'aria-hidden': 'true' });
+    const aria = typeof label === 'function' ? label(item, index) : (item.label || t('page.hotspot.n', { n: index + 1 }));
+    const btn = el('button', {
+      type: 'button',
+      class: 'hotspot',
+      'aria-label': aria,
+      style: {
+        left: b[0] / w * 100 + '%',
+        top: b[1] / h * 100 + '%',
+        width: b[2] / w * 100 + '%',
+        height: b[3] / h * 100 + '%',
+      },
+      onclick: () => onpick?.(item, btn, index),
+    }, mark);
+    container.append(btn);
+    entries.push({ item, index, b, btn, mark });
+    nodes.set(item, btn);
+  });
+
+  const layout = () => {
+    const W = container.clientWidth, H = container.clientHeight;
+    if (!W || !H || !entries.length) return;
+    const ideal = hitTarget(container);
+    const boxes = entries.map(e => {
+      const vx = e.b[0] / w * W, vy = e.b[1] / h * H, vw = e.b[2] / w * W, vh = e.b[3] / h * H;
+      const hitW = Math.min(W, Math.max(vw, HOTSPOT_MIN));
+      const hitLeft = clamp(vx + vw / 2 - hitW / 2, 0, Math.max(0, W - hitW));
+      const minH = Math.max(vh, HOTSPOT_MIN);
+      const top = clamp(vy + vh / 2 - minH / 2, 0, Math.max(0, H - minH));
+      return { e, vx, vy, vw, vh, hitLeft, hitW, hitRight: hitLeft + hitW, minH, top, bottom: top + minH };
+    }).sort((a, b) => (a.vy + a.vh / 2) - (b.vy + b.vh / 2) || a.vx - b.vx);
+
+    const overlapX = (a, b) => a.hitLeft < b.hitRight && b.hitLeft < a.hitRight;
+
+    // 1. Symmetric pairwise relaxation to distribute vertical offsets evenly when crowded.
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          if (!overlapX(a, b)) continue;
+          const overlap = (a.bottom + HOTSPOT_GAP) - b.top;
+          if (overlap > 0) {
+            const shift = overlap / 2;
+            a.top -= shift; a.bottom -= shift;
+            b.top += shift; b.bottom += shift;
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+
+    // 2. Clamp within [0, H] and enforce strict non-overlap with forward/backward sweeps.
+    for (let i = 0; i < boxes.length; i++) {
+      const cur = boxes[i];
+      if (cur.top < 0) { cur.top = 0; cur.bottom = cur.minH; }
+      for (let j = 0; j < i; j++) {
+        if (!overlapX(boxes[j], cur)) continue;
+        const limit = boxes[j].bottom + HOTSPOT_GAP;
+        if (cur.top < limit) { cur.top = limit; cur.bottom = cur.top + cur.minH; }
+      }
+    }
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const cur = boxes[i];
+      if (cur.bottom > H) { cur.bottom = H; cur.top = cur.bottom - cur.minH; }
+      for (let k = i + 1; k < boxes.length; k++) {
+        if (!overlapX(cur, boxes[k])) continue;
+        const limit = boxes[k].top - HOTSPOT_GAP;
+        if (cur.bottom > limit) { cur.bottom = limit; cur.top = cur.bottom - cur.minH; }
+      }
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      const cur = boxes[i];
+      if (cur.top < 0) { cur.top = 0; cur.bottom = cur.minH; }
+      for (let j = 0; j < i; j++) {
+        if (!overlapX(boxes[j], cur)) continue;
+        const limit = boxes[j].bottom + HOTSPOT_GAP;
+        if (cur.top < limit) { cur.top = limit; cur.bottom = cur.top + cur.minH; }
+      }
+    }
+
+    // 3. Expand uncrowded targets symmetrically toward --cs-hit (44px) within neighbor midpoints.
+    const snap = boxes.map(b => ({ top: b.top, bottom: b.bottom }));
+    for (let i = 0; i < boxes.length; i++) {
+      const cur = boxes[i], wantH = Math.max(cur.minH, ideal);
+      let prevB = 0, nextT = H, hasPrev = false, hasNext = false;
+      for (let j = 0; j < i; j++) if (overlapX(boxes[j], cur) && snap[j].bottom > prevB) { prevB = snap[j].bottom; hasPrev = true; }
+      for (let k = i + 1; k < boxes.length; k++) if (overlapX(cur, boxes[k]) && snap[k].top < nextT) { nextT = snap[k].top; hasNext = true; }
+      const minTop = hasPrev ? (prevB + snap[i].top + HOTSPOT_GAP) / 2 : 0;
+      const maxBottom = hasNext ? (snap[i].bottom + nextT - HOTSPOT_GAP) / 2 : H;
+      const extra = Math.max(0, wantH - cur.minH);
+      const roomUp = Math.max(0, snap[i].top - minTop), roomDown = Math.max(0, maxBottom - snap[i].bottom);
+      const up = Math.min(roomUp, extra / 2 + Math.max(0, extra / 2 - roomDown));
+      const down = Math.min(roomDown, extra / 2 + Math.max(0, extra / 2 - roomUp));
+      const finalTop = snap[i].top - up, finalH = cur.minH + up + down;
+
+      const s = cur.e.btn.style;
+      s.left = cur.hitLeft + 'px';
+      s.top = finalTop + 'px';
+      s.width = cur.hitW + 'px';
+      s.height = finalH + 'px';
+
+      const ms = cur.e.mark.style;
+      ms.left = (cur.vx - cur.hitLeft) + 'px';
+      ms.top = (cur.vy - finalTop) + 'px';
+      ms.width = cur.vw + 'px';
+      ms.height = cur.vh + 'px';
+    }
+  };
+
+  let ro = null, timer = 0;
+  const schedule = () => {
+    if (timer) return;
+    timer = setTimeout(() => { timer = 0; layout(); }, 60);
+  };
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(layout);
+    ro.observe(container);
+  } else {
+    addEventListener('resize', schedule);
+  }
+  layout();
+
+  return {
+    nodes,
+    layout,
+    destroy() {
+      ro?.disconnect();
+      if (!ro) removeEventListener('resize', schedule);
+      clearTimeout(timer);
+      entries.forEach(e => e.btn.remove());
+    },
+  };
+}

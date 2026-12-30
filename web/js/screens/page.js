@@ -5,7 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
-import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
+import { button, calm, el, icon, iconButton, move, pageHotspots, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
@@ -26,7 +26,7 @@ export async function canTranslate(from) {
 export default async function page({ id, extra, go, back }) {
   const doc = docs.find(id);
   if (!doc) throw new Error('no such document');
-  let n = Math.max(0, Math.min(doc.pages.length - 1, (extra ? +extra : (doc.page || 0) + 1) - 1)), blocks = [], playing = 0, url = '', over = false, stopWalk = null;
+  let n = Math.max(0, Math.min(doc.pages.length - 1, (extra ? +extra : (doc.page || 0) + 1) - 1)), blocks = [], playing = 0, url = '', over = false, stopWalk = null, hotspots = null;
   const now = () => doc.pages[n];
   const picture = el('div', { class: 'picture' }), text = el('div', { class: 'text', tabIndex: -1 }), count = el('span', { class: 'count', 'aria-live': 'polite' }), title = el('strong', {}, bring.nameOf(doc));
   const act = (i, key, f) => el('button', { type: 'button', class: 'act', onclick: f }, el('span', {}, icon(i)), el('b', {}, t(key)));
@@ -132,8 +132,10 @@ export default async function page({ id, extra, go, back }) {
   }
 
   // The page
+  const snippet = s => { const clean = (s || '').replace(/\s+/g, ' ').trim(); return clean.length > 48 ? clean.slice(0, 47).trimEnd() + '…' : clean; };
   function drawText() {
     const p = now();
+    hotspots?.destroy(); hotspots = null;
     blocks = []; back2.replaceChildren();
     const nodes = (p.paras || []).map((para, i) => {
       const b = { para, sents: [] }, node = el('p', { lang: langOf(para.t) });
@@ -148,10 +150,20 @@ export default async function page({ id, extra, go, back }) {
       b.show = x => { words2.textContent = x; };
       b.view = el('div', { class: 'para' + (para.t.length < 34 && !/[।?.]$/.test(para.t) && i < 2 ? ' head' : '') }, node, b.tr);
       if (para.tr) b.show(para.tr);
-      if (para.b) picture.firstChild?.append(b.box = el('i', { style: { left: para.b[0] / p.w * 100 + '%', top: para.b[1] / p.h * 100 + '%', width: para.b[2] / p.w * 100 + '%', height: para.b[3] / p.h * 100 + '%' }, onclick: () => { stop(); mark(b, b.sents[0]?.spans[0]); view.classList.remove('photo-first'); } }));
       blocks.push(b);
       return b.view;
     });
+    if (picture.firstChild && p.w && p.h) {
+      const items = blocks.map((b, i) => ({ b: b.para.b, block: b, n: i + 1, text: snippet(b.para.t) })).filter(x => x.b);
+      hotspots = pageHotspots(picture.firstChild, {
+        w: p.w,
+        h: p.h,
+        items,
+        label: item => (item.text ? t('page.hotspot', { n: item.n, text: item.text }) : t('page.hotspot.n', { n: item.n })),
+        onpick: item => { stop(); mark(item.block, item.block.sents[0]?.spans[0]); view.classList.remove('photo-first'); },
+      });
+      items.forEach(item => { item.block.box = hotspots.nodes.get(item); });
+    }
     text.replaceChildren(...nodes, ...(nodes.length ? [] : [el('p', { class: 'lead' }, t('page.empty'))]),
       p.note && el('button', { type: 'button', class: 'my-note', onclick: note }, icon('write'), el('span', {}, p.note)) || '');
     syncActs();
@@ -164,7 +176,7 @@ export default async function page({ id, extra, go, back }) {
   async function drawNow() {
     transAbort?.abort(); transAbort = null;
     const mine = n, p = now(); hands.opened(doc, n);
-    stop(); blocks = []; syncActs(); picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
+    stop(); hotspots?.destroy(); hotspots = null; blocks = []; syncActs(); picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     showCount();
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
     doc.page = n; doc.open = Date.now();
@@ -196,7 +208,7 @@ export default async function page({ id, extra, go, back }) {
     let value = para.t;
     const field = writing(value, x => { value = x; }, { label: t('page.correct'), lang: langOf(value) }), box = sheet(t('page.correct'), el('div', { class: 'form' }, field, button(t('save'), async () => {
       const p = now(), at = p.paras.indexOf(para), fresh = typed(value).map((x, i) => (i ? x : { ...x, b: para.b }));
-      p.paras.splice(at, 1, ...fresh); await docs.save(doc); box.close(); picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation();
+      p.paras.splice(at, 1, ...fresh); await docs.save(doc); box.close(); drawText(); drawTranslation();
     }, { kind: 'gold' })));
     box.done.then(field.close);
   };
@@ -205,7 +217,7 @@ export default async function page({ id, extra, go, back }) {
     const field = writing(p.note || '', x => { p.note = x.trim() ? x : ''; clearTimeout(note.timer); note.timer = setTimeout(() => docs.save(doc), 400); }, { label: t('page.note'), rows: 6 }), box = sheet(t('page.note'), field);
     box.done.then(() => { field.close(); docs.save(doc); if (p === now()) drawText2(); });
   };
-  const drawText2 = () => { const at = text.scrollTop; picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation(); text.scrollTop = at; };
+  const drawText2 = () => { const at = text.scrollTop; drawText(); drawTranslation(); text.scrollTop = at; };
   const turn = way => { if (n + way < 0 || n + way >= doc.pages.length) return; n += way; history.replaceState(history.state, '', `#/page/${doc.id}/${n + 1}`); draw(); if (!calm()) move(text, [{ opacity: 0, transform: `translateX(${way * 30}px)` }, { opacity: 1, transform: 'none' }], 350); };
   const more = () => {
     const out = () => doc.pages.map(p => (p.paras || []).map(x => x.t + (state.both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
@@ -236,7 +248,7 @@ export default async function page({ id, extra, go, back }) {
     if (!hasText) trans.setAttribute('aria-pressed', false);
   };
   syncActs();
-  const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), onclick: () => { view.classList.toggle('photo-first'); swap.replaceChildren(icon(view.classList.contains('photo-first') ? 'text' : 'image')); } }, icon('image')) : null;
+  const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), onclick: () => { view.classList.toggle('photo-first'); swap.replaceChildren(icon(view.classList.contains('photo-first') ? 'text' : 'image')); if (view.classList.contains('photo-first')) hotspots?.layout(); } }, icon('image')) : null;
   const view = el('div', { class: 'doc-view' + (swap ? '' : ' no-picture') },
     el('header', {}, iconButton('close', t('close'), () => back('pages')), title, swap, doc.pages.length > 1 && el('div', { class: 'turn' }, before, count, after), iconButton('more', t('page.menu'), more)),
     picture, el('div', { class: 'words' }, text, back2), el('footer', {}, trans, read, listen, notes));
@@ -258,5 +270,5 @@ export default async function page({ id, extra, go, back }) {
     both: on => { set({ both: on }); return drawTranslation(); },
   };
   ready = new Promise(r => setTimeout(() => r(draw())));
-  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; transAbort?.abort(); unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); narrow.removeEventListener?.('change', showCount); URL.revokeObjectURL(url); } };
+  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; transAbort?.abort(); hotspots?.destroy(); hotspots = null; unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); narrow.removeEventListener?.('change', showCount); URL.revokeObjectURL(url); } };
 }
