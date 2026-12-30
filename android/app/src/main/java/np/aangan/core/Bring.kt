@@ -1,5 +1,6 @@
 package np.aangan.core
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -57,14 +58,25 @@ object Bring {
         val map = open({ BitmapFactory.decodeFile(f.path, it) }, turned(f))
         return shot(flatten(map, corners(map)))
     }
+    /** Only external content:// URIs may be read; file://, android.resource:// and our own authorities are rejected. */
+    fun allowed(context: Context, uri: Uri): Boolean {
+        if (!uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) return false
+        val authority = uri.authority?.substringAfterLast('@')?.substringBefore(':')?.takeIf { it.isNotBlank() } ?: return false
+        val self = context.packageName
+        return !authority.equals(self, ignoreCase = true) && !authority.startsWith("$self.", ignoreCase = true)
+    }
     /** A photo as it is, the right way up. */
     fun look(context: Context, uri: Uri): Bitmap = copy(context, uri, "look").let { f -> try { open({ BitmapFactory.decodeFile(f.path, it) }, turned(f)) } finally { f.delete() } }
-    private fun copy(context: Context, uri: Uri, name: String) = File(context.cacheDir, name).also { f -> (context.contentResolver.openInputStream(uri) ?: throw IOException("file")).use { i -> f.outputStream().use { i.copyTo(it) } } }
+    private fun copy(context: Context, uri: Uri, name: String): File {
+        if (!allowed(context, uri)) throw BringError("bad")
+        return File(context.cacheDir, name).also { f -> (context.contentResolver.openInputStream(uri) ?: throw IOException("file")).use { i -> f.outputStream().use { i.copyTo(it) } } }
+    }
 
     suspend fun shots(shots: List<Shot>) = Docs.add("", "scan", shots.map { Page(it.w, it.h) }, pictures = shots.map { it.picture })
 
     /** Files from the picker or from another app. Several photos become one document. */
     suspend fun files(context: Context, uris: List<Uri>): Doc? = try {
+        for (uri in uris) if (!allowed(context, uri)) throw BringError("bad")
         val kinds = uris.associateWith { context.contentResolver.getType(it) ?: "" }
         if (uris.isNotEmpty() && kinds.values.all { it.startsWith("image/") }) shots(withContext(Dispatchers.Default) { uris.map { uri -> copy(context, uri, "photo").let { f -> try { photo(f) } finally { f.delete() } } } })
         else uris.map { one(context, it, kinds.getValue(it)) }.lastOrNull()

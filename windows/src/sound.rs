@@ -26,13 +26,13 @@ impl Mic {
 
 /// Hears when somebody has finished: true after a pause that follows speech, or when nobody says anything.
 pub struct Ending { spoke: f32, quiet: f32, floor: f32 }
-impl Default for Ending { fn default() -> Ending { Ending { spoke: 0.0, quiet: 0.0, floor: 0.01 } } }
+impl Default for Ending { fn default() -> Ending { Ending { spoke: 0.0, quiet: 0.0, floor: 0.002 } } }
 impl Ending {
     pub fn over(&mut self, part: &[f32]) -> bool {
         let (loud, step) = ((part.iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt(), part.len() as f32 / 16000.0);
-        self.floor = (self.floor * (1.0 + step * 0.08)).min(loud.max(0.002));
-        if loud > (self.floor * 3.0).max(0.012) { self.spoke += step; self.quiet = 0.0 } else { self.quiet += step }
-        self.spoke > 0.5 && self.quiet > 1.4 || self.spoke < 0.2 && self.quiet > 12.0
+        self.floor = (self.floor * (1.0 + step * 0.08)).min(loud.max(0.001));
+        if loud > (self.floor * 2.5).max(0.005) { self.spoke += step; self.quiet = 0.0 } else { self.quiet += step }
+        self.spoke > 0.45 && self.quiet > 1.4 || self.spoke < 0.2 && self.quiet > 12.0
     }
 }
 
@@ -145,10 +145,40 @@ impl Echo {
 /// What the voice does next: play the step that was filled, wait a moment, forget what waits, or end.
 enum Turn { Play, Wait, Hush, End }
 
-#[cfg(windows)]
-fn format(rate: u32) -> windows_sys::Win32::Media::Audio::WAVEFORMATEX {
-    windows_sys::Win32::Media::Audio::WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: rate, nAvgBytesPerSec: rate * 2, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 }
+/// Converts interleaved PCM at `rate` Hz and `channels` channels into 16 kHz mono PCM.
+pub fn to_16k_mono(raw: &[i16], rate: u32, channels: u16) -> Vec<i16> {
+    if raw.is_empty() || rate == 0 || channels == 0 { return Vec::new() }
+    let ch = channels as usize;
+    let frames = raw.len() / ch;
+    if frames == 0 { return Vec::new() }
+    let mono: Vec<f32> = if ch == 1 {
+        raw.iter().map(|&v| f32::from(v)).collect()
+    } else {
+        raw.chunks_exact(ch).map(|f| f.iter().map(|&v| f32::from(v)).sum::<f32>() / ch as f32).collect()
+    };
+    if rate == 16000 {
+        return mono.into_iter().map(|v| v.round().clamp(-32768.0, 32767.0) as i16).collect();
+    }
+    let out_len = ((frames as u64 * 16000) / rate as u64).max(1) as usize;
+    let step = rate as f64 / 16000.0;
+    let last = frames - 1;
+    (0..out_len).map(|i| {
+        let pos = i as f64 * step;
+        let a = (pos as usize).min(last);
+        let b = (a + 1).min(last);
+        let t = (pos - a as f64) as f32;
+        (mono[a] + (mono[b] - mono[a]) * t).round().clamp(-32768.0, 32767.0) as i16
+    }).collect()
 }
+
+#[cfg(windows)]
+fn format_ch(rate: u32, channels: u16) -> windows_sys::Win32::Media::Audio::WAVEFORMATEX {
+    let block = channels * 2;
+    windows_sys::Win32::Media::Audio::WAVEFORMATEX { wFormatTag: 1, nChannels: channels, nSamplesPerSec: rate, nAvgBytesPerSec: rate * u32::from(block), nBlockAlign: block, wBitsPerSample: 16, cbSize: 0 }
+}
+
+#[cfg(windows)]
+fn format(rate: u32) -> windows_sys::Win32::Media::Audio::WAVEFORMATEX { format_ch(rate, 1) }
 
 #[cfg(windows)]
 fn out(pcm: &[i16], rate: u32, stop: &AtomicBool, at: &AtomicI64) {
@@ -209,19 +239,47 @@ fn input(take: &mut dyn FnMut(&[i16]) -> bool) -> Option<()> {
     use windows_sys::Win32::Media::Audio::*;
     unsafe {
         let mut h = zeroed();
-        if waveInOpen(&mut h, WAVE_MAPPER, &format(16000), 0, 0, CALLBACK_NULL) != 0 { return None }
+        let mut opened = None;
+        let devs = waveInGetNumDevs();
+        let candidates: Vec<u32> = std::iter::once(WAVE_MAPPER).chain(0..devs).collect();
+        let formats = [(16000u32, 1u16), (48000, 1), (44100, 1), (48000, 2), (44100, 2)];
+        'pick: for &dev in &candidates {
+            for &(rate, ch) in &formats {
+                let fmt = format_ch(rate, ch);
+                if waveInOpen(&mut h, dev, &fmt, 0, 0, CALLBACK_NULL) == 0 {
+                    opened = Some((rate, ch));
+                    break 'pick;
+                }
+            }
+        }
+        let (rate, ch) = opened?;
         let size = size_of::<WAVEHDR>() as u32;
-        let mut data = vec![[0i16; 1024]; 8];
-        let mut heads: Vec<WAVEHDR> = data.iter_mut().map(|d| { let mut x: WAVEHDR = zeroed(); x.lpData = d.as_mut_ptr().cast(); x.dwBufferLength = 2048; x }).collect();
-        for x in heads.iter_mut() { waveInPrepareHeader(h, x, size); waveInAddBuffer(h, x, size); }
-        waveInStart(h);
+        let samples = ((rate as usize * 64) / 1000).max(512) * ch as usize;
+        let mut data: Vec<Vec<i16>> = (0..8).map(|_| vec![0i16; samples]).collect();
+        let mut heads: Vec<WAVEHDR> = data.iter_mut().map(|d| { let mut x: WAVEHDR = zeroed(); x.lpData = d.as_mut_ptr().cast(); x.dwBufferLength = (d.len() * 2) as u32; x }).collect();
+        let mut queued = 0usize;
+        for x in heads.iter_mut() {
+            if waveInPrepareHeader(h, x, size) == 0 && waveInAddBuffer(h, x, size) == 0 { queued += 1 }
+        }
+        if queued == 0 || waveInStart(h) != 0 {
+            waveInReset(h);
+            for x in heads.iter_mut() { if x.dwFlags & 2 != 0 { waveInUnprepareHeader(h, x, size); } }
+            waveInClose(h);
+            return None;
+        }
         let (mut n, mut still, mut going) = (0, 0, true);
         while going && still < 400 {
             if std::ptr::read_volatile(std::ptr::addr_of!(heads[n].dwFlags)) & 1 == 0 { sleep(Duration::from_millis(8)); still += 1; continue }
             still = 0;
-            let got = std::slice::from_raw_parts(heads[n].lpData as *const i16, heads[n].dwBytesRecorded as usize / 2);
-            going = take(got);
-            waveInAddBuffer(h, &mut heads[n], size);
+            let bytes = std::ptr::read_volatile(std::ptr::addr_of!(heads[n].dwBytesRecorded)) as usize;
+            if bytes >= 2 {
+                let got = std::slice::from_raw_parts(heads[n].lpData as *const i16, bytes / 2);
+                let mono = to_16k_mono(got, rate, ch);
+                if !mono.is_empty() { going = take(&mono); }
+            }
+            heads[n].dwFlags &= !1;
+            heads[n].dwBytesRecorded = 0;
+            if going { let _ = waveInAddBuffer(h, &mut heads[n], size); }
             n = (n + 1) % heads.len();
         }
         waveInReset(h);
@@ -282,5 +340,22 @@ mod tests {
         assert!(!e.lets(0.22, 0.5) && e.lets(0.6, 0.5));
         for _ in 0..60 { e.lets(0.005, 0.5); }         // headphones: it does not come back
         assert!(e.lets(0.15, 0.5));
+    }
+    #[test]
+    fn resamples_and_downmixes_to_16k_mono() {
+        let stereo_48k: Vec<i16> = (0..480).flat_map(|_| [1000i16, 3000i16]).collect();
+        let mono = to_16k_mono(&stereo_48k, 48000, 2);
+        assert_eq!(mono.len(), 160);
+        assert!(mono.iter().all(|&v| (v - 2000).abs() <= 1));
+    }
+    #[test]
+    fn detects_quiet_speech_then_silence() {
+        let mut end = Ending::default();
+        let speech = vec![0.01f32; 1600];
+        let silence = vec![0.0005f32; 1600];
+        for _ in 0..6 { assert!(!end.over(&speech)); }
+        let mut done = false;
+        for _ in 0..20 { if end.over(&silence) { done = true; break; } }
+        assert!(done);
     }
 }

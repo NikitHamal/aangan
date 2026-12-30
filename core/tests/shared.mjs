@@ -1,7 +1,7 @@
 // Checks the scripts that all three apps share: node core/tests/shared.mjs
 import assert from 'node:assert/strict';
 import * as page from '../js/page.js';
-import { article } from '../js/article.js';
+import { article, attribute } from '../js/article.js';
 import { found, front, join, places, when } from '../js/online.js';
 import { digits, phrases, plain } from '../js/phrase.js';
 import { openWords } from '../js/meaning.js';
@@ -18,6 +18,26 @@ const text = 'Snow melts in spring, and it fills the rivers of the hills &amp; v
 assert.deepEqual(article(`<!doctype html><title>Site</title><meta property="og:title" content="Rivers &#38; snow"><nav><p>Home, sport, politics and all the other things we have for you today</p></nav><div class=main><h1>Rivers</h1><section><p>${text}<sup class="reference">[1]</sup><p>${text}</section><section><h2>More</h2><p>${text}</p><script>if (a < b) "<p>no</p>"</script><ul><li>One<li>Two</ul></section></div><footer><p>Contact</p></footer>`),
   { title: 'Rivers & snow', paras: [...Array(2).fill('Snow melts in spring, and it fills the rivers of the hills & valleys.'), 'More', 'Snow melts in spring, and it fills the rivers of the hills & valleys.', 'One', 'Two'] });
 assert.equal(article('<p>Short'), null);
+// Raw-text tags: mixed-case closing tags, multiple titles, unclosed raw-text tags, and repeated attribute() calls
+assert.deepEqual(
+  article(`<!doctype html><title>  </title><TITLE>Hills &amp; Rivers</TiTlE><title>Ignored</title><div class=main><STYLE>body { color: red; } <p>fake</p></StYlE><p>${text}</p><SCRIPT>var x = "<p>not a para</p>";</ScRiPt><p>${text}</p><textarea><p>inside textarea</p></TeXtArEa><noscript><p>no js</p></NoScRiPt><template><p>tpl</p></TeMpLaTe></div>`),
+  { title: 'Hills & Rivers', paras: Array(2).fill('Snow melts in spring, and it fills the rivers of the hills & valleys.') }
+);
+assert.deepEqual(
+  article(`<title>Unclosed Title &amp; More`),
+  null
+);
+assert.deepEqual(
+  article(`<title>Fallback Title</title><div class=main><p>${text}</p><p>${text}</p><script>if (a < b) "<p>never closes</p>"`),
+  { title: 'Fallback Title', paras: Array(2).fill('Snow melts in spring, and it fills the rivers of the hills & valleys.') }
+);
+assert.equal(attribute(' href="/a?x=1&amp;y=2" title=\'One\' data-k=val', 'href'), '/a?x=1&y=2');
+assert.equal(attribute(' href="/b" HREF="/c"', 'href'), '/b');
+assert.equal(attribute(' title=\'One\'', 'title'), 'One');
+assert.equal(attribute(' data-k=val', 'data-k'), 'val');
+assert.equal(attribute(' href="/a"', 'missing'), '');
+for (let i = 0; i < 80; i++) assert.equal(attribute(` data-a${i}="v${i}"`, `data-a${i}`), `v${i}`);
+assert.equal(attribute(' href="/still-works"', 'href'), '/still-works');
 const dictText = readFileSync(new URL('../../web/models/dict/words.tsv', import.meta.url), 'utf8');
 const book = openWords(dictText);
 for (const [w, m] of [['समुद्रको', 'sea'], ['घरहरूमा', 'house'], ['clouds', 'cloud']]) assert(JSON.stringify(book.look(w)).includes(m), w);

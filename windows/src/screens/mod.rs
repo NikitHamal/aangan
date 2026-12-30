@@ -6,6 +6,7 @@ pub mod settings;
 pub mod start;
 pub mod teacher;
 pub mod words;
+pub mod write;
 
 use crate::{app::App, ui::*};
 

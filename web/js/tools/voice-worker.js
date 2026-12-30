@@ -8,9 +8,12 @@ const url = bytes => URL.createObjectURL(new Blob([bytes]));
 self.onmessage = async ({ data: { id, open, text, lang, rate } }) => {
   try {
     if (open) {
-      const config = await (await fetch(base + 'shared/voice.json')).json();
+      const [config, rules] = await Promise.all([
+        fetch(base + 'shared/voice.json').then(r => r.json()),
+        fetch(base + 'shared/linguistic-rules.v1.json').then(r => r.ok ? r.json() : null).catch(() => null),
+      ]);
       const session = await self.SakhiyaGGUF.createLayaSession(new Uint8Array(open['model.q8_0.gguf']));
-      voice = await openVoice({ config, session, frontend: url(open['frontend.json']), lexicon: url(open['en_lexicon.bin']) });
+      voice = await openVoice({ config, rules, session, frontend: url(open['frontend.json']), lexicon: url(open['en_lexicon.bin']) });
       return self.postMessage({ id });
     }
     const { wav, rate: hz, marks } = await voice.say(text, { lang, rate });

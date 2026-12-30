@@ -4,6 +4,7 @@
 pub mod app;
 pub mod bring;
 pub mod camera;
+pub mod dll;
 pub mod docs;
 pub mod hand;
 pub mod net;

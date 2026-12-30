@@ -91,6 +91,68 @@ pub fn split(url: &str) -> io::Result<(bool, String, u16, String)> {
 ///
 /// This is Windows' own HTTP, which knows the computer's proxy and certificates.
 #[cfg(windows)]
+mod winhttp {
+    use std::{collections::HashMap, io, ptr::null, sync::{atomic::{AtomicUsize, Ordering}, Mutex, OnceLock}};
+    use windows_sys::Win32::Networking::WinHttp::*;
+
+    #[derive(Clone, Copy)]
+    pub struct Raw(pub *mut core::ffi::c_void);
+    // SAFETY: WinHTTP session (HINTERNET from WinHttpOpen) and connection (HINTERNET from WinHttpConnect)
+    // handles are documented thread-safe for concurrent WinHttpOpenRequest calls across threads.
+    unsafe impl Send for Raw {}
+    unsafe impl Sync for Raw {}
+
+    #[derive(Default)]
+    struct Pool { session: Option<Raw>, conns: HashMap<(String, u16), Raw> }
+
+    static POOL: OnceLock<Mutex<Pool>> = OnceLock::new();
+    static SESSIONS: AtomicUsize = AtomicUsize::new(0);
+    static CONNECTS: AtomicUsize = AtomicUsize::new(0);
+
+    pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+
+    pub fn connect(host: &str, port: u16) -> io::Result<Raw> {
+        let mut pool = POOL.get_or_init(|| Mutex::new(Pool::default())).lock().unwrap();
+        let session = match pool.session {
+            Some(s) => s,
+            None => unsafe {
+                let name = wide("Mozilla/5.0 (compatible; AanganReader)");
+                // Windows 8.1 and later find the proxy by themselves; Windows 7 falls back to DEFAULT_PROXY.
+                let mut h = WinHttpOpen(name.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0);
+                if h.is_null() { h = WinHttpOpen(name.as_ptr(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, null(), null(), 0); }
+                if h.is_null() { return Err(io::Error::last_os_error()) }
+                // Windows 7 and 8 know TLS 1.2 but have to be asked for it.
+                let tls: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+                WinHttpSetOption(h, WINHTTP_OPTION_SECURE_PROTOCOLS, (&tls as *const u32).cast(), 4);
+                WinHttpSetTimeouts(h, 8000, 8000, 20000, 20000);
+                SESSIONS.fetch_add(1, Ordering::Relaxed);
+                let s = Raw(h);
+                pool.session = Some(s);
+                s
+            }
+        };
+        let key = (host.to_ascii_lowercase(), port);
+        if let Some(&conn) = pool.conns.get(&key) { return Ok(conn) }
+        let conn = unsafe {
+            let h = WinHttpConnect(session.0, wide(host).as_ptr(), port, 0);
+            if h.is_null() { return Err(io::Error::last_os_error()) }
+            CONNECTS.fetch_add(1, Ordering::Relaxed);
+            Raw(h)
+        };
+        pool.conns.insert(key, conn);
+        Ok(conn)
+    }
+
+    pub fn stats() -> (usize, usize) { (SESSIONS.load(Ordering::Relaxed), CONNECTS.load(Ordering::Relaxed)) }
+}
+
+/// Returns `(sessions_opened, connects_opened)` for the process-wide HTTP pool.
+pub fn pool_stats() -> (usize, usize) {
+    #[cfg(windows)] { winhttp::stats() }
+    #[cfg(not(windows))] { (1, 0) }
+}
+
+#[cfg(windows)]
 pub fn request(ask: &Ask, take: &mut dyn FnMut(u32, &[u8]) -> bool) -> io::Result<Answer> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Networking::WinHttp::*;
@@ -98,20 +160,13 @@ pub fn request(ask: &Ask, take: &mut dyn FnMut(u32, &[u8]) -> bool) -> io::Resul
     impl Drop for Handle { fn drop(&mut self) { unsafe { WinHttpCloseHandle(self.0); } } }
     let hold = |h: *mut core::ffi::c_void| if h.is_null() { Err(io::Error::last_os_error()) } else { Ok(Handle(h)) };
     let check = |ok: i32| if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
-    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (secure, host, port, path) = split(ask.url)?;
+    let server = winhttp::connect(&host, port)?;
     unsafe {
-        let name = wide("Mozilla/5.0 (compatible; AanganReader)");
-        // Windows 8.1 and later find the proxy by themselves
-        let session = hold(WinHttpOpen(name.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0)).or_else(|_| hold(WinHttpOpen(name.as_ptr(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, null(), null(), 0)))?;
-        // Windows 7 and 8 know TLS 1.2 but have to be asked for it
-        let tls: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
-        WinHttpSetOption(session.0, WINHTTP_OPTION_SECURE_PROTOCOLS, (&tls as *const u32).cast(), 4);
+        let r = hold(WinHttpOpenRequest(server.0, winhttp::wide(if ask.body.is_some() { "POST" } else { "GET" }).as_ptr(), winhttp::wide(&path).as_ptr(), null(), null(), null(), if secure { WINHTTP_FLAG_SECURE } else { 0 }))?;
         let wait = ask.wait.max(20) as i32 * 1000;
-        WinHttpSetTimeouts(session.0, 8000, 8000, 20000, wait);
-        let server = hold(WinHttpConnect(session.0, wide(&host).as_ptr(), port, 0))?;
-        let r = hold(WinHttpOpenRequest(server.0, wide(if ask.body.is_some() { "POST" } else { "GET" }).as_ptr(), wide(&path).as_ptr(), null(), null(), null(), if secure { WINHTTP_FLAG_SECURE } else { 0 }))?;
-        let head = wide(&ask.headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>());
+        WinHttpSetTimeouts(r.0, 8000, 8000, 20000, wait);
+        let head = winhttp::wide(&ask.headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>());
         let data = ask.body.unwrap_or(&[]);
         check(WinHttpSendRequest(r.0, if head.len() > 1 { head.as_ptr() } else { null() }, (head.len() - 1) as u32, data.as_ptr().cast(), data.len() as u32, data.len() as u32, 0))?;
         check(WinHttpReceiveResponse(r.0, null_mut()))?;
@@ -133,26 +188,106 @@ pub fn request(ask: &Ask, take: &mut dyn FnMut(u32, &[u8]) -> bool) -> io::Resul
 }
 
 /// Plain HTTP for the tests, which run on Linux against a server on the same computer.
+/// Pools idle HTTP/1.1 keep-alive TCP connections per `(host, port)`.
 #[cfg(not(windows))]
 pub fn request(ask: &Ask, take: &mut dyn FnMut(u32, &[u8]) -> bool) -> io::Result<Answer> {
-    use std::io::{BufRead, Read};
+    use std::{collections::HashMap, io::{BufRead, Read}, net::TcpStream};
+    static POOL: OnceLock<Mutex<HashMap<(String, u16), Vec<TcpStream>>>> = OnceLock::new();
+    let pool = POOL.get_or_init(|| Mutex::new(HashMap::new()));
     let (secure, host, port, path) = split(ask.url)?;
     if secure { return Err(io::Error::new(io::ErrorKind::Unsupported, "https")) }
-    let mut s = std::net::TcpStream::connect((host.as_str(), port))?;
+    let key = (host.to_ascii_lowercase(), port);
     let head: String = ask.headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
-    write!(s, "{} {path} HTTP/1.0\r\nHost: {host}\r\n{head}Content-Length: {}\r\n\r\n", if ask.body.is_some() { "POST" } else { "GET" }, ask.body.map_or(0, <[u8]>::len))?;
-    s.write_all(ask.body.unwrap_or(&[]))?;
-    let mut r = io::BufReader::new(s);
-    let mut line = String::new();
-    r.read_line(&mut line)?;
-    let code = line.split(' ').nth(1).and_then(|c| c.trim().parse().ok()).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "answer"))?;
+    let method = if ask.body.is_some() { "POST" } else { "GET" };
+    let body = ask.body.unwrap_or(&[]);
+    let mut reused = pool.lock().unwrap().get_mut(&key).and_then(Vec::pop);
+    let mut s = match reused.take() { Some(s) => (s, true), None => (TcpStream::connect((host.as_str(), port))?, false) };
+    let (mut r, status_line) = loop {
+        let write_ok = write!(s.0, "{method} {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: keep-alive\r\n{head}Content-Length: {}\r\n\r\n", body.len()).and_then(|_| s.0.write_all(body)).and_then(|_| s.0.flush());
+        if write_ok.is_ok() {
+            let mut r = io::BufReader::new(s.0);
+            let mut line = String::new();
+            match r.read_line(&mut line) {
+                Ok(n) if n > 0 => break (r, line),
+                Ok(_) if s.1 => { s = (TcpStream::connect((host.as_str(), port))?, false); continue }
+                Err(_) if s.1 => { s = (TcpStream::connect((host.as_str(), port))?, false); continue }
+                Ok(_) => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "answer")),
+                Err(e) => return Err(e),
+            }
+        } else if s.1 {
+            s = (TcpStream::connect((host.as_str(), port))?, false);
+        } else {
+            return Err(write_ok.unwrap_err());
+        }
+    };
+    let mut parts = status_line.split_whitespace();
+    let version = parts.next().unwrap_or("");
+    let code = parts.next().and_then(|c| c.parse().ok()).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "answer"))?;
     let mut kind = String::new();
-    while { line.clear(); r.read_line(&mut line)? > 2 } { if let Some((k, v)) = line.split_once(':') { if k.eq_ignore_ascii_case("content-type") { kind = v.trim().into() } } }
-    let mut buffer = vec![0u8; 64 * 1024];
-    loop {
-        let n = r.read(&mut buffer)?;
-        if n == 0 || !take(code, &buffer[..n]) { return Ok(Answer { code, kind }) }
+    let mut content_len: Option<usize> = None;
+    let mut chunked = false;
+    let mut conn_close = false;
+    let mut conn_keep = false;
+    let mut line = String::new();
+    while { line.clear(); r.read_line(&mut line)? > 2 } {
+        if let Some((k, v)) = line.split_once(':') {
+            let v = v.trim();
+            if k.eq_ignore_ascii_case("content-type") { kind = v.into() }
+            else if k.eq_ignore_ascii_case("content-length") { content_len = v.parse().ok() }
+            else if k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked") { chunked = true }
+            else if k.eq_ignore_ascii_case("connection") {
+                let low = v.to_ascii_lowercase();
+                if low.contains("close") { conn_close = true }
+                if low.contains("keep-alive") { conn_keep = true }
+            }
+        }
     }
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut clean_end = false;
+    if chunked {
+        loop {
+            line.clear();
+            if r.read_line(&mut line)? == 0 { break }
+            let size_str = line.trim().split(';').next().unwrap_or("");
+            let Ok(mut rem) = usize::from_str_radix(size_str, 16) else { break };
+            if rem == 0 {
+                // Drain trailing CRLF / trailers
+                while { line.clear(); r.read_line(&mut line)? > 2 } {}
+                clean_end = true;
+                break;
+            }
+            while rem > 0 {
+                let want = rem.min(buffer.len());
+                let n = r.read(&mut buffer[..want])?;
+                if n == 0 { return Ok(Answer { code, kind }) }
+                rem -= n;
+                if !take(code, &buffer[..n]) { return Ok(Answer { code, kind }) }
+            }
+            line.clear();
+            let _ = r.read_line(&mut line);
+        }
+    } else if let Some(mut rem) = content_len {
+        while rem > 0 {
+            let want = rem.min(buffer.len());
+            let n = r.read(&mut buffer[..want])?;
+            if n == 0 { return Ok(Answer { code, kind }) }
+            rem -= n;
+            if !take(code, &buffer[..n]) { return Ok(Answer { code, kind }) }
+        }
+        clean_end = true;
+    } else {
+        loop {
+            let n = r.read(&mut buffer)?;
+            if n == 0 || !take(code, &buffer[..n]) { return Ok(Answer { code, kind }) }
+        }
+    }
+    let keep = clean_end && !conn_close && (version.eq_ignore_ascii_case("HTTP/1.1") || conn_keep) && r.buffer().is_empty();
+    if keep {
+        let mut p = pool.lock().unwrap();
+        let list = p.entry(key).or_default();
+        if list.len() < 8 { list.push(r.into_inner()); }
+    }
+    Ok(Answer { code, kind })
 }
 
 const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

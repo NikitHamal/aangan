@@ -7,8 +7,24 @@ struct Library(P);
 impl Library {
     fn open(file: &Path) -> Option<Library> {
         use std::os::windows::ffi::OsStrExt;
-        let name: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
-        let h = unsafe { windows_sys::Win32::System::LibraryLoader::LoadLibraryW(name.as_ptr()) };
+        use windows_sys::Win32::{
+            Foundation::{GetLastError, ERROR_INVALID_PARAMETER},
+            System::LibraryLoader::{
+                LoadLibraryExW, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
+                LOAD_WITH_ALTERED_SEARCH_PATH,
+            },
+        };
+        let abs = if file.is_absolute() { None } else { std::env::current_dir().ok().map(|d| d.join(file)) };
+        let path = abs.as_deref().unwrap_or(file);
+        let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let h = unsafe {
+            let h = LoadLibraryExW(name.as_ptr(), 0, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if h == 0 && GetLastError() == ERROR_INVALID_PARAMETER {
+                LoadLibraryExW(name.as_ptr(), 0, LOAD_WITH_ALTERED_SEARCH_PATH)
+            } else {
+                h
+            }
+        };
         (h != 0).then_some(Library(h as P))
     }
     unsafe fn find(&self, name: &[u8]) -> P { windows_sys::Win32::System::LibraryLoader::GetProcAddress(self.0 as isize, name.as_ptr()).map_or(std::ptr::null_mut(), |f| f as P) }

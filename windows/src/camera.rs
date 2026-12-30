@@ -41,7 +41,7 @@ fn look(f: &mut dyn FnMut(usize, usize, &dyn Fn() -> Vec<u8>) -> bool) -> Option
 #[cfg(windows)]
 fn look(f: &mut dyn FnMut(usize, usize, &dyn Fn() -> Vec<u8>) -> bool) -> Option<()> {
     use std::{ffi::c_void, mem::transmute, ptr::null_mut};
-    use windows_sys::{core::GUID, Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA}};
+    use windows_sys::{core::GUID, Win32::System::LibraryLoader::GetProcAddress};
     type P = *mut c_void;
     const fn guid(a: u32, b: u16, c: u16, d: [u8; 8]) -> GUID { GUID { data1: a, data2: b, data3: c, data4: d } }
     const MEDIA: [u8; 8] = [0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71];
@@ -62,15 +62,15 @@ fn look(f: &mut dyn FnMut(usize, usize, &dyn Fn() -> Vec<u8>) -> bool) -> Option
     impl Drop for Com { fn drop(&mut self) { if !self.0.is_null() { unsafe { let f: unsafe extern "system" fn(P) -> u32 = transmute(at(self.0, 2)); f(self.0); } } } }
     unsafe fn at(p: P, n: usize) -> *const c_void { *(*(p as *const *const *const c_void)).add(n) }
     macro_rules! ask { ($o:expr, $n:expr, ($($t:ty),*), $($v:expr),*) => {{ let f: unsafe extern "system" fn(P, $($t),*) -> i32 = transmute(at($o.0, $n)); f($o.0, $($v),*) }} }
-    macro_rules! func { ($dll:expr, $name:literal, ($($t:ty),*)) => {{ let m = LoadLibraryA($dll.as_ptr()); if m == 0 { return None } let f = GetProcAddress(m, concat!($name, "\0").as_ptr())?; let f: unsafe extern "system" fn($($t),*) -> i32 = transmute(f); f }} }
+    macro_rules! func { ($dll:expr, $name:literal, ($($t:ty),*)) => {{ let m = crate::dll::system($dll); if m == 0 { return None } let f = GetProcAddress(m, concat!($name, "\0").as_ptr())?; let f: unsafe extern "system" fn($($t),*) -> i32 = transmute(f); f }} }
     unsafe {
-        let init = func!(b"ole32.dll\0", "CoInitializeEx", (P, u32));
-        let start = func!(b"mfplat.dll\0", "MFStartup", (u32, u32));
-        let attributes = func!(b"mfplat.dll\0", "MFCreateAttributes", (*mut P, u32));
-        let kind = func!(b"mfplat.dll\0", "MFCreateMediaType", (*mut P));
-        let find = func!(b"mf.dll\0", "MFEnumDeviceSources", (P, *mut *mut P, *mut u32));
-        let reader = func!(b"mfreadwrite.dll\0", "MFCreateSourceReaderFromMediaSource", (P, P, *mut P));
-        let free = { let m = LoadLibraryA(b"ole32.dll\0".as_ptr()); let f = GetProcAddress(m, b"CoTaskMemFree\0".as_ptr())?; let f: unsafe extern "system" fn(P) = transmute(f); f };
+        let init = func!("ole32.dll", "CoInitializeEx", (P, u32));
+        let start = func!("mfplat.dll", "MFStartup", (u32, u32));
+        let attributes = func!("mfplat.dll", "MFCreateAttributes", (*mut P, u32));
+        let kind = func!("mfplat.dll", "MFCreateMediaType", (*mut P));
+        let find = func!("mf.dll", "MFEnumDeviceSources", (P, *mut *mut P, *mut u32));
+        let reader = func!("mfreadwrite.dll", "MFCreateSourceReaderFromMediaSource", (P, P, *mut P));
+        let free = { let m = crate::dll::system("ole32.dll"); if m == 0 { return None } let f = GetProcAddress(m, b"CoTaskMemFree\0".as_ptr())?; let f: unsafe extern "system" fn(P) = transmute(f); f };
         init(null_mut(), 0);
         if start(0x20070, 1) < 0 { return None }
         let make = |f: &dyn Fn(*mut P) -> i32| { let mut p = null_mut(); (f(&mut p) >= 0 && !p.is_null()).then_some(Com(p)) };
