@@ -1,11 +1,11 @@
 // The demo page. Each model is downloaded when it is first tried, runs in its own worker on this device, and is timed as it runs.
 import { langOf } from '../engine/shared/page.js';
 import { el } from './ui.js';
-import { films } from './film.js';
+import { films } from './reel.js';
 import { begin, digits, lang, retell, sign, t, tell } from './site.js';
 import * as sound from './sound.js';
 import * as tools from './tools.js';
-import { en, lines, ne } from './demo-ne.js';
+import { en, lines, ne } from './models-ne.js';
 
 const $ = id => document.getElementById(id), all = (q, n = document) => [...n.querySelectorAll(q)], at = p => new URL('../' + p, import.meta.url);
 const mb = n => digits((n / 1e6).toFixed(1)) + ' MB', secs = ms => t('took', (ms / 1000).toFixed(ms < 9950 ? 1 : 0)), css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

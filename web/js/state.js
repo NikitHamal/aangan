@@ -1,7 +1,9 @@
 // What this device remembers: choices, reading progress and nothing about who is reading.
 import { place } from './net.js';
 const KEY = 'aangan', here = place.base;
-const start = { app: 'ne', theme: 'auto', both: false, online: false, slow: false, calm: false, notify: false, voice: 'Leda', voiceModel: 'voice', model: 'gemini-helium', ready: false };
+let front = null; try { front = localStorage.getItem('aangan-front'); } catch { /* storage is off */ }
+// A first visit opens in the language of the front page, which is English until the reader changes it. Everything else waits in Settings.
+const start = { app: front === 'ne' ? 'ne' : 'en', theme: 'auto', both: false, online: false, slow: false, calm: false, notify: false, voice: 'Leda', voiceModel: 'voice', model: 'gemini-helium' };
 export const state = { ...start };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
 
