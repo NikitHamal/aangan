@@ -265,8 +265,12 @@ export async function ask(text, photo = '') {
   thread.push(mine, reply); keep();
   const machine = makeAnswer({ model: state.model, app: state.app, now: now(), before, ask: mine.text, image: photo }), stopper = new AbortController();
   const me = answer = { view: machine.view, reply, stop: () => run(machine.stop()) };
-  const slate = makeBoard(null, Math.min(innerWidth - 96, 560));  // one for the whole answer, also when he writes and draws at once
-  const mine2 = { board: async (what, x) => { const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: async f => { stopper.signal.addEventListener('abort', silent); try { return await f(); } finally { stopper.signal.removeEventListener('abort', silent); } }, end: () => {}, live: false,
+  let slate = makeBoard(null, Math.min(innerWidth - 96, 560));  // one for the whole answer, also when he writes and draws at once
+  const earlier = thread.findLast?.(m => m.board)?.board;
+  const mine2 = { board: async (what, x) => {
+    // To mark an earlier drawing he gets a copy of it, so that the one above stays as it was
+    if (!slate.had && earlier?.data && (what === 'mark' || x.instead)) { slate = makeBoard(JSON.parse(JSON.stringify(earlier.data))); await slate.ready(); }
+    const said = await slate.change(what, x); if (slate.had) reply.board = slate; tell(); return said; }, hold: async f => { stopper.signal.addEventListener('abort', silent); try { return await f(); } finally { stopper.signal.removeEventListener('abort', silent); } }, end: () => {}, live: false,
     picture: async () => (shown ? (await fetch('data:image/jpeg;base64,' + shown)).blob() : null), found: list => { reply.found = list.slice(0, 8); tell(); }, camera: () => false,
     listen: async () => {
       let quiet; const over = new Promise(r => { quiet = r; });

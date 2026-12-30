@@ -190,6 +190,7 @@ const DO = {
   async delete_page({ id }) { const { doc } = which(id); if (!await confirm(t('page.delete'), bring.nameOf(doc), t('delete'))) return 'The reader kept it.'; const open = app.screen().page?.doc === doc; await docs.remove(doc.id); if (last?.id === doc.id) last = null; if (open) app.go('pages'); return 'Deleted.'; },
   async board(x, hands) { return hands.board('board', x); },
   async draw(x, hands) { return hands.board('draw', x); },
+  async mark(x, hands) { return hands.board('mark', x); },
   async end_call(_, hands) { hands.end(); return 'Say goodbye.'; },
 };
 /** Uses a tool. Always answers, also when something went wrong: { result, image? }. */

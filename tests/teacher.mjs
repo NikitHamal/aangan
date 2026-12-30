@@ -9,7 +9,7 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
   assert(has(c.start(), 'open'));
   const setup = JSON.parse(has(c.opened(), 'send').send).setup;
   assert.equal(setup.model, 'models/gemini-4-live'); assert.equal(setup.tools[0].functionDeclarations.length, TOOLS.length); assert.deepEqual(setup.sessionResumption, {});
-  assert.deepEqual(setup.tools[0].functionDeclarations.filter(t => t.behavior === 'NON_BLOCKING').map(t => t.name).sort(), ['board', 'draw', 'show']); assert(!TOOLS.some(t => t.behavior), 'a written answer has no such field');
+  assert.deepEqual(setup.tools[0].functionDeclarations.filter(t => t.behavior === 'NON_BLOCKING').map(t => t.name).sort(), ['board', 'draw', 'mark', 'show']); assert(!TOOLS.some(t => t.behavior), 'a written answer has no such field');
   assert.match(JSON.parse(has(msg(c, { setupComplete: {} }), 'send').send).realtimeInput.text, /Greet/);
   assert.equal(c.view.state, 'thinking');
   assert.equal(has(msg(c, { serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] }, outputTranscription: { text: 'Hello' } } }), 'play').play, 'AAAA');

@@ -274,7 +274,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
         }
         "rename_page" => { on(|a| { let (d, _) = which(a, o)?; *d.title.borrow_mut() = text(o, "title").chars().take(80).collect(); a.docs.save(&d); a.ui.live = true; Ok::<(), Sorry>(()) })?; said("Renamed.") }
         "delete_page" => { let (d, _) = on(|a| which(a, o))?; said(if delete(&d).await { "Deleted." } else { "The reader kept it." }) }
-        "board" | "draw" => {
+        "board" | "draw" | "mark" => {
             let b = if let Some(c) = &hands.call { c.board.clone() } else if let Some(m) = &hands.reply { let new = Board::new(on(|a| (a.ui.w - 96.0).min(560.0))); m.board.borrow_mut().get_or_insert(new).clone() } else { return Err("It did not work.".into()) };
             let r = b.change(name, o.clone()).await;
             if let Some(c) = &hands.call { c.open.set(true) }

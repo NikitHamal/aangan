@@ -20,13 +20,13 @@ const figure = n => String(Math.round(n * 1000) / 1000).replace('-', '−');
 const middle = (x, y, lines, size, more) => words(x, y - (lines.length - 1) * size * LINE / 2 + size * .3, lines, size, { al: .5, ...more });
 
 /** A label with its picture and its frame, and the room it needs. */
-function node(l, { size = 18, most = 150, shape = 'box', bare = false } = {}) {
+export function node(l, { size = 18, most = 150, shape = 'box', bare = false } = {}) {
   const lines = wrap(l.text, size, shape === 'diamond' ? most * .8 : most), tw = Math.max(0, ...lines.map(s => wide(s, size))), pic = l.pic ? 40 : 0, th = lines.length * size * LINE;
   let w = Math.max(tw + 28, pic + 24, 46), h = th + 16 + (pic ? pic + 4 : 0);
   if (shape === 'diamond') { w = tw * 1.5 + 34; h = h * 1.55 + 12; } else if (shape === 'oval') { w = tw * 1.2 + 38; h = h * 1.2 + 8; }
   return { w, h, shape, l, at: (x, y, group) => [
     ...(bare ? [] : [{ t: shape, x: x - w / 2, y: y - h / 2, w, h, ink: l.ink, fill: l.ink, group }]),
-    ...(pic ? [{ t: 'pic', name: l.pic, x: x - pic / 2, y: y - (th + pic + 4) / 2, size: pic, ink: l.ink }] : []),
+    ...(pic ? [{ t: 'pic', name: l.pic, x: x - pic / 2, y: y - (th + pic + 4) / 2, size: pic, ink: l.ink, group }] : []),
     ...(lines.length ? [middle(x, y + (pic ? (pic + 4) / 2 : 0), lines, size, { group })] : []),
   ] };
 }
@@ -59,7 +59,7 @@ function links(rows) {
   return { nodes, edges, order };
 }
 /** Where a line from inside a frame to a point outside crosses the frame. */
-function border(n, x, y, to, gap = 3) {
+export function border(n, x, y, to, gap = 3) {
   const dx = to[0] - x, dy = to[1] - y, len = Math.hypot(dx, dy) || 1, a = n.w / 2 + gap, b = n.h / 2 + gap;
   const k = n.shape === 'oval' ? 1 / Math.hypot(dx / a, dy / b) : n.shape === 'diamond' ? 1 / (Math.abs(dx) / a + Math.abs(dy) / b) : Math.min(a / (Math.abs(dx) || 1e-6), b / (Math.abs(dy) || 1e-6));
   return [x + dx * Math.min(k, 1 - 1 / len), y + dy * Math.min(k, 1 - 1 / len)];
@@ -105,7 +105,7 @@ function flow(rows, W) {
     p[0] = border(a, ...at[e.a], p[1] || at[e.b]); p[p.length - 1] = border(b, ...at[e.b], p[p.length - 2] || at[e.a], 5);
     const straight = p.length < 4 && Math.abs(p[0][best.way === 'LR' ? 1 : 0] - p[p.length - 1][best.way === 'LR' ? 1 : 0]) < 3;
     arrows.push(line((straight ? [p[0], p[p.length - 1]] : p).flat(), { arrow: e.two ? 'both' : 'end', curve: !straight, from: e.a, to: e.b }));
-    if (e.lines.length) { const w = Math.max(...e.lines.map(s => wide(s, 15))) + 8, h = e.lines.length * 15 * LINE; arrows.push({ t: 'blank', x: d.x + off - w / 2, y: d.y - h / 2, w, h }, middle(d.x + off, d.y, e.lines, 15, { ink: 'grey' })); }
+    if (e.lines.length) { const w = Math.max(...e.lines.map(s => wide(s, 15))) + 8, h = e.lines.length * 15 * LINE; const tie = e.a + '>' + e.b; arrows.push({ t: 'blank', x: d.x + off - w / 2, y: d.y - h / 2, w, h, tie }, middle(d.x + off, d.y, e.lines, 15, { ink: 'grey', tie })); }
   });
   const all = [...els, ...arrows]; if (k < 1) scale(all, k);
   return { els: all, w: W, h: best.h * k, said: `${nodes.size} boxes (${order.map(id => nodes.get(id).l.text).join(', ')}) and ${edges.length} arrows` };
@@ -232,7 +232,7 @@ function numberline(rows, W) {
     if (/^[a-z]+:?$/i.test(w[0])) kind = w.shift().toLowerCase().replace(':', '');
     const n = []; while (w.length) { if (/^(to|by|and|step)$/i.test(w[0])) { w.shift(); continue; } if (!/^[-−+]?[\d०-९.]+(\/[\d०-९]+)?$/.test(w[0]) || (n.length >= ({ dot: 1, point: 1, mark: 1, jump: 2, hop: 2, shade: 2 }[kind] || 3))) break; n.push(value(w.shift())); }
     const rest = w.join(' ');
-    if (n.length >= 2 && !/^(jump|hop|shade|dot|point|mark)$/.test(kind)) { [from, to] = n; step = n[2] || 0; set = true; } else if (/^(jump|hop|shade)$/.test(kind) && n.length > 1) marks.push({ kind: kind === 'shade' ? kind : 'jump', a: n[0], b: n[1], rest, ink }); else if (n.length) marks.push({ kind: 'dot', a: n[0], rest, ink }); else bad.push(raw);
+    if (n.length >= 2 && !/^(jump|hop|shade|dot|point|mark)$/.test(kind)) { [from, to] = n; step = Math.abs(n[2]) || 0; set = true; } else if (/^(jump|hop|shade)$/.test(kind) && n.length > 1) marks.push({ kind: kind === 'shade' ? kind : 'jump', a: n[0], b: n[1], rest, ink }); else if (n.length) marks.push({ kind: 'dot', a: n[0], rest, ink }); else bad.push(raw);
   }
   if (!set) { const v = marks.flatMap(m => [m.a, m.b ?? m.a]); if (!v.length) return null; from = Math.min(0, ...v); to = Math.max(...v); to += Math.max(1, (to - from) * .1); from = Math.floor(from); to = Math.ceil(to); }
   if (!(to > from)) return null;
