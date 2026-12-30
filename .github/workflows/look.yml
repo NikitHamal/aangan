@@ -1,0 +1,50 @@
+# Scratch branch only: draws the Android screens and prints them into the log. Never merge this file.
+name: Android look
+on: { push: { branches: [android-look] } }
+permissions: { contents: read }
+concurrency: { group: android-look, cancel-in-progress: true }
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with: { path: "~/.gradle/caches\n~/.gradle/wrapper", key: "look-${{ hashFiles('android/app/build.gradle.kts') }}-${{ github.sha }}-${{ matrix.part }}", restore-keys: "look-" }
+      - uses: actions/cache@v4
+        id: jni
+        with: { path: build/jni, key: "jni-${{ hashFiles('core/**', 'android/app/src/main/cpp/**') }}" }
+      - if: steps.jni.outputs.cache-hit != 'true'
+        run: cmake -S android/app/src/main/cpp -B build/jni -DCMAKE_BUILD_TYPE=Release && cmake --build build/jni -j
+      - name: Tests
+        working-directory: android
+        env: { AANGAN_SHOTS: /tmp/shots, AANGAN_ABIS: x86_64 }
+        run: |
+          set -o pipefail
+          ARGS="$(sed -n "$((${{ matrix.part }}+1))p" ../ci.txt)"
+          [ -z "$ARGS" ] && exit 0
+          ./gradlew --console=plain $ARGS 2>&1 | grep -v -E "^(Download|> Task .*UP-TO-DATE)" | tail -150
+      - name: Failures
+        if: failure()
+        run: python3 -c "
+          import glob,re
+          for f in glob.glob('android/app/build/test-results/**/*.xml',recursive=True):
+              for m in re.findall(r'<testcase name=\"([^\"]*)\"[^>]*>\s*<failure message=\"([^\"]{0,900})',open(f).read()): print('FAILED',f.split('/')[-1],m)"
+      - name: Shots
+        if: always()
+        run: |
+          [ -d /tmp/shots ] || exit 0
+          pip install -q pillow 2>&1 | tail -1
+          python3 - <<'P'
+          import glob,io,base64,os
+          from PIL import Image
+          for f in sorted(glob.glob('/tmp/shots/*.png')):
+              im=Image.open(f).convert('RGB'); b=io.BytesIO(); im.save(b,'WEBP',quality=72,method=4)
+              s=base64.b64encode(b.getvalue()).decode()
+              print('@@SHOT '+os.path.basename(f)[:-4])
+              for i in range(0,len(s),8000): print('@@'+s[i:i+8000])
+          for f in sorted(glob.glob('/tmp/shots/*.txt')): print(open(f).read())
+          P
