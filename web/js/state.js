@@ -6,6 +6,8 @@ let front = null; try { front = localStorage.getItem('aangan-front'); } catch { 
 const start = { app: front === 'ne' ? 'ne' : 'en', theme: 'auto', both: false, online: false, slow: false, calm: false, notify: false, voice: 'Leda', voiceModel: 'voice', model: 'gemini-helium' };
 export const state = { ...start };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
+// The first versions began in Nepali and wrote that down without asking. That is taken back once; a choice made from now on stays.
+if ('ready' in state) { delete state.ready; if (front !== 'ne') state.app = 'en'; }
 
 const watchers = new Set();
 export const watch = f => { watchers.add(f); return () => watchers.delete(f); };

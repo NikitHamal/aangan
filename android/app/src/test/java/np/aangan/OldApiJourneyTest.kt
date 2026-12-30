@@ -31,7 +31,7 @@ class OldApiJourneyTest {
     private fun tap(text: String) { wait("text $text") { there(text) }; val n = rule.onAllNodesWithText(text); n[n.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
 
     @Test fun old() {
-        tap(t("hello.start")); tap(t("next")); tap(t("four.own")); wait("home") { Nav.now == Route.Pages }
+        tap(t("hello.start")); wait("home") { Nav.now == Route.Pages }
         rule.runOnUiThread { Nav.go(Route.Words) }; rule.waitForIdle(); rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }
     }
 }

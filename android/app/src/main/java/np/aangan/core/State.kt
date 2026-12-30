@@ -30,7 +30,7 @@ object State {
         }
     }
 
-    var app by Saved("ne")
+    var app by Saved("en")
     var theme by Saved("auto")
     var both by Saved(false)
     var online by Saved(false)

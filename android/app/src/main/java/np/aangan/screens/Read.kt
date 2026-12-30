@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +39,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -204,7 +207,7 @@ internal class Reader(val context: Context, override val doc: Doc, start: Int, v
     private fun first(paragraph: Int) = firstSent.getOrElse(paragraph) { sents.size }
     override suspend fun ready() { snapshotFlow { stage }.first { it != Stage.opening && it != Stage.reading } }
     override suspend fun hear(paragraph: Int, only: Boolean): Boolean { hear(first(paragraph), if (only) blocks[paragraph].sents.size else Int.MAX_VALUE); sound?.join(); return whole }
-    override suspend fun both(on: Boolean) { State.both = on; translate(); change?.join() }
+    override suspend fun both(on: Boolean) { State.both = on; translate(true); change?.join() }
     override fun redraw() { scope.launch { draw() } }
     override fun show(paragraph: Int, words: String): Boolean {
         stop(); clean(); photo = false; pointed = -1
@@ -266,13 +269,14 @@ internal class Reader(val context: Context, override val doc: Doc, start: Int, v
         }
     }
 
-    fun translate() {
+    /** Asks about the internet only when the reader pressed Translate, never because a page was opened. */
+    fun translate(ask: Boolean = false) {
         change?.cancel(); coming = -1
         if (!State.both || blocks.isEmpty()) return
         val p = page
         change = scope.launch {
             try {
-                if (p.paras.any { it.tr == null } && !canTranslate(Tools.ask("langOf", p.text) as String)) { State.both = false; return@launch }
+                if (p.paras.any { it.tr == null } && Tools.ask("langOf", p.text).let { it as String }.let { if (ask) !canTranslate(it) else Translate.way(it) == null }) { State.both = false; return@launch }
                 blocks.forEachIndexed { i, b -> if (b.para.tr == null && Translate.way(b.lang) != null) { part = ""; coming = i; b.para.tr = Translate.paragraph(b.para.text, b.lang) { part = it } } }
             } catch (e: CancellationException) { throw e } catch (_: Translate.Limit) { Overlay.say(t("tr.limit.day")) } catch (e: Exception) { Overlay.say(t("error.net")) } finally { if (change === coroutineContext[Job]) coming = -1 }
             Docs.save(doc)
@@ -293,17 +297,17 @@ internal class Reader(val context: Context, override val doc: Doc, start: Int, v
     private fun long(translate: Boolean) { scope.launch { if (Hand.whole(doc, translate) == false) Overlay.say(t("job.nothing")) } }
     fun more() = Overlay.show(doc.name) { close ->
         val uri = LocalUriHandler.current
-        Column {
-            if (Teacher.offered) MenuRow("teacher", t("page.ask")) { close(); askHabre(t("ask.page", "name" to doc.name)) }
-            if (doc.pages.size > 1 && doc.pages.any { !it.read }) MenuRow("text", t("page.readall")) { close(); long(false) }
-            if (doc.pages.size > 1) MenuRow("translate", t("page.translateall")) { close(); long(true) }
-            MenuRow("write", t("page.rename")) { close(); Overlay.show(t("page.rename")) { done -> var name by remember { mutableStateOf(doc.title) }; Field(null, name, name = t("page.rename")) { name = it.take(80) }; Button(t("save"), look = Look.gold) { doc.title = name.trim(); scope.launch { Docs.save(doc) }; done() } } }
-            if (doc.from == "scan") MenuRow("camera", t("page.more")) { Nav.go(Route.Scan(doc.id)) }
-            MenuRow("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) }
-            MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } } } } } }
-            doc.source?.let { MenuRow("link", t("page.source")) { close(); runCatching { uri.openUri(it) } } }
-            MenuRow("trash", t("page.delete"), palette.accent) { close(); Overlay.show(t("page.delete")) { done -> Lead(doc.name); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(t("delete"), look = Look.danger) { stop(); Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { Docs.remove(doc) } }; Button(t("cancel"), onClick = done) } } }
-        }
+        Tiles(listOfNotNull(
+            if (Teacher.offered) Deed("teacher", t("page.ask")) { close(); askHabre(t("ask.page", "name" to doc.name)) } else null,
+            if (doc.pages.size > 1 && doc.pages.any { !it.read }) Deed("text", t("page.readall")) { close(); long(false) } else null,
+            if (doc.pages.size > 1) Deed("translate", t("page.translateall")) { close(); scope.launch { if (canTranslate(Tools.ask("langOf", page.text) as String)) long(true) } } else null,
+            Deed("write", t("page.rename")) { close(); Overlay.show(t("page.rename")) { done -> var name by remember { mutableStateOf(doc.title) }; Field(null, name, name = t("page.rename")) { name = it.take(80) }; Button(t("save"), look = Look.gold) { doc.title = name.trim(); scope.launch { Docs.save(doc) }; done() } } },
+            if (doc.from == "scan") Deed("camera", t("page.more")) { Nav.go(Route.Scan(doc.id)) } else null,
+            Deed("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) },
+            Deed("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } } } } } },
+            doc.source?.let { Deed("link", t("page.source")) { close(); runCatching { uri.openUri(it) } } },
+            Deed("trash", t("page.delete"), danger = true) { close(); Overlay.show(t("page.delete")) { done -> Lead(doc.name); Answers { Button(t("delete"), look = Look.danger) { stop(); Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { Docs.remove(doc) } }; Button(t("cancel"), onClick = done) } } },
+        ))
     }
 }
 
@@ -320,10 +324,11 @@ fun ReadScreen(id: String, at: Int?) {
     val wide = wide() && LocalSpace.current.width > LocalSpace.current.height
     val small = LocalSpace.current.width < 360
     val pictured = doc.from == "scan" || doc.from == "pdf"
+    val cover = COVER[doc.demo].takeIf { !pictured && wide }
     val busy = r.stage == Stage.opening || r.stage == Stage.reading
     val hasText = r.stage == Stage.ready && r.blocks.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = if (small) 4.dp else gutter() - 10.dp), Arrangement.spacedBy(if (wide) 12.dp else if (small) 0.dp else 2.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = if (small) 4.dp else gutter() - 10.dp), Arrangement.spacedBy(if (wide) 12.dp else if (small) 0.dp else 2.dp), Alignment.CenterVertically) {
             IconButton("close", t("close")) { Nav.back() }
             Text(doc.name, Type.name, modifier = Modifier.weight(1f), lines = 1)
             if (pictured && !wide) IconButton(if (r.photo) "text" else "image", t("page.swap")) { r.photo = !r.photo }
@@ -334,33 +339,30 @@ fun ReadScreen(id: String, at: Int?) {
             }
             IconButton("more", t("page.menu")) { r.more() }
         }
-        if (wide) Row(Modifier.weight(1f)) { if (pictured) Photo(r, Modifier.weight(1f).fillMaxHeight()); Written(r, Modifier.weight(1.1f).fillMaxHeight()) }
+        if (wide) Row(Modifier.weight(1f)) { if (pictured) Photo(r, Modifier.weight(.86f).fillMaxHeight())
+            if (cover != null) BoxWithConstraints(Modifier.weight(.66f).fillMaxHeight().padding(start = gutter(), bottom = 12.dp).clip(RoundedCornerShape(26.dp)).background(palette.leaf.fill), Alignment.Center) { Plate(cover, maxWidth * .8f) }
+            Written(r, Modifier.weight(1f).fillMaxHeight()) }
         else {
             if (pictured && (r.photo || busy)) Photo(r, Modifier.weight(if (busy && !r.photo) 1.3f else 1f).fillMaxWidth())
             if (!pictured || !r.photo) Written(r, Modifier.weight(1f).fillMaxWidth())
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-        Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().padding(8.dp, 6.dp), Arrangement.SpaceAround) {
-            val m = Modifier.weight(1f)
-            Act("translate", t("page.translate"), m, if (hasText && State.both) palette.indigo else null, enabled = hasText) { State.both = !State.both; r.translate() }
-            Act("mic", t("reader.aloud"), m, enabled = hasText) { if (r.blocks.isNotEmpty()) r.aloud(0) }
-            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), m, gold = hasText, round = r.hearing, enabled = hasText) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
-            Act("write", t("page.note"), m) { r.note() }
+        // Signs only: their names are for screen readers
+        Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 12.dp).clip(CircleShape).background(palette.surface).padding(6.dp), Arrangement.spacedBy(if (small) 4.dp else 6.dp)) {
+            Act("translate", t("page.translate"), on = hasText && State.both, enabled = hasText) { State.both = !State.both; r.translate(true) }
+            Act("mic", t("reader.aloud"), enabled = hasText) { if (r.blocks.isNotEmpty()) r.aloud(0) }
+            Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), gold = true, enabled = hasText) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
+            Act("write", t("page.note")) { r.note() }
         }
     }
 }
 
 @Composable
-private fun Act(icon: String, name: String, modifier: Modifier, tone: Tone? = null, gold: Boolean = false, round: Boolean = tone != null, enabled: Boolean = true, onClick: () -> Unit) = Column(modifier.press(enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.padding(vertical = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
-    val corner by motionDpAsState(if (round) 20.dp else 12.dp, open(350))
-    val shape = RoundedCornerShape(corner)
-    Box(Modifier.size(60.dp, 40.dp).clip(shape).background(if (gold) Action else tone?.fill ?: Color.Transparent).then(if (gold) Modifier.border(1.5.dp, Gold, shape) else Modifier), Alignment.Center) { Icon(icon, if (gold) Color.White else tone?.ink ?: palette.second) }
-    Text(name, Type.compact, palette.second, lines = 1)
-}
+private fun Act(icon: String, name: String, on: Boolean = false, gold: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
+    Box(Modifier.press(enabled, onClick = onClick).semantics { contentDescription = name; if (icon == "translate") toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.graphicsLayer { alpha = if (enabled) 1f else .45f }.size(if (gold) 84.dp else 56.dp, 52.dp).clip(CircleShape).background(if (gold) Action else if (on) palette.indigo.tide else Color.Transparent).then(if (gold) Modifier.border(1.dp, Gold, CircleShape) else Modifier), Alignment.Center) { Icon(icon, if (gold) Color.White else palette.ink) }
 
 /** The picture, with the paragraph that is being heard lit on it. */
 @Composable
-internal fun Photo(r: Reader, modifier: Modifier, onCompose: (() -> Unit)? = null, onDraw: (() -> Unit)? = null) = BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.TopCenter) {
+internal fun Photo(r: Reader, modifier: Modifier, onCompose: (() -> Unit)? = null, onDraw: (() -> Unit)? = null) = BoxWithConstraints(modifier.padding(start = gutter(), end = if (wide()) 0.dp else gutter(), bottom = 10.dp).clip(RoundedCornerShape(26.dp)).background(palette.amber.fill).padding(if (wide()) 24.dp else 14.dp), Alignment.Center) {
     onCompose?.invoke()
     val p = r.page
     val file = Docs.picture(r.doc, r.n)
@@ -368,7 +370,7 @@ internal fun Photo(r: Reader, modifier: Modifier, onCompose: (() -> Unit)? = nul
     val ratio = if (p.w > 0 && p.h > 0) p.w / p.h.toFloat() else .72f
     val red = palette.accent
     key(r.n, r.seen) {
-        Box(Modifier.width(minOf(maxWidth, maxHeight * ratio)).aspectRatio(ratio).clip(RoundedCornerShape(14.dp)).background(palette.surface).drawWithContent {
+        Box(Modifier.width(minOf(maxWidth, maxHeight * ratio)).aspectRatio(ratio).fold(Color.White, palette.amber.deep, 10.dp, 24.dp).drawWithContent {
             onDraw?.invoke()
             drawContent()
             val k = size.width / maxOf(1, p.w)
@@ -399,19 +401,18 @@ internal fun Written(r: Reader, modifier: Modifier, onParagraphCompose: ((Int) -
                     r.blocks.forEachIndexed { i, b -> val at = from; key(r.n, i) { Paragraph(r, b, i, at, onParagraphCompose?.let { fn -> { fn(i) } }, onParagraphDraw?.let { fn -> { fn(i) } }) }; from += b.sents.size }
                 }
             }
-            if (r.page.note.isNotEmpty() && r.stage == Stage.ready) Row(Modifier.padding(top = 18.dp).press { r.note() }.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.recognition.fill).padding(16.dp), Arrangement.spacedBy(12.dp)) { Icon("write", palette.recognition.ink); Text(r.page.note, color = palette.recognition.ink) }
+            if (r.page.note.isNotEmpty() && r.stage == Stage.ready) Row(Modifier.padding(top = 18.dp).press { r.note() }.fillMaxWidth().fold(palette.amber, 14.dp, 20.dp).padding(start = 16.dp, top = 14.dp, end = 28.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) { Icon("write", palette.recognition.ink, 20.dp); Text(r.page.note, Type.small) }
         }
     }
-    if (r.speaking || r.result != null) Column(Modifier.fillMaxWidth().background(palette.ground)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-        Column(Modifier.fillMaxWidth().padding(side, 12.dp), Arrangement.spacedBy(10.dp)) {
-            if (r.speaking) Row(Modifier.press { r.speaking = false }.clip(RoundedCornerShape(24.dp)).background(palette.voice.ink).heightIn(min = 48.dp).padding(20.dp, 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon("stop", palette.ground, modifier = Modifier.graphicsLayer { val s = 1 + r.loud * .6f; scaleX = s; scaleY = s }); Text(t("page.finish"), Type.name, palette.ground) }
+    if (r.speaking || r.result != null) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.align(Alignment.Center).widthIn(max = 672.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(palette.pink.fill).padding(17.dp, 13.dp), Arrangement.spacedBy(10.dp)) {
+            if (r.speaking) Row(Modifier.press { r.speaking = false }.clip(CircleShape).background(palette.voice.ink).heightIn(min = 46.dp).padding(20.dp, 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon("stop", palette.ground, modifier = Modifier.graphicsLayer { val s = 1 + r.loud * .6f; scaleX = s; scaleY = s }); Text(t("page.finish"), Type.name, palette.ground) }
             r.result?.let { x ->
-                Text(if (x.good < 0) t("ear.none") else if (x.good == x.total) t("ear.all") else t("ear.result", "n" to x.good, "total" to x.total))
+                Balanced(if (x.good < 0) t("ear.none") else if (x.good == x.total) t("ear.all") else t("ear.result", "n" to x.good, "total" to x.total))
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(t("again"), icon = "again") { r.aloud(x.sentence) }
-                    if (x.good >= 0 && x.sentence < r.sents.lastIndex) Button(t("reader.nextsentence"), icon = "mic") { r.aloud(x.sentence + 1) }
+                    Button(t("again"), look = Look.bare, icon = "again") { r.aloud(x.sentence) }
+                    if (x.good >= 0 && x.sentence < r.sents.lastIndex) Button(t("reader.nextsentence"), look = Look.bare, icon = "mic") { r.aloud(x.sentence + 1) }
                     IconButton("close", t("close")) { r.clean() }
                 }
             }
@@ -423,7 +424,7 @@ internal fun Written(r: Reader, modifier: Modifier, onParagraphCompose: ((Int) -
 internal fun Paragraph(r: Reader, b: Block, index: Int, from: Int, onCompose: (() -> Unit)? = null, onDraw: (() -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).then(if (r.pointed == index) Modifier.clip(RoundedCornerShape(14.dp)).background(palette.recognition.fill).padding(12.dp, 4.dp) else Modifier)) {
     onCompose?.invoke()
     val wide = wide()
-    val style = if (b.head) Type.title.copy(fontSize = if (wide) 34.sp else 27.sp, lineHeight = if (wide) 48.sp else 38.sp) else Type.body.copy(fontSize = if (wide) 22.sp else 19.5.sp, lineHeight = if (wide) 38.sp else 34.sp)
+    val style = if (b.head) Type.title.copy(fontSize = if (wide) 28.sp else 23.sp, lineHeight = if (wide) 40.sp else 34.sp) else Type.body.copy(fontSize = if (wide) 18.5.sp else 17.sp, lineHeight = if (wide) 32.sp else 29.sp)
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val view = remember { BringIntoViewRequester() }
     val pal = palette
@@ -474,10 +475,13 @@ internal fun Paragraph(r: Reader, b: Block, index: Int, from: Int, onCompose: ((
     } }.semantics { role = Role.Button }, style = style.copy(color = palette.ink), onTextLayout = { layout.value = it })
     if (State.both) {
         val tr = b.para.tr ?: if (r.coming == index) r.part else null
-        if (tr != null) Row(Modifier.padding(top = 4.dp)) {
-            IconButton("speaker", t("reader.listen"), Modifier.offset((-10).dp, (-6).dp), tint = palette.indigo.ink) { r.speak(tr) }
-            if (tr.isEmpty()) { val a by motionInfiniteFloat(.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), restingValue = .65f, label = "wait"); Box(Modifier.padding(top = 8.dp).size(56.dp, 12.dp).graphicsLayer { alpha = a }.clip(RoundedCornerShape(6.dp)).background(palette.indigo.fill)) }
-            else Text(tr, color = palette.second, modifier = Modifier.weight(1f))
+        // A translation starts where its paragraph starts, and its sound stands at the end of the line
+        if (tr != null) Row(Modifier.padding(top = 5.dp)) {
+            if (tr.isEmpty()) { val a by motionInfiniteFloat(.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), restingValue = .65f, label = "wait"); Box(Modifier.padding(top = 8.dp, bottom = 4.dp).size(56.dp, 12.dp).graphicsLayer { alpha = a }.clip(RoundedCornerShape(6.dp)).background(palette.indigo.fill)) }
+            else {
+                Box(Modifier.weight(1f)) { Balanced(tr, if (b.head) Type.body else Type.small.copy(lineHeight = 22.5.sp), palette.second, tidy = true) }
+                Box(Modifier.height(24.dp).wrapContentHeight(unbounded = true)) { IconButton("speaker", t("reader.listen"), Modifier.offset(10.dp), tint = palette.third) { r.speak(tr) } }
+            }
         }
     }
 }

@@ -20,8 +20,11 @@ abstract class SharedFiles : DefaultTask() {
     @TaskAction fun copy() {
         val a = assets.get().asFile.apply { deleteRecursively(); mkdirs() }
         for (n in listOf("strings", "icons", "site")) spec.get().file("$n.json").asFile.copyTo(a.resolve("$n.json"))
-        spec.get().file("sample/sample.json").asFile.copyTo(a.resolve("sample.json"))
+        spec.get().file("sample/samples.json").asFile.copyTo(a.resolve("samples.json"))
         art.get().file("sample.jpg").asFile.copyTo(a.resolve("sample.jpg"))
+        // The printed pictures, in the sizes that a phone and a tablet show
+        for (n in listOf("b-scan", "b-file", "b-link", "b-write", "c-water", "c-place", "c-parts", "growing-en", "growing-ne").flatMap { listOf(it, "$it-s") } + listOf("t-dict-s", "yard-tall"))
+            for (theme in listOf("light", "dark")) art.get().file("plates/$n-$theme.webp").asFile.copyTo(a.resolve("plates/$n-$theme.webp"))
         // The list of tools, and the small files that come inside the app: tools/models.py says which
         val list = models.get().file("models.json").asFile
         list.copyTo(a.resolve("models.json"))

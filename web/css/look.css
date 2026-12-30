@@ -166,7 +166,7 @@ body:not(.full) main { padding-inline-start:96px; }
   .call-view > footer { justify-content:center; gap:12px; } .call-view .act { flex:none; position:relative; } .call-view .act span { width:52px; height:52px; border-radius:26px; }
 }
 @media (max-width:379px) { .menu { grid-template-columns:repeat(2,minmax(0,1fr)); } .doc-view .act.main { width:68px; } }
-@media (max-width:699px) { .bring .scan-now { min-height:15.5rem; } .bring .scan-now > .plate { width:64%; } .prefs .setting { grid-template-columns:minmax(0,1fr); } .prefs .segments button { white-space:nowrap; } }
+@media (max-width:699px) { .bring .scan-now { min-height:15.5rem; } .bring .scan-now > .plate { width:min(64%,15.5rem); } .prefs .setting { grid-template-columns:minmax(0,1fr); } .prefs .segments button { white-space:nowrap; } }
 
 /* Smaller type all through, and the same in every field */
 html { font-size:93.75%; } input[type=text],input[type=url],input[type=password],input[type=search],textarea,.composer textarea,.writing-full textarea { font-size:.9375rem; line-height:1.55; } .lead { font-size:1rem; }
