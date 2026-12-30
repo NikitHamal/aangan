@@ -64,7 +64,7 @@ private fun evenWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int
 /** A little narrower than there is room for, if that brings a second word to a last line that has only a short one. */
 private fun tidyWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int): Int {
     if (text.length > 600 || most < 40) return most
-    for (step in 0..6) {
+    for (step in 0..10) {
         val w = most - most * step / 40
         val l = m.measure(text, style, constraints = Constraints(maxWidth = w)); val last = l.lineCount - 1
         if (last < 1 || l.getLineRight(last) - l.getLineLeft(last) >= most * .28f) return w
