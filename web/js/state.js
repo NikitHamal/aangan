@@ -1,7 +1,7 @@
 // What this device remembers: choices, reading progress and nothing about who is reading.
 import { place } from './net.js';
 const KEY = 'aangan', here = place.base;
-const start = { app: 'ne', theme: 'auto', both: false, online: false, slow: false, notify: false, voice: 'Leda', voiceModel: 'voice', model: 'gemini-helium', ready: false };
+const start = { app: 'ne', theme: 'auto', motion: 'auto', both: false, online: false, slow: false, notify: false, voice: 'Leda', voiceModel: 'voice', model: 'gemini-helium', ready: false };
 export const state = { ...start };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
 
@@ -16,6 +16,7 @@ export function set(change) {
 export function apply() {
   const dark = state.theme === 'dark' || (state.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.motion = state.motion === 'off' ? 'off' : 'auto';
   document.documentElement.lang = state.app;
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', apply);

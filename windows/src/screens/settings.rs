@@ -9,10 +9,11 @@ pub fn setting<T: Clone + PartialEq + 'static>(app: &mut App, key: &'static str,
 
 pub fn view(app: &mut App) -> El {
     let mut kids = vec![app.title(t("nav.settings"))];
-    let (theme, slow, notify, online, voice_model) = (app.state.theme, app.state.slow, app.state.notify, app.state.online, app.state.voice_model.clone());
+    let (theme, motion, slow, notify, online, voice_model) = (app.state.theme, app.state.motion, app.state.slow, app.state.notify, app.state.online, app.state.voice_model.clone());
     let two = || vec![(true, t("set.on")), (false, t("set.off"))];
     kids.push(setting(app, "set.app", vec![(false, "नेपाली".into()), (true, "English".into())], &english(), |a, v| { set_english(v); a.state.save() }));
     kids.push(setting(app, "set.theme", vec![(crate::store::Look::Auto, t("set.auto")), (crate::store::Look::Light, t("set.light")), (crate::store::Look::Dark, t("set.dark"))], &theme, |a, v| { a.state.theme = v; a.state.save() }));
+    kids.push(setting(app, "set.motion", vec![(crate::store::Motion::Auto, t("set.auto")), (crate::store::Motion::Off, t("set.off"))], &motion, |a, v| { a.state.motion = v; a.state.save(); a.sync_still() }));
     kids.push(setting(app, "set.speed", vec![(false, t("set.normal")), (true, t("set.slow"))], &slow, |a, v| { a.state.slow = v; a.state.save() }));
     kids.push(setting(app, "set.voice.model", vec![("voice".to_string(), t("set.voice.lite")), ("voice-hq".to_string(), t("set.voice.hq"))], &voice_model, |a, v| { a.state.voice_model = v; a.state.save() }));
     kids.push(setting(app, "set.notify", two(), &notify, |a, v| { a.state.notify = v; a.state.save() }));

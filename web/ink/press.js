@@ -504,7 +504,7 @@
     }
     // What a canvas should be showing now. `mode` names it; a picture made for another mode is out of date.
     const want=c=>{
-      const f=fit(c),scene=c.dataset.plate,spec=scenes[scene],still=calm.matches||c.hasAttribute('data-still'),dark=html.dataset.theme==='dark',flower=still&&scene.startsWith('bloom:');
+      const f=fit(c),scene=c.dataset.plate,spec=scenes[scene],still=calm.matches||html.dataset.motion==='off'||c.hasAttribute('data-still'),dark=html.dataset.theme==='dark',flower=still&&scene.startsWith('bloom:');
       const typed=spec.faces.length>0||still&&!scene.startsWith('bloom:');return{f,scene,spec,still,dark,flower,typed,mode:[scene,spec.night||dark?'dark':'light',still,f.width,f.height,typed?faces:2].join()};
     };
     const close=(a,b)=>a.scene===b.scene&&a.still===b.still&&a.dark===b.dark&&a.typed===b.typed&&(!a.typed||a.mode.at(-1)===b.mode.at(-1))&&abs(a.f.width-b.f.width)<=2&&abs(a.f.height-b.f.height)<=2;
@@ -549,15 +549,16 @@
     };
     const ask=c=>{if(!queue.includes(c))queue.push(c);if(!busy){busy=true;nextTick(next);}};
     const near=new Set(),shown=new Set();
-    let turn=0;const tick=now=>{if(now-last>=1000/20-1){const live=[...shown].filter(c=>seen.has(c)&&!seen.get(c).still&&!c.hasAttribute('data-rest')),t0=performance.now();for(let i=0;i<live.length;i++){seen.get(live[turn++%live.length]).paint(now/1000);if(performance.now()-t0>14)break;}last=now;}frame=requestAnimationFrame(tick);};
-    const kick=()=>{cancelAnimationFrame(frame);if(!document.hidden&&shown.size)frame=requestAnimationFrame(tick);};
+    let turn=0;const hasLive=()=>[...shown].some(c=>seen.has(c)&&!seen.get(c).still&&!c.hasAttribute('data-rest'));
+    const tick=now=>{frame=0;if(!hasLive())return;if(now-last>=1000/20-1){const live=[...shown].filter(c=>seen.has(c)&&!seen.get(c).still&&!c.hasAttribute('data-rest')),t0=performance.now();for(let i=0;i<live.length;i++){seen.get(live[turn++%live.length]).paint(now/1000);if(performance.now()-t0>14)break;}last=now;}frame=requestAnimationFrame(tick);};
+    const kick=()=>{cancelAnimationFrame(frame);frame=0;if(!document.hidden&&hasLive())frame=requestAnimationFrame(tick);};
     const ahead=new IntersectionObserver(l=>{for(const e of l){if(e.isIntersecting){near.add(e.target);ask(e.target);}else{near.delete(e.target);}}},{rootMargin:'150% 0px'});
     const sight=new IntersectionObserver(l=>{for(const e of l){if(e.isIntersecting){shown.add(e.target);}else shown.delete(e.target);}kick();});
     const sizeWatch=new ResizeObserver(l=>{for(const e of l){const v=seen.get(e.target);if(!v)continue;const f=fit(e.target);if(abs(v.w-f.width)>2||abs(v.h-f.height)>2)ask(e.target);}});
     const again=()=>near.forEach(ask);
     // Start observing immediately — never block non-font plates on external font downloads.
     all.forEach(c=>{ahead.observe(c);sight.observe(c);sizeWatch.observe(c);});
-    new MutationObserver(again).observe(html,{attributes:true,attributeFilter:['data-theme','lang','data-shape']});document.addEventListener('visibilitychange',kick);calm.addEventListener('change',again);
+    new MutationObserver(again).observe(html,{attributes:true,attributeFilter:['data-theme','lang','data-shape','data-motion']});document.addEventListener('visibilitychange',kick);calm.addEventListener('change',again);
   }
   root.InkPress={define,scenes,createPainter,prepare,exposePlate,developed,renderStillPixels,mount,INKS,NEPALI,setType,K:{clamp,mix,step,rnd,noise,fbm,sub,add,mul,dot,cross,unit,place,move,size,rx,ry,rz,aim,at,grid,join,bend,lathe,curve,tube,ball,slab,box,rod,TAU,PI}};
 })(globalThis);

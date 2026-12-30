@@ -2,7 +2,7 @@
 import * as teacher from '../teacher.js';
 import * as bring from '../bring.js';
 import { rows } from '../found.js';
-import { avatar } from '../avatar-view.js';
+import { avatar, avatarStage } from '../avatar-view.js';
 import { boardView } from '../board-view.js';
 import { shrink } from '../call-sound.js';
 import { marks } from '../../engine/shared/teacher.js';
@@ -117,7 +117,7 @@ function patchBlocks(words, from, list) {
 export default async function screen({ go }) {
   const again = () => go('teacher', true);
   if (!teacher.ready()) {
-    const big = avatar(220, () => 'happy');
+    const big = avatarStage(avatar(220, () => 'happy'));
     return { title: t('nav.teacher'), view: el('div', { class: 'page narrow meet' }, big, el('h1', {}, t('teacher.setup')), el('p', { class: 'lead' }, t('teacher.setup.text')), button(t('teacher.setup.start'), () => setup(again), { kind: 'gold' }), el('p', { class: 'fine' }, t('teacher.adults'))) };
   }
   const nodes = new Map(), list = el('div', { class: 'talked', 'aria-live': 'polite' });
@@ -158,7 +158,7 @@ export default async function screen({ go }) {
     return node;
   };
   const thinking = el('div', { class: 'msg teacher' }, avatar(72, teacher.mood));
-  const hello = el('div', { class: 'hello' }, avatar(190, () => 'idle'), el('h2', {}, t('teacher.hello')), el('p', { class: 'lead' }, t('teacher.hello.text')), el('div', { class: 'chips wrap' }, [1, 2, 3].map(n => el('button', { type: 'button', onclick: () => teacher.ask(t('teacher.ask' + n)) }, t('teacher.ask' + n)))));
+  const hello = el('div', { class: 'hello' }, avatarStage(avatar(190, () => 'idle')), el('h2', {}, t('teacher.hello')), el('p', { class: 'lead' }, t('teacher.hello.text')), el('div', { class: 'chips wrap' }, [1, 2, 3].map(n => el('button', { type: 'button', onclick: () => teacher.ask(t('teacher.ask' + n)) }, t('teacher.ask' + n)))));
   let count = -1, wasBusy = null, lastTail = null, scrollFrame = 0;
   const pin = () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; scrollTo(0, 1e7); }); };
   const draw = () => {

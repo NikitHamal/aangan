@@ -224,6 +224,12 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:.9375
 .icon-button.end,.act.end span { background:var(--cs-accent); color:var(--cs-bg); border-radius:22px; } .talk [aria-pressed=true] { background:var(--cs-voice); color:var(--cs-voice-ink); border-radius:22px; }
 .note { bottom:calc(var(--nav) + 24px + var(--dock,0px) + env(safe-area-inset-bottom)); } .page { padding-bottom:calc(var(--nav) + 40px + var(--dock,0px) + env(safe-area-inset-bottom)); }
 .avatar { flex:none; display:block; } .pointed { background:var(--cs-recognition); border-radius:14px; margin-inline:auto; padding-inline:12px; }
+.avatar-box { position:relative; display:inline-grid; place-items:center; }
+.avatar-pause { position:absolute; right:0; bottom:0; width:var(--cs-hit); height:var(--cs-hit); border:1px solid var(--cs-line); border-radius:var(--cs-radius-pill); background:var(--cs-bg); color:var(--cs-ink-secondary); }
+.avatar-pause:hover { background:var(--cs-surface-1); color:var(--cs-ink); }
+.avatar-pause[aria-pressed=true] { background:var(--cs-surface-2); color:var(--cs-ink); }
+.avatar-pause:disabled { color:var(--cs-ink-tertiary); cursor:default; }
+.call-view .who .avatar-pause { right:auto; left:0; bottom:0; }
 
 /* The teacher */
 .meet { justify-items:center; text-align:center; } .meet .button { min-width:180px; } .meet .fine { max-width:34rem; }

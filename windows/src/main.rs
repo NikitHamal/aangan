@@ -187,7 +187,7 @@ mod window {
                 SetWindowPos(hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 return 0;
             }
-            WM_SETTINGCHANGE => { with(|w| { w.app.night = night(); w.app.ui.still = still(); w.app.ui.live = true }); }
+            WM_SETTINGCHANGE => { with(|w| { w.app.night = night(); w.app.sys_still = still(); w.app.sync_still() }); }
             WM_MOUSEMOVE => {
                 let (x, y) = at();
                 if with(|w| !std::mem::replace(&mut w.leaving, true)).unwrap_or(false) { TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 }); }
@@ -280,7 +280,7 @@ mod window {
             SetWindowPos(hwnd, 0, a.left + (aw - w) / 2, a.top + (ah - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 
             let mut app = App::new(&dir, Arc::new(|| { PostMessageW(WINDOW.load(Relaxed), WAKE, 0, 0); }), Rc::new(Desk));
-            app.night = night(); app.ui.still = still();
+            app.night = night(); app.sys_still = still(); app.sync_still();
             app.ui.clip_get = Box::new(clip_get); app.ui.clip_set = Box::new(clip_set);
             if let Some(f) = file { app.open_files(vec![f]) }
             WIN.with(|w| *w.borrow_mut() = Some(Win { app, c: Canvas::new(1, 1), scale, start: Instant::now(), high: 0, leaving: false, woken: true, menu: false, dir }));

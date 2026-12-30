@@ -24,7 +24,7 @@ struct Sheet { serial: u64, title: String, build: Build, closed: Option<Box<dyn 
 
 pub struct App {
     pub ui: Ui, pub jobs: Jobs, inbox: Receiver<Done>, pub shell: Rc<dyn Shell>, pub tasks: Tasks,
-    pub p: Palette, pub night: bool,
+    pub p: Palette, pub night: bool, pub sys_still: bool,
     pub state: State, pub docs: Docs, pub words: Words, pub tools: Tools, pub works: Works, pub teacher: Teach,
     /// Sentences that were translated before.
     pub translated: HashMap<String, String>,
@@ -44,10 +44,12 @@ impl App {
         let jobs = Jobs { tx, wake: wake.clone() };
         let state = State::load(dir);
         let first = if state.ready { View::Pages } else { View::Start };
-        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), mirror: String::new(), start: 0, library: pages::Library::default(), find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
+        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, sys_still: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), mirror: String::new(), start: 0, library: pages::Library::default(), find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
+        a.sync_still();
         Teach::begin(&mut a);
         a
     }
+    pub fn sync_still(&mut self) { self.ui.still = self.sys_still || self.state.motion == Motion::Off; self.ui.live = true; }
     pub fn source(&self) -> Source { Source { mirror: self.mirror.clone() } }
     /// Whether a tool can be had at all: the translators have no public address yet.
     pub fn offers(&self, id: &str) -> bool { self.tools.has(id) || !self.mirror.is_empty() || self.tools.tool(id).is_some_and(|t| t.public()) }

@@ -1,5 +1,5 @@
 // Small pieces every screen uses. They match ui.kt on Android and ui.rs on Windows by name and by behaviour.
-import { t } from './state.js';
+import { state, t } from './state.js';
 
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -56,7 +56,7 @@ export function choice(options, chosen, onpick, { label, kind = 'segments' } = {
   return group;
 }
 
-export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+export const calm = () => state.motion === 'off' || matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const ease = 'cubic-bezier(.2,.8,.2,1)';
 export const move = (node, frames, ms = 450, options = {}) => (calm() || !node.animate ? { finished: Promise.resolve() } : node.animate(frames, { duration: ms, easing: ease, fill: 'both', ...options }));
 /** Lets children come in one after the other. */

@@ -88,7 +88,13 @@ h1 span { display:inline-block; line-height:1.04; padding:0 .1em .06em; margin:0
 
 /* Habre and his board */
 .desk { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:clamp(1.5rem,3vw,3rem); align-items:center; padding:clamp(1rem,1.4vw,1.25rem); padding-left:clamp(1.25rem,2.6vw,3rem); border-radius:26px; background:var(--cs-indigo); }
+.face { position:relative; display:inline-block; width:fit-content; }
 .face canvas { width:clamp(150px,15vw,230px)!important; height:clamp(150px,15vw,230px)!important; margin:0 0 .5rem -1.25rem; image-rendering:auto; } .who h2 { font-size:var(--cs-text-title); font-size:clamp(1.875rem,1.5rem + 1.2vw,3.25rem); } .who p { margin-top:.875rem; max-width:30em; color:var(--ink2); }
+.avatar-pause { position:absolute; right:0; bottom:.5rem; width:44px; height:44px; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--ink2); transition:background-color .16s,color .16s; }
+.avatar-pause:hover { background:var(--s1); color:var(--ink); }
+.avatar-pause[aria-pressed=true] { background:var(--s2); color:var(--ink); }
+.avatar-pause:disabled { color:var(--ink3); cursor:default; }
+.avatar-pause .icon { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .asks { display:flex; gap:3px; overflow-x:auto; scrollbar-width:none; } .asks::-webkit-scrollbar { display:none; }
 .asks button { flex:none; min-height:44px; padding:0 17px; border:0; border-radius:8px; background:var(--s1); font-size:.9375rem; font-weight:500; line-height:1.25; transition:border-radius .35s var(--out),background-color .2s,color .2s; } .asks button:first-child { border-radius:22px 8px 8px 22px; } .asks button:last-child { border-radius:8px 22px 22px 8px; } .asks button:hover { background:var(--s2); } .asks button[aria-pressed=true] { border-radius:22px; background:var(--ink); color:var(--slate); } .asks button:focus-visible { outline-offset:-3px; }
 .slate { min-width:0; display:grid; grid-template-rows:auto 1fr auto; gap:14px; padding:clamp(1rem,1.4vw,1.25rem); border:clamp(8px,.8vw,12px) solid var(--frame); border-radius:14px; --bg:var(--slate); --s1:color-mix(in srgb,#fff 8%,var(--slate)); --s2:color-mix(in srgb,#fff 15%,var(--slate)); --line:rgba(255,255,255,.24); --ink:#f4f1e8; --ink2:#cdd8cf; --ink3:#a9bab0; background:var(--slate); color:var(--ink); } .chalk { min-height:clamp(250px,25vw,380px); display:grid; align-items:center; } .fine { font-size:.8125rem; line-height:1.55; color:var(--ink2); max-width:62em; }
@@ -121,7 +127,7 @@ h1 span { display:inline-block; line-height:1.04; padding:0 .1em .06em; margin:0
   .hero { min-height:calc(100svh - 60px); }
   .bar { padding-bottom:20px; }
   .desk,.sz-list,.pile li { border-radius:22px; } .pile li { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-  .desk { grid-template-columns:minmax(0,1fr); padding:clamp(1.25rem,3vw,2rem) 10px 10px; } .who { padding-inline:clamp(.5rem,2vw,1rem); display:grid; grid-template-columns:auto 1fr; gap:0 1rem; align-items:center; } .who p { grid-column:1/-1; } .face canvas { width:clamp(96px,22vw,150px)!important; height:clamp(96px,22vw,150px)!important; margin:0; }
+  .desk { grid-template-columns:minmax(0,1fr); padding:clamp(1.25rem,3vw,2rem) 10px 10px; } .who { padding-inline:clamp(.5rem,2vw,1rem); display:grid; grid-template-columns:auto 1fr; gap:0 1rem; align-items:center; } .who p { grid-column:1/-1; } .face canvas { width:clamp(96px,22vw,150px)!important; height:clamp(96px,22vw,150px)!important; margin:0; } .avatar-pause { bottom:0; }
   .foot-top { flex-direction:column; } .foot-links { grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:24px; }
 }
 @media (max-width:699px) {

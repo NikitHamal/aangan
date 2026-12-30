@@ -1,6 +1,6 @@
 // A call with Habre: the face, the board, what is being said, and the few things a call needs.
 import * as teacher from '../teacher.js';
-import { avatar } from '../avatar-view.js';
+import { avatar, avatarControl } from '../avatar-view.js';
 import { makeBoard } from '../board.js';
 import { boardView } from '../board-view.js';
 import { langOf } from '../../engine/shared/page.js';
@@ -21,7 +21,7 @@ export default async function screen({ go, back }) {
   const slate = act('board', 'call.board', () => { const c = teacher.call; if (!c) return; c.open = !c.open; if (c.open && !c.board.had) board.pen(); draw(); });
   const end = act('phone-end', 'call.end', teacher.hangUp, 'end');
   const view = el('div', { class: 'call-view' }, el('header', {}, iconButton('down', t('call.away'), () => back('pages')), el('strong', {}, t('teacher.name')), state, clock),
-    el('div', { class: 'stage-of' }, el('div', { class: 'who' }, face, eye), captions), board, el('footer', {}, mic, cam, write, slate, end));
+    el('div', { class: 'stage-of' }, el('div', { class: 'who' }, face, avatarControl(face), eye), captions), board, el('footer', {}, mic, cam, write, slate, end));
   const draw = () => {
     const c = teacher.call;
     if (!c?.view) { if (!c) go('teacher', true); return; }

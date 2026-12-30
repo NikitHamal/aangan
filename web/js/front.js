@@ -1,14 +1,14 @@
 // The front page. The lesson is read aloud and its picture wakes up with the words. The voice is Sakhiya's, made with the app's own
 // engine and kept in art/lesson-*.mp3, so that it speaks at once and also without a network. The page opens in English.
-import { calm, el } from './ui.js';
+import { calm, el, loadIcons } from './ui.js';
 import { state } from './state.js';
-import { avatar } from './avatar-view.js';
+import { avatar, avatarControl } from './avatar-view.js';
 import { en, means, ne } from './front-ne.js';
 
 const page = document.documentElement, $ = id => document.getElementById(id), all = (q, n = document) => [...n.querySelectorAll(q)];
 const at = p => new URL('../' + p, import.meta.url), json = async p => (await fetch(at(p))).json();
 const wait = ms => new Promise(r => setTimeout(r, ms)), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
-const still = matchMedia('(prefers-reduced-motion: reduce)'), retell = [];
+const retell = [];
 
 // ---- English and Nepali. One of them at a time, the lesson and the pictures included.
 const marked = all('[data-t]'), labelled = all('[data-t-label]');
@@ -89,7 +89,7 @@ const WAKE = { en: { '0.1': 'sun', '0.13': 'vapour', '2.5': 'cloud', '3.8': 'rai
 const ORDER = ['0', '1', '2', '3', '5', '6'];  // the sentences of the recording that this page reads
 let beats = [], beat = 0, words = [], over = false, easing = 0, was = 0;
 const ease = now => { easing = 0; const dt = Math.min(.05, (now - was) / 1000); was = now; let busy = false; for (const k in goal) { const d = goal[k] - tale[k]; if (Math.abs(d) < .004) tale[k] = goal[k]; else { tale[k] += Math.sign(d) * Math.min(Math.abs(d), dt * .9); busy = true; } } if (busy) easing = requestAnimationFrame(ease); };
-const wake = (k, v = 1) => { goal[k] = v; if (still.matches) tale[k] = 1; else if (!easing) { was = performance.now(); easing = requestAnimationFrame(ease); } };
+const wake = (k, v = 1) => { goal[k] = v; if (calm()) tale[k] = 1; else if (!easing) { was = performance.now(); easing = requestAnimationFrame(ease); } };
 /** The picture as it stands when sentence n begins. */
 const upTo = n => { for (const [key, k] of Object.entries(WAKE[lang])) wake(k, ORDER.indexOf(key.split('.')[0]) < n ? 1 : 0); };
 const label = () => { const going = !!playing?.lesson; hero.classList.toggle('going', going); hero.classList.toggle('paused', !going); $('play-label').textContent = t(going ? 'stop' : hero.classList.contains('reading') ? (over ? 'again' : 'on') : over ? 'again' : 'play'); };
@@ -99,7 +99,7 @@ function show(n) {
   const id = ORDER[beat], known = means[lang];
   words = beats[id][lang].split(' ').map((w, i) => el('button', { type: 'button', class: known[`${id}.${i}`] ? 'has' : '', onclick: () => explain(i) }, w));
   const box = $('sentence'); box.lang = lang; box.replaceChildren(...words.flatMap(w => [w, ' ']));
-  $('mean').textContent = t('tap');
+  const mean = $('mean'); mean.setAttribute('aria-live', 'off'); mean.textContent = t('tap');
   [...pips.children].forEach((p, i) => (i === beat ? p.setAttribute('aria-current', 'true') : p.removeAttribute('aria-current')));
 }
 const open = on => { hero.classList.toggle('reading', on); reader.inert = pips.inert = !on; document.querySelector('.front').inert = on; };
@@ -129,7 +129,7 @@ $('play').onclick = () => { if (playing?.lesson) { hush(); label(); } else read(
 async function explain(i) {
   const id = ORDER[beat], [, to, marks] = beats[id][lang + 'At'], hit = means[lang][`${id}.${i}`], k = WAKE[lang][`${id}.${i}`];
   hush(); label(); words.forEach((w, n) => w.classList.toggle('asked', n === i));
-  $('mean').replaceChildren(...(hit ? [el('b', {}, hit[0]), ': ' + hit[1]] : [t('tap')]));
+  const mean = $('mean'); mean.setAttribute('aria-live', 'polite'); mean.replaceChildren(...(hit ? [el('b', {}, hit[0]), ': ' + hit[1]] : [t('tap')]));
   if (k) wake(k);
   await speak(marks[i], marks[i + 1] ?? to); label();
 }
@@ -148,17 +148,23 @@ for (const b of books) b.querySelector('.spine').onclick = () => { pull(b); };
 // ---- Habre: his own face, and his own board
 async function habre() {
   if (!(await json('data/site.json')).teacher) return;
+  await loadIcons(at('data/icons.json')).catch(() => {});
   const box = $('habre'), chalk = $('chalk'), asks = [...$('asks').children]; box.hidden = false; if (location.hash === '#habre') box.scrollIntoView();
   let mood = 'idle', turn = 0, asked = 'cloud', begun = false;
-  $('face').append(avatar(230, () => mood, () => ({ mic: 0, voice: mood === 'happy' ? .12 : 0, bright: .5 })));
+  const face = avatar(230, () => (calm() || face.paused ? 'happy' : mood), () => ({ mic: 0, voice: mood === 'happy' ? .12 : 0, bright: .5 }));
+  const toggle = avatarControl(face, { label: off => t(off ? 'avatar.play' : 'avatar.pause') });
+  $('face').append(face, toggle);
+  retell.push(() => toggle.sync());
   const act = async what => {
     const me = ++turn; asked = what; asks.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ask === what)));
     const [{ change }, { boardView }] = await Promise.all([import('../engine/shared/board.js'), import('./board-view.js')]);
     if (me !== turn) return;
-    chalk.replaceChildren(); mood = 'thinking'; if (!calm()) await wait(700); if (me !== turn) return;
+    chalk.replaceChildren();
+    if (!calm() && !face.paused) { mood = 'thinking'; await wait(700); if (me !== turn) return; }
     const wide = clamp(chalk.clientWidth, 260, 760), r = change(null, 'draw', { kind: what === 'cloud' ? 'cycle' : wide > 520 ? 'flow' : 'cycle', rows: t('draw.' + what) }, Math.min(wide, 640));
     let give = () => {};
     chalk.append(boardView({ w: r.board.w, h: r.h ?? r.board.y, data: { title: '' }, marks: [], had: true, spoken: t('draw.' + what).replace(/\(\w+\) /g, '').replaceAll(' ->', ','), watch: f => { give = f; return () => {}; }, ready: async () => {} }));
+    if (calm() || face.paused) { give({ add: r.add, gone: [] }); return; }
     mood = 'working'; give({ add: r.add, gone: [] });
     await wait(Math.max(1600, ...r.add.map(m => m.at + m.ms))); if (me !== turn) return;
     mood = 'happy'; await wait(2400); if (me === turn) mood = 'idle';
@@ -189,7 +195,7 @@ const big = $('big'); en.hero = 'Making Nepal’s textbooks *speak*'; let round 
 retell.push(async () => {
   if (big.dataset.is === lang) return; big.dataset.is = lang; const me = ++round;
   const parts = t('hero').split(/ (?![^*]*\*(?: |$))/).map(w => el('span', { class: /^\*/.test(w) ? 'rest' : '' }, w.replaceAll('*', '')));
-  big.replaceChildren(...parts.flatMap(w => [w, ' '])); if (still.matches) return;
+  big.replaceChildren(...parts.flatMap(w => [w, ' '])); if (calm()) return;
   const last = big.querySelector('.rest'); last.classList.remove('rest'); await wait(900);
   for (const w of parts) { if (me !== round) return; w.classList.add('now'); await wait(150 + w.textContent.length * 38); w.classList.remove('now'); }
   if (me === round) last.classList.add('rest');

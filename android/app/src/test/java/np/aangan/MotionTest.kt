@@ -103,6 +103,18 @@ class MotionTest {
         rule.waitForIdle()
         assertEquals(false, observedLocal)
         assertEquals(false, observedCalm)
+
+        // Toggle in-app motion preference to off at runtime
+        State.motion = "off"
+        rule.waitForIdle()
+        assertEquals(true, observedLocal)
+        assertEquals(true, observedCalm)
+
+        // Restore in-app motion preference
+        State.motion = "auto"
+        rule.waitForIdle()
+        assertEquals(false, observedLocal)
+        assertEquals(false, observedCalm)
     }
 
     private fun verifyInfiniteStaticFallback() {

@@ -32,6 +32,7 @@ object State {
 
     var app by Saved("ne")
     var theme by Saved("auto")
+    var motion by Saved("auto")
     var both by Saved(false)
     var online by Saved(false)
     var slow by Saved(false)
