@@ -348,7 +348,17 @@
 "demo.pick": "Sample textbook pages",
 "demo.note": "Ready offline with word highlighting, meanings and translation.",
 "demo.tap": "Tap any word for its meaning",
-"demo.open": "Open in Aangan"
+"demo.open": "Open in Aangan",
+"skip": "Skip to content",
+"set.motion": "Less motion",
+"board.empty": "Empty board",
+"board.drawn": "Drawing on the board",
+"board.zoom.in": "Zoom in",
+"board.zoom.out": "Zoom out",
+"board.zoom.reset": "Normal size",
+"page.para": "Paragraph {n}",
+"word.heard": "heard",
+"word.retry": "read it again"
 },
 "ne": {
 "app": "आँगन",
