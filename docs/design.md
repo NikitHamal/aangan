@@ -18,7 +18,7 @@ Aangan uses the Consica Labs system. `web/css/tokens.css` is the source of colou
 
 The web app and the front page share one look; `web/css/look.css` holds the app's half of it, over the layout in `app.css`. Pages have a corner turned down. Documents stand on a wooden shelf. A saved word is a plant that grows a leaf each time it is remembered. Habre's board is a blackboard in both themes. The art is drawn by the code in `web/ink`; `tools/plates.cjs` and `tools/plates.py` keep every picture ready in `web/art/plates`, so it shows at once. Run both after a change to a drawing. The bar under a page shows signs only. `web/js/menu.js` gives words, pages, documents, saved words and chats a menu on a right click, Shift+F10 or a long press; text boxes, links and selected text keep the browser's own. Buttons are pills, and things to choose from are joined tiles. On a phone a well-known sign stands alone, in the tabs, the reader's bar and the round main button; its name stays for screen readers and as a tooltip. Habre has a screen of his own with the chats so far, and each chat opens on a full screen without tabs. The front page and the demo page (`web/demo/`) share `web/js/site.js`: languages, themes, the menu and the header.
 
-The pictures are built from solids in code and printed in dots (`web/ink`, drawn by one worker through `js/look.js`). They never carry anything the words do not say, so where a worker cannot run the ground stays plain. The Android and Windows apps do not have these yet.
+The pictures are built from solids in code and printed in dots (`web/ink`, drawn by one worker through `js/look.js`). They never carry anything the words do not say, so where a worker cannot run the ground stays plain. The Android app has the pictures that are kept ready, in `ui/Look.kt`: they are decoded when a screen first shows them and never drawn there. The Windows app does not have them yet.
 
 ## Layout
 
@@ -26,6 +26,10 @@ Below 700 pixels wide there is a bar with the main screens at the bottom. From 7
 
 ## Motion
 
-The first screen shows what the app does: a beam reads a printed page, its words are spoken, and the English appears beside them. Sheets rise from the edge they belong to. Lists arrive one after another, quickly. Motion never delays a tap. With reduced motion set on the device, things appear in place.
+The Android app starts on one screen: the yard that gives it its name, what it does, the language and one button. It asks for nothing there; the camera, the microphone and downloads are asked for when they are first needed. Sheets rise from the edge they belong to. Lists arrive one after another, quickly. Motion never delays a tap. With reduced motion set on the device, things appear in place.
 
 Habre is drawn from about forty shapes by `core/js/avatar.js`. He breathes, blinks, looks up when he thinks, tilts his head when he listens, and his mouth follows the sound of his voice. No video and no picture files.
+
+## Lines of text
+
+Headings and short texts break into lines of about equal length, and a paragraph never ends on a single short word. In the Android app that is `Balanced` in `ui/Look.kt`. `LookTest` draws every screen from 340 to 1200 wide in both languages and fails when a word is broken or the name of a button is cut.

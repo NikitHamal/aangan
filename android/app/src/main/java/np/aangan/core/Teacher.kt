@@ -31,13 +31,15 @@ import java.net.URL
 import kotlin.math.sqrt
 
 /** One message of the conversation. who is me or teacher. */
-class Message(val who: String, text: String, val photo: Boolean = false, board: Board? = null, error: String = "") {
+class Message(val who: String, text: String, val photo: Boolean = false, board: Board? = null, error: String = "", /** Whether the chat it begins was a call. */ val spoken: Boolean = false) {
     var text by mutableStateOf(text)
     var error by mutableStateOf(error)
     var board by mutableStateOf(board)
     /** What was found on the internet, to choose from. */
     var found by mutableStateOf(emptyList<JSONObject>())
 }
+/** One of the chats so far, as the list shows it. */
+class Chat(val id: Int, val title: String, val last: String, val spoken: Boolean)
 class Line(val who: String, val text: String)
 /** What a tool may do to the conversation it is used in. */
 interface Hands {
@@ -75,6 +77,10 @@ object Teacher {
     private var key by mutableStateOf("")
     private lateinit var about: JSONObject
     val thread = mutableStateListOf<Message>()
+    // Every chat has its own thread. The open one is kept in thread.json, those before it in chats.json, newest first.
+    private class Kept(val id: Int, val thread: List<Message>)
+    private var past by mutableStateOf(emptyList<Kept>())
+    private var here by mutableIntStateOf(1)
     var used by mutableStateOf(JSONObject()); private set
     var previewStatus by mutableStateOf("idle"); private set
     var previewVoiceId by mutableStateOf(""); private set
@@ -94,17 +100,39 @@ object Teacher {
         voices = about.getJSONArray("voices").objects().map { Voice(it.getString("id"), it.getString("label"), it.getString("about")) }
         models = about.getJSONArray("models").objects().map { Model(it.getString("id"), it.getString("name"), it.getString("label"), it.getString("about")) }
         liveModel = about.getString("live")
-        withContext(Dispatchers.IO) { Triple(read("key"), read("thread"), read("used")) }.let { (k, all, u) ->
+        withContext(Dispatchers.IO) { listOf("key", "thread", "used", "chats").map(::read) }.let { (k, all, u, old) ->
             key = k?.optString("key").orEmpty()
-            thread += all?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let { b -> Board(b) }, it.optString("error")) }
+            thread += messages(all); here = all?.optInt("id", 1) ?: 1
+            past = old?.optJSONArray("chats")?.objects().orEmpty().map { Kept(it.getInt("id"), messages(it)) }
             used = u ?: JSONObject()
         }
         count()
     }
     private fun read(name: String) = runCatching { JSONObject(File(folder, "$name.json").readText()) }.getOrNull()
-    private fun write(name: String, what: JSONObject) { val text = what.toString(); scope.launch(Dispatchers.IO) { synchronized(folder) { folder.mkdirs(); val half = File(folder, "$name.part"); half.writeText(text); half.renameTo(File(folder, "$name.json")) } } }
+    /** One write after the other, so that the newest is the one that stays. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+    private fun write(name: String, what: JSONObject) { val text = what.toString(); scope.launch(writer) { synchronized(folder) { folder.mkdirs(); val half = File(folder, "$name.part"); half.writeText(text); half.renameTo(File(folder, "$name.json")) } } }
     private suspend fun own(name: String, vararg given: Any): Any = JSONTokener(Tools.own("talk", name, JSONArray(given.toList()).toString())).nextValue()
-    private fun keep() = write("thread", JSONObject().put("all", JSONArray(thread.takeLast(120).map { m -> JSONObject().put("who", m.who).put("text", m.text).put("photo", m.photo).put("error", m.error).put("board", m.board?.raw) })))
+    private fun messages(o: JSONObject?) = o?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let { b -> Board(b) }, it.optString("error"), it.optBoolean("spoken")) }
+    private fun saved(id: Int, all: List<Message>) = JSONObject().put("id", id).put("all", JSONArray(all.takeLast(120).map { m -> JSONObject().put("who", m.who).put("text", m.text).put("photo", m.photo).put("error", m.error).put("spoken", m.spoken).put("board", m.board?.raw) }))
+    private fun keep() = write("thread", saved(here, thread))
+    private fun keepPast() = write("chats", JSONObject().put("chats", JSONArray(past.map { saved(it.id, it.thread) })))
+
+    fun titleOf(all: List<Message> = thread) = (all.find { it.who == "me" && it.text.isNotEmpty() } ?: all.find { it.text.isNotEmpty() })?.text?.replace("**", "")?.take(120) ?: t("teacher.name")
+    private fun about(id: Int, all: List<Message>) = Chat(id, titleOf(all), all.lastOrNull { it.who == "teacher" && it.text.isNotEmpty() }?.text?.replace("**", "")?.replace(Regex("(?m)^\\s*[-*•]\\s+"), "")?.replace(Regex("\\s+"), " ")?.take(160).orEmpty(), all.firstOrNull()?.spoken == true)
+    /** All chats, the open one first. */
+    val chats get() = (if (thread.isEmpty()) emptyList() else listOf(about(here, thread))) + past.map { about(it.id, it.thread) }
+    private fun swap(next: List<Message>, id: Int) {
+        answer?.stop(); shown = ""
+        past = ((if (thread.isEmpty()) emptyList() else listOf(Kept(here, thread.toList()))) + past).filter { it.id != id }.take(30)
+        thread.clear(); thread += next; here = id
+        keepPast(); keep()
+    }
+    /** Starts an empty chat. The one before it stays in the list. While a call goes on, its own chat stays open. */
+    fun fresh() { if (call == null && thread.isNotEmpty()) swap(emptyList(), maxOf(here, past.maxOfOrNull { it.id } ?: 0) + 1) }
+    fun openChat(id: Int) { val c = past.find { it.id == id }; if (call == null && c != null) swap(c.thread, id) }
+    fun dropChat(id: Int) { if (id == here) clear() else { past = past.filter { it.id != id }; keepPast() } }
 
     val ready get() = key.isNotEmpty()
     fun forget() { stopPreview(); hangUp(); answer?.stop(); key = ""; sampleCache.clear(); File(folder, "key.json").delete() }
@@ -249,7 +277,7 @@ object Teacher {
             call = null; run.over = true; tick?.cancel(); me.work.cancel(); me.camera = 0; me.sound.close(); me.socket?.close()
             val s = me.seconds()
             spend("model" to liveModel, "seconds" to s, "requests" to 1, "full" to (why == "limit"))
-            thread += me.lines.filter { it.text.isNotBlank() }.map { Message(it.who, it.text.trim()) }
+            thread += me.lines.filter { it.text.isNotBlank() }.map { Message(it.who, it.text.trim(), spoken = true) }
             if (me.board.marks.isNotEmpty()) thread += Message("teacher", "", board = me.board)
             keep()
             say(if (why.isEmpty()) t("call.ended", "time" to clock(s)) else t("teacher.error.$why"))

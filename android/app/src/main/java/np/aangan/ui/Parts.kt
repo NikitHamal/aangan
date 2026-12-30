@@ -4,8 +4,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +47,7 @@ import org.json.JSONObject
 @Composable
 fun pagePadding(side: Dp = gutter()): PaddingValues {
     val bars = WindowInsets.safeDrawing.asPaddingValues()
-    return PaddingValues(side, bars.calculateTopPadding() + if (wide()) 36.dp else 16.dp, side, bars.calculateBottomPadding() + Dock.high + if (wide()) 40.dp else 112.dp)
+    return PaddingValues(side, bars.calculateTopPadding() + if (wide()) 28.dp else 14.dp, side, bars.calculateBottomPadding() + Dock.high + if (wide()) 40.dp else 92.dp)
 }
 
 @Composable
@@ -60,15 +63,11 @@ fun Modifier.busy(on: Boolean): Modifier {
     return drawWithContent { drawContent(); drawRect(SchoolAmber, Offset(size.width * at, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) }
 }
 
-/** A row in a menu. */
-@Composable
-fun MenuRow(icon: String, text: String, color: Color = palette.ink, onClick: () -> Unit) = Row(Modifier.press(onClick = onClick).fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Icon(icon, color); Text(text, color = color) }
-
 @Composable
 fun Credit(tool: Tools.Tool) {
     val uri = LocalUriHandler.current
     Box(Modifier.press { runCatching { uri.openUri(tool.link) } }.heightIn(min = 44.dp).padding(vertical = 6.dp), Alignment.CenterStart) {
-        Text(tool.credit, Type.compact.copy(textDecoration = TextDecoration.Underline), palette.third)
+        Balanced(tool.credit, Type.compact.copy(textDecoration = TextDecoration.Underline), palette.third)
     }
 }
 
@@ -91,12 +90,22 @@ suspend fun need(id: String, patient: Boolean = false): Boolean {
     return done.await() || patient && Jobs.find("download", id) != null && fetchTool(id)
 }
 
-/** Translates directly on tap: uses on-device model if installed, otherwise enables online translation immediately. */
+/** Asks once before the first translation, because the text goes to a service on the internet. */
 suspend fun canTranslate(from: String, patient: Boolean = false): Boolean {
     if (Translate.way(from) != null) return true
-    State.online = true
-    return true
+    val done = CompletableDeferred<Unit>()
+    Overlay.show(t("tr.title"), { done.complete(Unit) }) { close ->
+        Lead(t("tr.ask"))
+        Answers { Button(t("tr.yes"), look = Look.gold, icon = "translate") { State.online = true; close() }; Button(t("tr.no"), onClick = close) }
+    }
+    done.await()
+    return State.online
 }
+
+/** The answers to a question, side by side or under each other when they need more room. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Answers(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 /** The microphone, for one phrase. Pressing again ends it early. */
 class Dictation(private val scope: CoroutineScope) {
@@ -123,9 +132,12 @@ class Dictation(private val scope: CoroutineScope) {
 private val ROMAN = Regex("[A-Za-z']+$")
 private val ENDED = Regex("([A-Za-z']+)([\\s.,!?।]+)$")
 
+/** Where a text box stands: line is a search field, pill the one under a chat, box a few lines on a sheet, page a whole screen. */
+enum class Room { line, pill, box, page }
+
 /** The text box used everywhere: type Nepali with Roman letters, or say it. */
 @Composable
-fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: Boolean = false, low: Boolean = false, full: Boolean = false, before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {}, onChange: (String) -> Unit) {
+fun Writing(start: String, label: String, modifier: Modifier = Modifier, kind: Room = Room.box, before: @Composable () -> Unit = {}, after: (@Composable () -> Unit)? = null, onChange: (String) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     var roman by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
@@ -155,37 +167,54 @@ fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: B
         }
     }
     val source = remember { MutableInteractionSource() }
-    val editor: @Composable ColumnScope.() -> Unit = {
-        BasicTextField(value, ::typed, Modifier.fillMaxWidth().then(if (full) Modifier.weight(1f) else if (low) Modifier.heightIn(max = 180.dp) else Modifier).semantics { contentDescription = label }, textStyle = Type.body.copy(fontSize = 20.sp, lineHeight = 32.sp, color = palette.ink), singleLine = line, cursorBrush = SolidColor(palette.accent), interactionSource = source,
-            keyboardOptions = if (roman) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password) else KeyboardOptions.Default) { inner -> Boxed(source, line, if (full) 200.dp else if (line || low) 52.dp else 112.dp) { if (value.text.isEmpty()) Text(label, Type.body.copy(fontSize = if (line) 17.sp else 20.sp), palette.third); inner() } }
+    val line = kind == Room.line
+    val style = Type.body.copy(fontSize = 15.sp, lineHeight = if (kind == Room.page) 26.sp else 23.sp)
+    val editor: @Composable (Modifier) -> Unit = { m ->
+        BasicTextField(value, ::typed, m.semantics { contentDescription = label }, textStyle = style.copy(color = palette.ink), singleLine = line, cursorBrush = SolidColor(palette.accent), interactionSource = source,
+            keyboardOptions = if (roman) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password) else KeyboardOptions.Default) { inner -> Box(contentAlignment = if (line || kind == Room.pill) Alignment.CenterStart else Alignment.TopStart) { if (value.text.isEmpty()) Text(label, style, palette.third, lines = if (kind == Room.page || kind == Room.box) 3 else 1); inner() } }
     }
-    val bar: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            before()
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
-                for ((idx, w) in choices.withIndex()) Box(Modifier.press { ROMAN.find(value.text.substring(0, value.selection.start))?.let { put(it.range.first, it.value, if (line) w else "$w "); choices = emptyList() } }.clip(RoundedCornerShape(12.dp)).background(palette.translit.fill).then(if (idx == 0) Modifier.border(1.5.dp, palette.translit.ink, RoundedCornerShape(12.dp)) else Modifier).heightIn(min = 44.dp).padding(14.dp, 8.dp), Alignment.Center) { Text(w, Type.body, palette.translit.ink) }
-            }
-            Toggle(t("write.roman"), roman) { scope.launch { if (roman || need("keys")) { roman = !roman; choices = emptyList(); if (roman) Tools.warm("keys") } } }
-            Box(Modifier.press(!mic.busy) { mic.press { s ->
-                if (line) { value = TextFieldValue(s, TextRange(s.length)); onChange(s) }
-                else { val at = value.selection.start; val gap = if (at > 0 && !value.text[at - 1].isWhitespace()) " " else ""; val whole = value.text.replaceRange(at, at, "$gap$s "); value = TextFieldValue(whole, TextRange(at + gap.length + s.length + 1)); onChange(whole) }
-            } }.size(44.dp).graphicsLayer { alpha = if (mic.busy) .45f else 1f }.clip(CircleShape).background(if (mic.on) palette.voice.ink else palette.voice.fill).semantics { contentDescription = t("write.speak") }, Alignment.Center) {
-                Icon("mic", if (mic.on) palette.ground else palette.voice.ink, modifier = Modifier.graphicsLayer { val s = 1 + mic.loud * .6f; scaleX = s; scaleY = s })
-            }
-            after()
+    val letters: @Composable () -> Unit = {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(if (roman) palette.ink else Color.Transparent).toggleable(roman, role = Role.Switch) { scope.launch { if (roman || need("keys")) { roman = !roman; choices = emptyList(); if (roman) Tools.warm("keys") } } }.semantics { contentDescription = t("write.roman") }, Alignment.Center) { Text("अ", Type.name.copy(fontSize = 18.sp, lineHeight = 24.sp), if (roman) palette.ground else palette.ink) }
+    }
+    val speak: @Composable () -> Unit = {
+        Box(Modifier.press(!mic.busy) { mic.press { s ->
+            if (line) { value = TextFieldValue(s, TextRange(s.length)); onChange(s) }
+            else { val at = value.selection.start; val gap = if (at > 0 && !value.text[at - 1].isWhitespace()) " " else ""; val whole = value.text.replaceRange(at, at, "$gap$s "); value = TextFieldValue(whole, TextRange(at + gap.length + s.length + 1)); onChange(whole) }
+        } }.size(44.dp).graphicsLayer { alpha = if (mic.busy) .45f else 1f }.clip(CircleShape).background(if (mic.on) palette.voice.ink else Color.Transparent).semantics { contentDescription = t("write.speak") }, Alignment.Center) {
+            Icon("mic", if (mic.on) palette.ground else palette.voice.ink, modifier = Modifier.graphicsLayer { val s = 1 + mic.loud * .6f; scaleX = s; scaleY = s })
         }
     }
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        if (full) { bar(); editor() } else { editor(); bar() }
+    val guesses: @Composable () -> Unit = {
+        if (choices.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+            for ((i, w) in choices.withIndex()) Box(Modifier.press { ROMAN.find(value.text.substring(0, value.selection.start))?.let { put(it.range.first, it.value, if (line) w else "$w "); choices = emptyList() } }.clip(CircleShape).background(if (i == 0) palette.translit.tide else palette.translit.fill).heightIn(min = 44.dp).padding(16.dp, 8.dp), Alignment.Center) { Text(w, Type.body, palette.translit.ink, lines = 1) }
+        }
+    }
+    var focus by remember { mutableStateOf(false) }
+    LaunchedEffect(source) { source.interactions.collect { if (it is FocusInteraction) focus = it is FocusInteraction.Focus } }
+    val edge = if (focus) palette.ink else palette.line
+    when (kind) {
+        Room.line -> Column(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().border(1.dp, edge, CircleShape).heightIn(min = 54.dp).padding(start = 20.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) { editor(Modifier.weight(1f)); letters(); speak() }
+            guesses()
+        }
+        Room.pill -> Column(modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(palette.surface).padding(5.dp), Arrangement.spacedBy(6.dp)) {
+            guesses()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) { before(); editor(Modifier.weight(1f).heightIn(min = 44.dp, max = 180.dp).padding(6.dp, 10.dp)); letters(); if (after == null || mic.on || mic.busy) speak() else after() }
+        }
+        Room.box -> Column(modifier.fillMaxWidth().border(1.dp, edge, RoundedCornerShape(20.dp)).padding(5.dp), Arrangement.spacedBy(4.dp)) {
+            editor(Modifier.fillMaxWidth().heightIn(min = 92.dp, max = 260.dp).padding(13.dp, 10.dp)); guesses()
+            Row(Modifier.fillMaxWidth(), Arrangement.End) { letters(); speak() }
+        }
+        Room.page -> Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            editor(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.sheet).padding(16.dp, 13.dp)); guesses()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { letters(); speak(); Spacer(Modifier.weight(1f)); after?.invoke() }
+        }
     }
 }
 
 @Composable
-fun Toggle(text: String, on: Boolean, fill: Color = palette.translit.fill, ink: Color = palette.translit.ink, rest: Color = palette.surface2, onClick: () -> Unit) {
-    val corner by motionDpAsState(if (on) 22.dp else 12.dp, open(350))
-    Box(Modifier.clip(RoundedCornerShape(corner)).background(if (on) fill else rest).toggleable(on, role = Role.Switch) { onClick() }.heightIn(min = 44.dp).padding(14.dp, 8.dp), Alignment.Center) { Text(text, Type.label, if (on) ink else if (rest == palette.surface2) palette.ink else Color.White) }
-}
+fun Toggle(text: String, on: Boolean, fill: Color = palette.ink, ink: Color = palette.ground, rest: Color = palette.surface2, restInk: Color = palette.ink, icon: String? = null, onClick: () -> Unit) =
+    Row(Modifier.clip(CircleShape).background(if (on) fill else rest).toggleable(on, role = Role.Switch) { onClick() }.heightIn(min = 44.dp).padding(17.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { icon?.let { Icon(it, if (on) ink else restInk, 20.dp) }; Text(text, Type.label, if (on) ink else restInk) }
 
 /** Says a word or a line, after asking for the voice when it is not here yet. */
 suspend fun sayIt(text: String) {
@@ -198,12 +227,12 @@ suspend fun lookUp(word: String): Pair<String, List<Meaning>>? = (Tools.ask("loo
 suspend fun meanings(rows: org.json.JSONArray) = rows.objects().map { Meaning(it.getString("word"), Tools.ask("langOf", it.getString("word")) as String, it.strings("means"), it.optString("part"), it.optString("kind") == "m") }
 
 @Composable
-fun MeaningRow(text: String, under: String) = Column { Text(text, Type.body.copy(fontSize = 19.sp, lineHeight = 28.sp)); if (under.isNotEmpty()) Text(under, Type.compact, palette.third) }
+fun MeaningRow(text: String, under: String) = Column { Text(text, Type.body.copy(fontSize = 16.5.sp, lineHeight = 25.sp)); if (under.isNotEmpty()) Text(under, Type.compact, palette.third) }
 
 /** What a tapped word opens: its sound, its meaning, and a way to keep it. */
 fun wordCard(word: String, clean: String, sentence: String = "", onClose: () -> Unit = {}, hear: (() -> Unit)? = null, aloud: (() -> Unit)? = null, edit: (() -> Unit)? = null) {
     val plain = clean.ifEmpty { word }
-    Overlay.show(plain, onClose) { close ->
+    Overlay.show(plain, onClose, big = true, side = { val scope = rememberCoroutineScope(); IconButton("speaker", t("reader.listen"), Modifier.clip(CircleShape).background(palette.voice.fill), tint = palette.voice.ink) { scope.launch { sayIt(plain) } } }) { close ->
         val scope = rememberCoroutineScope()
         val lang = remember { mutableStateOf("ne") }
         var entry by remember { mutableStateOf(plain) }
@@ -223,20 +252,20 @@ fun wordCard(word: String, clean: String, sentence: String = "", onClose: () -> 
                 if (Translate.way(lang.value) != null) runCatching { Translate.paragraph(plain, lang.value) }.onSuccess { line = it; rows = listOf(it to t("dict.machine")) }
             }
         }
-        IconButton("speaker", t("reader.listen"), Modifier.clip(CircleShape).background(palette.indigo.fill), tint = palette.indigo.ink) { scope.launch { sayIt(plain) } }
         if (!has) Button(t("dict.get"), icon = "download") { scope.launch { need("dict") } }
         rows?.let { list ->
-            if (entry != plain && !entry.equals(plain, true)) Text(entry, color = palette.second)
-            if (list.isEmpty()) Lead(t("dict.none")) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { for ((a, b) in list) MeaningRow(a, b) }
-            if (line.isNotEmpty()) { val kept = Words.has(entry); Toggle(t(if (kept) "word.saved" else "word.save"), kept) { if (kept) Words.remove(entry) else Words.add(Word(entry, line, sentence, lang.value)) } }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(palette.leaf.fill).padding(20.dp, 17.dp), Arrangement.spacedBy(12.dp)) {
+                if (entry != plain && !entry.equals(plain, true)) Text(entry, Type.small, palette.second)
+                if (list.isEmpty()) Balanced(t("dict.none")) else for ((a, b) in list) MeaningRow(a, b)
+                if (line.isNotEmpty()) { val kept = Words.has(entry); Toggle(t(if (kept) "word.saved" else "word.save"), kept, rest = palette.ground, icon = if (kept) "check" else "plus") { if (kept) Words.remove(entry) else Words.add(Word(entry, line, sentence, lang.value)) } }
+            }
         }
-        if (hear != null || aloud != null || edit != null) Column {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-            if (Teacher.offered && sentence.isNotEmpty()) MenuRow("teacher", t("page.ask")) { close(); askHabre(t("ask.word", "word" to plain, "sentence" to sentence)) }
-            hear?.let { MenuRow("play", t("word.from")) { close(); it() } }
-            aloud?.let { MenuRow("mic", t("word.aloud")) { close(); it() } }
-            edit?.let { MenuRow("write", t("page.correct")) { close(); it() } }
-        }
+        val deeds = listOfNotNull(
+            hear?.let { Deed("play", t("word.from")) { close(); it() } }, aloud?.let { Deed("mic", t("word.aloud")) { close(); it() } },
+            if ((hear != null || aloud != null || edit != null) && Teacher.offered && sentence.isNotEmpty()) Deed("teacher", t("page.ask")) { close(); askHabre(t("ask.word", "word" to plain, "sentence" to sentence)) } else null,
+            edit?.let { Deed("write", t("page.correct")) { close(); it() } },
+        )
+        if (deeds.isNotEmpty()) Tiles(deeds, bare = true)
     }
 }
 
@@ -251,7 +280,7 @@ fun FoundRows(all: List<JSONObject>, onOpen: () -> Unit) = Column(Modifier.width
         val about = if (x.has("paper")) listOf(x.getString("paper"), x.optString("time").drop(5)).filter { it.isNotEmpty() }.joinToString(" · ") else x.optString("about")
         Row(Modifier.fillMaxWidth().press { if (at.isEmpty()) { at = address; scope.launch { try { if (np.aangan.opening { np.aangan.core.Bring.link(context, address) }) onOpen() } finally { at = "" } } } }.clip(RoundedCornerShape(18.dp)).background(palette.surface).busy(at == address).heightIn(min = 60.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Icon("link", palette.third)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(x.getString("title"), Type.name); if (about.isNotEmpty()) Text(about, Type.compact, palette.second, lines = 1) }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(x.getString("title"), Type.name, lines = 3); if (about.isNotEmpty()) Text(about, Type.compact, palette.second, lines = 1) }
         }
     }
 }

@@ -56,6 +56,12 @@ private val COLOURS = listOf("", "red", "blue", "green")
 /** The board: the teacher's drawings come in stroke by stroke, and in a call the reader can draw on them, zoom and keep them. */
 @Composable
 fun BoardView(board: Board, modifier: Modifier = Modifier, hands: BoardHands? = null, isBig: Boolean = false) {
+    val wood = palette.wood
+    // A blackboard in a wooden frame, in both themes
+    CompositionLocalProvider(LocalPalette provides Slate) { Slab(board, modifier.clip(RoundedCornerShape(14.dp)).background(wood).padding(7.dp).clip(RoundedCornerShape(8.dp)), hands, isBig) }
+}
+@Composable
+private fun Slab(board: Board, modifier: Modifier, hands: BoardHands?, isBig: Boolean) {
     val scope = rememberCoroutineScope()
     val had = board.marks.isNotEmpty()
     var tool by remember(board) { mutableStateOf(if (hands != null && !had) "pen" else "") }
@@ -63,10 +69,10 @@ fun BoardView(board: Board, modifier: Modifier = Modifier, hands: BoardHands? = 
     val pause = remember { arrayOfNulls<Job>(1) }
     fun paused() { pause[0]?.cancel(); pause[0] = scope.launch { delay(1200); hands?.drawn?.invoke() } }
     LaunchedEffect(board) { board.ready() }
-    Column(modifier.clip(RoundedCornerShape(26.dp)).background(palette.surface).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 14.dp)) {
+    Column(modifier.background(palette.surface).padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(if (tool.isEmpty()) 0.dp else 2.dp), Alignment.CenterVertically) {
             if (tool.isEmpty()) {
-                Text(if (had) board.title else "", Type.body.copy(fontSize = 19.sp, lineHeight = 25.sp), modifier = Modifier.weight(1f).padding(start = 6.dp), lines = 2)
+                Text(if (had) board.title else "", Type.body.copy(fontSize = 16.sp, lineHeight = 22.sp), modifier = Modifier.weight(1f).padding(start = 6.dp), lines = 2)
                 if (hands != null) IconButton("pen", t("board.pen")) { tool = "pen" }
                 if (hands != null && had) IconButton("eye", t("board.look")) { hands.look() }
                 if (had) IconButton("download", t("board.save")) { save(board) }

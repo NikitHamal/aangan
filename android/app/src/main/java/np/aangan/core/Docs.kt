@@ -24,7 +24,7 @@ class Page(var w: Int = 0, var h: Int = 0, read: Boolean = false, paras: List<Pa
     val text get() = paras.joinToString("\n") { it.text }
 }
 /** from is scan, pdf, link or text. */
-class Doc(val id: String, title: String, val from: String, val source: String?, val at: Long, var open: Long, var page: Int, val sample: Boolean, pages: List<Page>) {
+class Doc(val id: String, title: String, val from: String, val source: String?, val at: Long, var open: Long, var page: Int, /** Which of the sample pages it is, or empty. */ val demo: String, pages: List<Page>) {
     var title by mutableStateOf(title)
     val pages = mutableStateListOf<Page>().apply { addAll(pages) }
     val name get() = title.ifEmpty { SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(at)) }
@@ -44,11 +44,11 @@ object Docs {
         val found = withContext(Dispatchers.IO) { root.listFiles().orEmpty().mapNotNull { f -> runCatching { read(JSONObject(File(f, "doc.json").readText())) }.getOrNull() } }
         for (d in found) if (find(d.id) == null) all += d
     }
-    private fun read(o: JSONObject) = Doc(o.getString("id"), o.optString("title"), o.getString("from"), o.optString("source").ifEmpty { null }, o.getLong("at"), o.optLong("open"), o.optInt("page"), o.optBoolean("sample"), o.getJSONArray("pages").objects().map { p ->
+    private fun read(o: JSONObject) = Doc(o.getString("id"), o.optString("title"), o.getString("from"), o.optString("source").ifEmpty { null }, o.getLong("at"), o.optLong("open"), o.optInt("page"), o.optString("demo").ifEmpty { if (o.optBoolean("sample")) "water-cycle" else "" }, o.getJSONArray("pages").objects().map { p ->
         Page(p.optInt("w"), p.optInt("h"), p.optString("state") == "read", p.optJSONArray("paras")?.objects()?.map(::para).orEmpty(), p.optString("note"))
     })
     fun para(o: JSONObject) = Para(o.getString("t"), o.optJSONArray("b")?.let { b -> List(4) { b.getDouble(it).toFloat() } }, o.optString("tr").ifEmpty { null })
-    private fun write(d: Doc) = JSONObject().put("id", d.id).put("title", d.title).put("from", d.from).put("source", d.source).put("at", d.at).put("open", d.open).put("page", d.page).put("sample", d.sample).put("pages", JSONArray(d.pages.map { p ->
+    private fun write(d: Doc) = JSONObject().put("id", d.id).put("title", d.title).put("from", d.from).put("source", d.source).put("at", d.at).put("open", d.open).put("page", d.page).put("demo", d.demo.ifEmpty { null }).put("pages", JSONArray(d.pages.map { p ->
         JSONObject().put("state", if (p.read) "read" else "new").put("w", p.w).put("h", p.h).put("note", p.note).put("paras", JSONArray(p.paras.map { JSONObject().put("t", it.text).put("b", it.box?.let { b -> JSONArray(b.map(Float::toDouble)) }).put("tr", it.tr) }))
     }))
 
@@ -63,9 +63,9 @@ object Docs {
             half.renameTo(to)
         } }
     }
-    suspend fun add(title: String, from: String, pages: List<Page>, source: String? = null, pictures: List<ByteArray> = emptyList(), file: File? = null, sample: Boolean = false): Doc {
+    suspend fun add(title: String, from: String, pages: List<Page>, source: String? = null, pictures: List<ByteArray> = emptyList(), file: File? = null, demo: String = ""): Doc {
         val now = System.currentTimeMillis()
-        val doc = Doc(now.toString(36) + (100..999).random(), title, from, source, now, 0, 0, sample, pages)
+        val doc = Doc(now.toString(36) + (100..999).random(), title, from, source, now, 0, 0, demo, pages)
         withContext(Dispatchers.IO) {
             File(root, doc.id).mkdirs()
             pictures.forEachIndexed { i, b -> picture(doc, i).writeBytes(b) }
@@ -84,5 +84,25 @@ object Docs {
     suspend fun remove(doc: Doc) {
         all.remove(doc)
         turn.withLock { withContext(Dispatchers.IO) { File(root, doc.id).deleteRecursively() } }
+    }
+}
+
+/** The sample pages that come with the app, with their translations. */
+object Samples {
+    class Sample(val id: String, private val names: Map<String, String>, private val about: Map<String, String>, internal val raw: JSONObject) {
+        val name get() = names.getValue(State.app)
+        val grade get() = about.getValue(State.app).substringBefore(" · ")
+        val subject get() = about.getValue(State.app).substringAfter(" · ")
+    }
+    val list: List<Sample> by lazy { runCatching { JSONObject(Net.asset("samples.json").use { it.reader().readText() }).getJSONArray("pages").objects().map { o ->
+        val s = o.getJSONObject("subject")
+        Sample(o.getString("id"), mapOf("ne" to o.getString("title"), "en" to o.getString("titleEn")), mapOf("ne" to s.getString("ne"), "en" to s.getString("en")), o)
+    } }.getOrDefault(emptyList()) }
+    suspend fun open(id: String): Doc {
+        Docs.list.find { it.demo == id }?.let { return it }
+        val o = list.first { it.id == id }.raw
+        val picture = o.optString("image").ifEmpty { null }?.let { withContext(Dispatchers.IO) { Net.asset(it.substringAfterLast('/')).use { s -> s.readBytes() } } }
+        val paras = o.getJSONArray("paras").objects().map { p -> Docs.para(p).also { it.tr = p.optString("en").ifEmpty { null } } }
+        return Docs.add(o.getString("title"), if (picture != null) "scan" else "text", listOf(Page(o.optInt("w"), o.optInt("h"), true, paras)), pictures = listOfNotNull(picture), demo = id)
     }
 }
