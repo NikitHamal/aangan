@@ -88,7 +88,7 @@ val TABS get() = listOfNotNull(Route.Pages, Route.Words, if (Teacher.offered) Ro
 object Nav {
     val stack = mutableStateListOf<Route>()
     val now get() = stack.last()
-    fun go(r: Route) { Overlay.clear(); if (r.tab != null) { stack.clear(); if (r != Route.Pages) stack += Route.Pages; stack += r } else stack += r }
+    fun go(r: Route) { Overlay.clear(); if (r.tab != null) androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { stack.clear(); if (r != Route.Pages) stack += Route.Pages; stack += r } else stack += r }
     fun swap(r: Route) { Overlay.clear(); stack[stack.lastIndex] = r }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 }
