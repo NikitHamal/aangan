@@ -51,7 +51,6 @@ object Bring {
         val map = read(o) ?: throw IOException("picture")
         return if (turn % 360 == 0) map else Bitmap.createBitmap(map, 0, 0, map.width, map.height, Matrix().apply { postRotate(turn.toFloat()) }, true)
     }
-    @Suppress("DEPRECATION")
     private fun turned(f: File) = when (runCatching { android.media.ExifInterface(f.path).getAttributeInt("Orientation", 1) }.getOrDefault(1)) { 3 -> 180; 6 -> 90; 8 -> 270; else -> 0 }
     private fun photo(f: File): Shot {
         val map = open({ BitmapFactory.decodeFile(f.path, it) }, turned(f))

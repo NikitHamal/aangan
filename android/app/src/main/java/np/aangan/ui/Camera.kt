@@ -5,9 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.Surface
 import android.view.TextureView
-import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +37,7 @@ class Camera(private val context: Context, private val front: Boolean = false) :
             val id = (0 until android.hardware.Camera.getNumberOfCameras()).firstOrNull { android.hardware.Camera.getCameraInfo(it, info); info.facing == (if (front) android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT else android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK) } ?: 0
             android.hardware.Camera.getCameraInfo(id, info)
             val c = android.hardware.Camera.open(id).also { camera = it }
-            val held = when ((context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
+            val held = when (displayRotation()) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
             turn = if (info.facing == android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT) (360 - (info.orientation + held) % 360) % 360 else (info.orientation - held + 360) % 360
             val p = c.parameters
             fun list(all: List<android.hardware.Camera.Size>, most: Int) = all.filter { maxOf(it.width, it.height) <= most }.ifEmpty { all }.let { fit -> fit.filter { abs(it.width / it.height.toFloat() - 4 / 3f) < .02f }.ifEmpty { fit } }.maxBy { it.width * it.height }
@@ -87,5 +88,6 @@ class Camera(private val context: Context, private val front: Boolean = false) :
         val data = kotlinx.coroutines.withTimeoutOrNull(6000) { got.await() } ?: return null
         return withContext(Dispatchers.Default) { Bring.open({ BitmapFactory.decodeByteArray(data, 0, data.size, it) }, if (front && turn % 180 != 0) 360 - turn else turn) }
     }
+    internal fun displayRotation(): Int = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
     fun close() { frame = null; camera?.let { runCatching { it.setPreviewCallbackWithBuffer(null); it.stopPreview() }; it.release() }; camera = null }
 }

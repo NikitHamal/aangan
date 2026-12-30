@@ -1,5 +1,6 @@
 package np.aangan.core
 
+import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -28,9 +29,10 @@ object Translate {
             if (o.optInt("responseStatus") == 429) throw Limit()
             val s = o.optJSONObject("responseData")?.optString("translatedText").orEmpty()
             if (o.optInt("responseStatus") != 200 || s.isEmpty()) throw IOException("answer")
-            @Suppress("DEPRECATION") android.text.Html.fromHtml(s).toString()
+            decodeHtml(s)
         } finally { c.disconnect() }
     }
+    internal fun decodeHtml(s: String): String = HtmlCompat.fromHtml(s, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
     // The service takes 500 bytes at a time
     private fun fits(text: String): List<String> {
         val out = mutableListOf<String>()

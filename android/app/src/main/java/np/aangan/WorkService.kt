@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.runtime.snapshotFlow
+import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -48,7 +49,7 @@ class WorkService : Service() {
     }
     /** Android 15 gives this kind of work six hours a day. */
     override fun onTimeout(id: Int, type: Int) { Jobs.list.toList().forEach { it.pause() }; finish() }
-    private fun finish() { @Suppress("DEPRECATION") stopForeground(true); stopSelf() }
+    private fun finish() { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
     override fun onDestroy() { scope.cancel(); awake?.release(); on = false; if (!(application as App).shown) Tools.rest(); super.onDestroy() }
 
     private fun show() {
@@ -57,12 +58,15 @@ class WorkService : Service() {
         if (j != null) {
             val paused = j.state == Work.Is.paused
             b.setContentTitle(t("job.${j.kind}")).setContentText(j.name()).setProgress(1000, (j.part * 1000).toInt(), false)
-            @Suppress("DEPRECATION") b.addAction(0, t(if (paused) "job.continue" else "job.pause"), button(if (paused) "continue" else "pause")).addAction(0, t("job.cancel"), button("cancel"))
+            b.action(t(if (paused) "job.continue" else "job.pause"), button(if (paused) "continue" else "pause")).action(t("job.cancel"), button("cancel"))
             if (paused) b.setSubText(t("job.paused"))
         }
         val n = b.setOngoing(true).setOnlyAlertOnce(true).build()
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, n) } catch (e: IllegalStateException) { stopSelf() }
     }
+    private fun Notification.Builder.action(title: String, intent: PendingIntent): Notification.Builder =
+        if (Build.VERSION.SDK_INT >= 23) addAction(Notification.Action.Builder(null, title, intent).build())
+        else @Suppress("DEPRECATION") addAction(0, title, intent)
     private fun button(what: String) = PendingIntent.getService(this, what.hashCode(), Intent(this, WorkService::class.java).setAction(what), flags)
 
     companion object {
