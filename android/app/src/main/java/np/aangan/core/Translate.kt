@@ -1,6 +1,10 @@
 package np.aangan.core
 
+<<<<<<< HEAD
 import kotlinx.coroutines.CancellationException
+=======
+import androidx.core.text.HtmlCompat
+>>>>>>> origin/stitch/fix-deprecated-android-apis-jm0-985a53d5-f469-44c7-a5c1-262f6a03dd0c
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -56,8 +60,9 @@ object Translate {
         if (o.optInt("responseStatus") == 429) throw Limit()
         val s = o.optJSONObject("responseData")?.optString("translatedText").orEmpty()
         if (o.optInt("responseStatus") != 200 || s.isEmpty()) throw IOException("answer")
-        @Suppress("DEPRECATION") android.text.Html.fromHtml(s).toString()
+        decodeHtml(s)
     }
+    internal fun decodeHtml(s: String): String = HtmlCompat.fromHtml(s, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
     // The service takes 500 bytes at a time
     internal fun fits(text: String): List<String> {
         val out = mutableListOf<String>()
