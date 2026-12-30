@@ -2,6 +2,7 @@
 importScripts('js/runtimes.js');
 const SHELL = 'shell-27';
 const RUNTIMES = globalThis.TOOL_RUNTIME_CACHE;
+const PAGES = /^(css\/(front|models)\.css|js\/(front|front-ne|front-theme|models|models-ne|reel|site)\.js)$/;  // the front page and the demo page: never older than their HTML
 const RUNTIME_FILES = new Set(Object.values(globalThis.TOOL_RUNTIMES).flat());
 const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'css/look.css', 'ink/worker.js', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg', 'engine/shared/linguistic-rules.v1.json',
   'engine/pdf/pdf.min.mjs', 'engine/pdf/pdf.worker.min.mjs',
@@ -51,7 +52,7 @@ self.addEventListener('fetch', e => {
     const saved = (runtime && await runtime.match(e.request, { ignoreSearch: true })) || await shell.match(e.request, { ignoreSearch: true });
     if (saved && /^(fonts|art)\//.test(path)) return saved;  // these change only with a new SHELL
     const fresh = fetch(e.request).then(r => { if (r.ok && r.type === 'basic') (isRuntime ? runtime : shell).put(e.request, r.clone()); return r; });
-    if (e.request.mode === 'navigate') return Promise.race([fresh, new Promise((_, no) => setTimeout(no, 2500))]).catch(() => saved || fresh);
+    if (e.request.mode === 'navigate' || PAGES.test(path)) return Promise.race([fresh, new Promise((_, no) => setTimeout(no, 2500))]).catch(() => saved || fresh);
     if (saved) { fresh.catch(() => {}); return saved; }
     return fresh;
   })());
