@@ -207,7 +207,7 @@ internal class Reader(val context: Context, override val doc: Doc, start: Int, v
     private fun first(paragraph: Int) = firstSent.getOrElse(paragraph) { sents.size }
     override suspend fun ready() { snapshotFlow { stage }.first { it != Stage.opening && it != Stage.reading } }
     override suspend fun hear(paragraph: Int, only: Boolean): Boolean { hear(first(paragraph), if (only) blocks[paragraph].sents.size else Int.MAX_VALUE); sound?.join(); return whole }
-    override suspend fun both(on: Boolean) { State.both = on; translate(); change?.join() }
+    override suspend fun both(on: Boolean) { State.both = on; translate(true); change?.join() }
     override fun redraw() { scope.launch { draw() } }
     override fun show(paragraph: Int, words: String): Boolean {
         stop(); clean(); photo = false; pointed = -1
@@ -269,13 +269,14 @@ internal class Reader(val context: Context, override val doc: Doc, start: Int, v
         }
     }
 
-    fun translate() {
+    /** Asks about the internet only when the reader pressed Translate, never because a page was opened. */
+    fun translate(ask: Boolean = false) {
         change?.cancel(); coming = -1
         if (!State.both || blocks.isEmpty()) return
         val p = page
         change = scope.launch {
             try {
-                if (p.paras.any { it.tr == null } && !canTranslate(Tools.ask("langOf", p.text) as String)) { State.both = false; return@launch }
+                if (p.paras.any { it.tr == null } && Tools.ask("langOf", p.text).let { it as String }.let { if (ask) !canTranslate(it) else Translate.way(it) == null }) { State.both = false; return@launch }
                 blocks.forEachIndexed { i, b -> if (b.para.tr == null && Translate.way(b.lang) != null) { part = ""; coming = i; b.para.tr = Translate.paragraph(b.para.text, b.lang) { part = it } } }
             } catch (e: CancellationException) { throw e } catch (_: Translate.Limit) { Overlay.say(t("tr.limit.day")) } catch (e: Exception) { Overlay.say(t("error.net")) } finally { if (change === coroutineContext[Job]) coming = -1 }
             Docs.save(doc)
@@ -347,7 +348,7 @@ fun ReadScreen(id: String, at: Int?) {
         }
         // Signs only: their names are for screen readers
         Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 12.dp).clip(CircleShape).background(palette.surface).padding(6.dp), Arrangement.spacedBy(if (small) 4.dp else 6.dp)) {
-            Act("translate", t("page.translate"), on = hasText && State.both, enabled = hasText) { State.both = !State.both; r.translate() }
+            Act("translate", t("page.translate"), on = hasText && State.both, enabled = hasText) { State.both = !State.both; r.translate(true) }
             Act("mic", t("reader.aloud"), enabled = hasText) { if (r.blocks.isNotEmpty()) r.aloud(0) }
             Act(if (r.hearing) "stop" else "speaker", t(if (r.hearing) "reader.stop" else "page.listen"), gold = true, enabled = hasText) { if (r.hearing) r.stop() else if (r.blocks.isNotEmpty()) r.hear() }
             Act("write", t("page.note")) { r.note() }

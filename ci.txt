@@ -1,3 +1,3 @@
-:app:testReleaseUnitTest --tests np.aangan.JourneyTest.smallDark
-:app:testReleaseUnitTest --tests np.aangan.LookTest.tabletWide -i
-
+:app:testReleaseUnitTest --tests np.aangan.JourneyTest --tests np.aangan.OldApiJourneyTest --tests np.aangan.MotionTest
+:app:testReleaseUnitTest --tests np.aangan.LookTest -i
+:app:testReleaseUnitTest --tests np.aangan.ApiCompatTest --tests np.aangan.ReadRecompositionTest --tests np.aangan.BringUriSecurityTest --tests np.aangan.TranslateTest --tests np.aangan.core.AudioTest :app:assembleRelease :app:lintRelease
