@@ -57,6 +57,7 @@ object Jobs {
         e is DownloadError && e.kind == "file" -> "error.file"
         e is DownloadError -> "error.net"
         e is Translate.Limit -> "tr.limit.day"
+        e is java.io.FileNotFoundException -> "error.file"
         e is java.io.IOException -> "error.net"
         e is IllegalStateException && e.message == "no page reader" -> "job.no.reader"
         else -> "job.stopped"
