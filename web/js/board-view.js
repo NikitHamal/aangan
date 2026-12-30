@@ -47,11 +47,14 @@ export function boardView(board, hands = null) {
     if (title.textContent !== name) { title.textContent = name; if (name) title.lang = langOf(name); }
     if (r.gone === 'all') { art.replaceChildren(); most = 0; } else for (const id of r.gone || []) art.querySelectorAll(`[data-e="${id}"]`).forEach(n => n.remove());
     for (const m of r.add) { const n = draw(m, live); n.dataset.e = m.e; art.append(n); }
-    view.classList.toggle('empty', !board.had); art.setAttribute('aria-label', board.spoken); size();
+    view.classList.toggle('empty', !board.had);
+    art.setAttribute('aria-label', board.spoken || (board.had ? t('board.drawn') : t('board.empty')));
+    size();
     const mine = r.add[0]?.mine;
     if (live && r.add.length && !mine) requestAnimationFrame(() => { const y = Math.min(...r.add.map(m => (m.k === 'words' ? m.y - m.size : Math.min(...m.d.map(d => d[1]))))) * scale(); const end = board.h * scale() - scroll.clientHeight + 10; scroll.scrollTo?.({ top: Math.max(0, Math.min(end, y - 12)), left: 0, behavior: 'smooth' }); });
   };
   const paused = () => { clearTimeout(pause); pause = setTimeout(() => hands?.drawn(), 1200); };
+  const zoomTo = next => { zoom = Math.max(1, Math.min(5, next)); size(); };
 
   // The pen. Two fingers zoom and move the board, also while the pen is out.
   const at = e => { const b = art.getBoundingClientRect(), k = scale(); return [Math.round((e.clientX - b.left) / k * 10) / 10, Math.round((e.clientY - b.top) / k * 10) / 10]; };
@@ -79,7 +82,12 @@ export function boardView(board, hands = null) {
   };
   scroll.addEventListener('pointerup', up); scroll.addEventListener('pointercancel', up);
   scroll.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const r = scroll.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, was = scale(), px = (scroll.scrollLeft + x) / was, py = (scroll.scrollTop + y) / was; zoom = Math.max(1, Math.min(5, zoom * Math.exp(-e.deltaY / 300))); size(); scroll.scrollLeft = px * scale() - x; scroll.scrollTop = py * scale() - y; }, { passive: false });
-  if (hands) scroll.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); board.change('undo'); paused(); } });
+  scroll.addEventListener('keydown', e => {
+    if (hands && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); board.change('undo'); paused(); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomTo(zoom * 1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomTo(zoom / 1.25); }
+    else if (e.key === '0') { e.preventDefault(); zoomTo(1); }
+  });
 
   const give = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   const keep = () => {
@@ -91,7 +99,8 @@ export function boardView(board, hands = null) {
   const choose = to => { tool = to; view.dataset.tool = to; if (!to) most = 0; size(); bars(); };
   const bars = () => {
     const pick = (i, key, f, on) => iconButton(i, t(key), f, on === undefined ? {} : { 'aria-pressed': on });
-    bar.replaceChildren(...(!hands ? [pick('download', 'board.save', keep)] : !tool ? [pick('pen', 'board.pen', () => choose('pen')), ...(board.had ? [pick('eye', 'board.look', () => hands.look()), pick('download', 'board.save', keep)] : []), pick(big ? 'smaller' : 'bigger', big ? 'board.smaller' : 'board.bigger', () => { big = !big; hands.big(big); bars(); })]
+    const zooms = [pick('smaller', 'board.zoom.out', () => zoomTo(zoom / 1.25)), pick('bigger', 'board.zoom.in', () => zoomTo(zoom * 1.25))];
+    bar.replaceChildren(...(!hands ? [...zooms, pick('download', 'board.save', keep)] : !tool ? [...zooms, pick('pen', 'board.pen', () => choose('pen')), ...(board.had ? [pick('eye', 'board.look', () => hands.look()), pick('download', 'board.save', keep)] : []), pick(big ? 'smaller' : 'bigger', big ? 'board.smaller' : 'board.bigger', () => { big = !big; hands.big(big); bars(); })]
       : [...COLOURS.map(c => el('button', { type: 'button', class: 'b-dot' + (c ? ' c-' + c : ''), 'aria-label': t('board.ink.' + (c || 'dark')), 'aria-pressed': tool === 'pen' && ink === c, onclick: () => { ink = c; choose('pen'); } }, el('i'))), pick('rub', 'board.rub', () => choose('rub'), tool === 'rub'), pick('undo', 'board.undo', () => { board.change('undo'); paused(); }), pick('check', 'board.done', () => choose(''))]));
   };
   let had = null;

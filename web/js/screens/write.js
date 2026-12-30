@@ -1,6 +1,7 @@
 // Dedicated full-screen note-taking and writing workspace with Roman-to-Nepali transliteration and voice dictation.
 import * as bring from '../bring.js';
 import { button, el, iconButton } from '../ui.js';
+import '../look.js';
 import { t } from '../state.js';
 import { writing } from '../writing.js';
 
