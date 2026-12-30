@@ -127,7 +127,7 @@ impl Reading {
         let me = self.clone();
         let task = app.tasks.start(async move {
             if !need("ear", false).await { return }
-            on(|a| me.stop(a)); me.clean();
+            on(|a| { me.stop(a); tools::warm(a, "ear") }); me.clean();
             let all = me.inside();
             let s = &all.sents[at];
             for w in 0..s.words.len() { me.marks.borrow_mut().insert((at, w), Mark::Ask); }

@@ -36,18 +36,44 @@ impl Ending {
     }
 }
 
+/// Strips DC offset and gently lifts quiet WinMM microphone recordings so Shrota's fixed CMVN hears normal speech.
+pub fn remove_dc_and_normalize(pcm: &mut [f32]) {
+    if pcm.is_empty() { return }
+    let mean = (pcm.iter().map(|&v| f64::from(v)).sum::<f64>() / pcm.len() as f64) as f32;
+    let mut peak = 0.0f32;
+    for v in pcm.iter_mut() {
+        *v -= mean;
+        peak = peak.max(v.abs());
+    }
+    if peak > 0.002 && peak < 0.35 {
+        let gain = (0.5 / peak).min(10.0);
+        for v in pcm.iter_mut() { *v = (*v * gain).clamp(-1.0, 1.0) }
+    }
+}
+
 /// Records 16 kHz mono until told to stop, `most` seconds pass, or, with `pause`, a silence follows speech. None without a microphone.
 pub fn record(mic: &Mic, pause: bool, most: usize) -> Option<Vec<f32>> {
     let mut all: Vec<f32> = Vec::new();
     let mut ending = Ending::default();
+    let mut any_nonzero = false;
     input(&mut |part| {
         let from = all.len();
-        all.extend(part.iter().map(|v| f32::from(*v) / 32768.0));
-        let loud = (all[from..].iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt();
-        let over = ending.over(&all[from..]);
+        all.extend(part.iter().map(|v| { if *v != 0 { any_nonzero = true } f32::from(*v) / 32768.0 }));
+        let chunk = &mut all[from..];
+        if !chunk.is_empty() {
+            let mean = chunk.iter().copied().sum::<f32>() / chunk.len() as f32;
+            for v in chunk.iter_mut() { *v -= mean }
+        }
+        let loud = (chunk.iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt();
+        let over = ending.over(chunk);
         mic.loud.store((loud * 6.0).min(1.0).to_bits(), Relaxed);
         !mic.stop.load(Relaxed) && all.len() < most * 16000 && !(pause && over)
     })?;
+    // On Windows 10/11, when desktop microphone privacy is off, WinMM waveInOpen succeeds and streams pure zeros.
+    #[cfg(windows)]
+    if all.len() >= 16000 && !any_nonzero { return None }
+    let _ = any_nonzero;
+    remove_dc_and_normalize(&mut all);
     Some(all)
 }
 
@@ -357,5 +383,18 @@ mod tests {
         let mut done = false;
         for _ in 0..20 { if end.over(&silence) { done = true; break; } }
         assert!(done);
+    }
+    #[test]
+    fn normalizes_quiet_speech_and_strips_dc_offset() {
+        let mut quiet = vec![0.10, 0.12, 0.08, 0.10]; // DC=0.10, AC peak=0.02
+        remove_dc_and_normalize(&mut quiet);
+        let mean: f32 = quiet.iter().sum::<f32>() / quiet.len() as f32;
+        let peak = quiet.iter().map(|v| v.abs()).fold(0.0f32, f32::max);
+        assert!(mean.abs() < 1e-5);
+        assert!((peak - 0.2).abs() < 1e-4); // 0.02 * 10x capped gain = 0.20
+
+        let mut silent = vec![0.0; 16];
+        remove_dc_and_normalize(&mut silent);
+        assert!(silent.iter().all(|&v| v == 0.0));
     }
 }

@@ -222,6 +222,8 @@ pub fn active_voice(a: &mut crate::app::App) -> &'static str {
     if a.tools.has(pref) { pref } else if a.tools.has(alt) { alt } else { pref }
 }
 pub async fn say(s: &str, lang: &str, rate: f32) -> Result<Speech, String> { let (s, l) = (s.to_string(), lang.to_string()); let id = on(active_voice); run(id, move |m| m.say(&s, &l, rate)).await }
+/// Pre-opens an engine on its worker thread so inference starts immediately when ready.
+pub fn warm(a: &mut crate::app::App, id: &str) { let _ = a.tools.call(id, |_| Ok(())); }
 pub async fn follow(wave: Vec<f32>, expected: String) -> Result<Heard, String> { run("ear", move |m| m.follow(&wave, &expected)).await }
 pub async fn translate(id: &str, s: String) -> Result<String, String> { run(id, move |m| m.translate(&s)).await }
 pub async fn convert(s: String) -> Result<String, String> { run("keys", move |m| m.convert(&s)).await }
