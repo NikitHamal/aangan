@@ -138,9 +138,9 @@ fun IconButton(icon: String, label: String, modifier: Modifier = Modifier, size:
 
 /** One choice out of a few, side by side. The chosen one is filled. With even they share the whole width, as long as every name has room. */
 @Composable
-fun <T> Segments(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, even: Boolean = false, onPick: (T) -> Unit) = Row(
+fun <T> Segments(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, even: Boolean = false, fill: Color = palette.ink, ink: Color = palette.ground, onPick: (T) -> Unit) = Row(
     modifier.clip(CircleShape).border(1.dp, palette.line, CircleShape).then(if (even) Modifier else Modifier.horizontalScroll(rememberScrollState())).padding(3.dp).selectableGroup(), Arrangement.spacedBy(2.dp),
-) { for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.ink, palette.ground, Color.Transparent, (if (even) Modifier.weight(1f) else Modifier.widthIn(min = 52.dp)).heightIn(min = 44.dp), if (even) 4.dp else 15.dp) { ink -> Text(name, Type.label, ink, lines = 1) } }
+) { for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, fill, ink, Color.Transparent, (if (even) Modifier.weight(1f) else Modifier.widthIn(min = 52.dp)).heightIn(min = 44.dp), if (even) 4.dp else 15.dp) { front -> Text(name, Type.label, front, lines = 1) } }
 
 @Composable
 fun <T> Chips(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, pad: Dp = gutter(), onPick: (T) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad).selectableGroup(), Arrangement.spacedBy(6.dp)) {

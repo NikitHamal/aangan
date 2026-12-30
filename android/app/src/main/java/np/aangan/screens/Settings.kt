@@ -47,7 +47,7 @@ fun SettingsScreen() {
             Balanced(t("set.voice.note"), Type.compact, palette.third)
             Section(t("set.storage")) { Balanced(t("set.storage.text", "n" to Docs.list.size), Type.small, palette.second) }
             Section(t("set.about")) {
-                Text(t("set.about.text"), Type.small, palette.second)
+                Balanced(t("set.about.text"), Type.small, palette.second, tidy = true)
                 val context = androidx.compose.ui.platform.LocalContext.current
                 Text("Aangan " + remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }, Type.compact, palette.third)
             }

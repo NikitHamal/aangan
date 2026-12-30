@@ -117,7 +117,7 @@ object Teacher {
     private fun keepPast() = write("chats", JSONObject().put("chats", JSONArray(past.map { saved(it.id, it.thread) })))
 
     fun titleOf(all: List<Message> = thread) = (all.find { it.who == "me" && it.text.isNotEmpty() } ?: all.find { it.text.isNotEmpty() })?.text?.replace("**", "")?.take(120) ?: t("teacher.name")
-    private fun about(id: Int, all: List<Message>) = Chat(id, titleOf(all), all.lastOrNull { it.who == "teacher" && it.text.isNotEmpty() }?.text?.replace("**", "")?.replace(Regex("\\s+"), " ")?.take(160).orEmpty(), all.firstOrNull()?.spoken == true)
+    private fun about(id: Int, all: List<Message>) = Chat(id, titleOf(all), all.lastOrNull { it.who == "teacher" && it.text.isNotEmpty() }?.text?.replace("**", "")?.replace(Regex("(?m)^\\s*[-*•]\\s+"), "")?.replace(Regex("\\s+"), " ")?.take(160).orEmpty(), all.firstOrNull()?.spoken == true)
     /** All chats, the open one first. */
     val chats get() = (if (thread.isEmpty()) emptyList() else listOf(about(here, thread))) + past.map { about(it.id, it.thread) }
     private fun swap(next: List<Message>, id: Int) {

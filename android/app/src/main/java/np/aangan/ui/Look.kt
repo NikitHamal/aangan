@@ -41,12 +41,12 @@ import np.aangan.core.Net
 // What the app shares with the look of the web app (web/js/look.js, web/css/look.css): the printed pictures, the logo, paper with a
 // corner turned down, the plants of the word garden, and headings whose lines come out equally long.
 
-/** Text whose lines are about equally long, so that no single word is left over on the last one. */
+/** Text whose lines are about equally long, so that no single word is left over on the last one. A longer paragraph is tidy: only its last line is kept from being a single short word. */
 @Composable
-fun Balanced(text: String, style: TextStyle = Type.body, color: Color = palette.ink, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {
+fun Balanced(text: String, style: TextStyle = Type.body, color: Color = palette.ink, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, tidy: Boolean = false) {
     val measurer = rememberTextMeasurer(4)
     Text(text, style, color, modifier.layout { m, c ->
-        val wide = if (c.hasBoundedWidth) evenWidth(measurer, text, style, c.maxWidth) else Constraints.Infinity
+        val wide = if (c.hasBoundedWidth) (if (tidy) tidyWidth(measurer, text, style, c.maxWidth) else evenWidth(measurer, text, style, c.maxWidth)) else Constraints.Infinity
         val p = m.measure(c.copy(minWidth = 0, maxWidth = wide))
         layout(p.width.coerceAtLeast(c.minWidth.coerceAtMost(if (c.hasBoundedWidth) c.maxWidth else p.width)), p.height) { p.place(0, 0) }
     }, lines)
@@ -59,6 +59,17 @@ private fun evenWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int
     var low = most / 2; var high = most
     while (high - low > maxOf(4, most / 60)) { val mid = (low + high) / 2; if (lines(mid) <= n) high = mid else low = mid }
     return high
+}
+
+/** A little narrower than there is room for, if that brings a second word to a last line that has only a short one. */
+private fun tidyWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int): Int {
+    if (text.length > 600 || most < 40) return most
+    for (step in 0..6) {
+        val w = most - most * step / 40
+        val l = m.measure(text, style, constraints = Constraints(maxWidth = w)); val last = l.lineCount - 1
+        if (last < 1 || l.getLineRight(last) - l.getLineLeft(last) >= most * .28f) return w
+    }
+    return most
 }
 
 /** Paper: round corners, and the one at the top right turned down. */

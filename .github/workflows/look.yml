@@ -27,6 +27,8 @@ jobs:
           ARGS="$(sed -n "$((${{ matrix.part }}+1))p" ../ci.txt)"
           [ -z "$ARGS" ] && exit 0
           ./gradlew --console=plain $ARGS 2>&1 | grep -v -E "^(Download|> Task .*UP-TO-DATE)" | tail -150
+      - if: matrix.part == 2 && always()
+        run: ls -l android/app/build/outputs/apk/release/ | sed 's/^/WRAP /'; cat android/app/build/reports/lint-results-release.txt | tail -40
       - name: Failures
         if: failure()
         run: |

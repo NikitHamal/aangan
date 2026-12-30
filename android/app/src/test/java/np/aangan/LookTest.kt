@@ -84,7 +84,7 @@ class LookTest {
         ui { Nav.go(Route.Practise) }; settle(5); see(tag, "10-practise")
         ui { Nav.go(Route.Write) }; settle(5); see(tag, "11-write")
         ui { Nav.go(Route.Settings) }; settle(5); see(tag, "12-settings")
-        rule.onAllNodes(hasScrollAction())[0].performTouchInput { swipeUp(durationMillis = 300) }; settle(4); see(tag, "13-tools")
+        rule.onNodeWithText(t("tool.eye")).performScrollTo(); settle(3); see(tag, "13-tools"); rule.onNodeWithText(t("set.about")).performScrollTo(); settle(3); see(tag, "13-about")
         ui { Teacher.forget(); Nav.go(Route.Teacher) }; settle(5); see(tag, "14-meet")
         press2(t("teacher.setup.start")); settle(6); see(tag, "15-key"); ui { Overlay.clear() }
         ui { Teacher.keepKey("AIza-not-a-key-0000000000"); Teacher.fresh(); Teacher.thread += Message("me", t("ask.page", "name" to docs[0].name)); Teacher.thread += Message("teacher", if (app == "ne") "घामले पानी **तताउँछ**, अनि पानी बाफ बन्छ।\n- बाफ माथि जान्छ\n- चिसिएर बादल बन्छ" else "Your page says it in **three steps**.\n- The sun warms the sea\n- Vapour rises and cools\n- Small drops join into a cloud") }

@@ -478,7 +478,7 @@ internal fun Paragraph(r: Reader, b: Block, index: Int, from: Int, onCompose: ((
         if (tr != null) Row(Modifier.padding(top = 5.dp)) {
             if (tr.isEmpty()) { val a by motionInfiniteFloat(.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), restingValue = .65f, label = "wait"); Box(Modifier.padding(top = 8.dp, bottom = 4.dp).size(56.dp, 12.dp).graphicsLayer { alpha = a }.clip(RoundedCornerShape(6.dp)).background(palette.indigo.fill)) }
             else {
-                Text(tr, if (b.head) Type.body else Type.small.copy(lineHeight = 22.5.sp), palette.second, Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { Balanced(tr, if (b.head) Type.body else Type.small.copy(lineHeight = 22.5.sp), palette.second, tidy = r.coming != index) }
                 Box(Modifier.height(24.dp).wrapContentHeight(unbounded = true)) { IconButton("speaker", t("reader.listen"), Modifier.offset(10.dp), tint = palette.third) { r.speak(tr) } }
             }
         }

@@ -67,7 +67,7 @@ fun Modifier.busy(on: Boolean): Modifier {
 fun Credit(tool: Tools.Tool) {
     val uri = LocalUriHandler.current
     Box(Modifier.press { runCatching { uri.openUri(tool.link) } }.heightIn(min = 44.dp).padding(vertical = 6.dp), Alignment.CenterStart) {
-        Text(tool.credit, Type.compact.copy(textDecoration = TextDecoration.Underline), palette.third)
+        Balanced(tool.credit, Type.compact.copy(textDecoration = TextDecoration.Underline), palette.third)
     }
 }
 

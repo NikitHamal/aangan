@@ -196,7 +196,7 @@ fun Shell() = BoxWithConstraints(Modifier.fillMaxSize().background(palette.groun
             }
         }
         if (tab != null) {
-            if (wide) Column(Modifier.fillMaxHeight().width(96.dp).background(palette.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(top = 28.dp).selectableGroup(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) { Logo(36.dp, Modifier.padding(bottom = if (LocalSpace.current.height < 560) 6.dp else 40.dp)); for (r in TABS) Tab(r, tab) }
+            if (wide) Column(Modifier.fillMaxHeight().width(96.dp).background(palette.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(top = if (LocalSpace.current.height < 480) 16.dp else 28.dp).selectableGroup(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) { Logo(36.dp, Modifier.padding(bottom = if (LocalSpace.current.height < 560) 6.dp else 40.dp)); for (r in TABS) Tab(r, tab) }
             else if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.surface).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(8.dp, 10.dp).selectableGroup(), Arrangement.SpaceAround) { for (r in TABS) Tab(r, tab, Modifier.weight(1f)) }
         }
         DockHost(Modifier.align(Alignment.BottomEnd), if (tab != null) (if (wide) 0.dp else 64.dp) else 76.dp)
@@ -213,7 +213,7 @@ private fun Tab(r: Route, now: String, modifier: Modifier = Modifier) {
     val name = t("nav." + r.tab)
     val back by motionColorAsState(if (on) palette.ink else Color.Transparent, tween(160))
     val across by motionDpAsState(if (on) 64.dp else 48.dp, open(350))
-    val bare = !wide()
+    val bare = !wide() || LocalSpace.current.height < 480
     Column(modifier.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { if (!on) Nav.go(r) }.then(if (bare) Modifier.semantics { contentDescription = name } else Modifier), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(across, if (bare) 44.dp else 38.dp).clip(CircleShape).background(back), Alignment.Center) { Icon(r.tab!!, if (on) palette.ground else palette.ink) }
         if (!bare) Text(name, if (on) Type.compact.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else Type.compact, if (on) palette.ink else palette.second, lines = 1)

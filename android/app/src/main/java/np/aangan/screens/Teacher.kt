@@ -120,15 +120,15 @@ private fun setup() = Overlay.show(t("teacher.setup.start")) { close ->
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf("") }
     Step(1, t("teacher.step1")) { Button(t("teacher.step1.open"), icon = "link") { runCatching { uri.openUri(KEYS) } } }
-    Step(2, t("teacher.step2")) { @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Mock("plus", "Create API key"); Icon("next", palette.second, 18.dp); Mock("copy", "Copy") } }
+    Step(2, t("teacher.step2")) { @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Mock("plus", "Create API key"); Icon("next", palette.second, 16.dp); Mock("copy", "Copy") } }
     Step(3, t("teacher.step3")) {
         Field(null, key, name = t("teacher.key"), hint = t("teacher.key"), hide = true, options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { key = it; wrong = "" }
         if (wrong.isNotEmpty()) Text(t("teacher.error.$wrong"), Type.small, palette.accent)
         Row(Modifier.toggleable(adult, role = Role.Checkbox) { adult = it }.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (adult) palette.ink else palette.surface3), Alignment.Center) { if (adult) Icon("check", palette.ground, 18.dp) }
-            Text(t("teacher.adult"), Type.small, modifier = Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { Balanced(t("teacher.adult"), Type.small, tidy = true) }
         }
-        Text(t("teacher.privacy"), Type.compact, palette.third)
+        Balanced(t("teacher.privacy"), Type.compact, palette.third, tidy = true)
         Button(t(if (busy) "teacher.checking" else "teacher.save"), look = Look.gold, enabled = adult && key.isNotBlank() && !busy) { scope.launch { busy = true; wrong = Teacher.saveKey(key); busy = false; if (wrong.isEmpty()) { close(); Overlay.say(t("teacher.ready")) } } }
     }
 }
@@ -138,7 +138,7 @@ private fun Step(n: Int, text: String, content: @Composable ColumnScope.() -> Un
     Column(Modifier.weight(1f).padding(top = 5.dp), Arrangement.spacedBy(12.dp)) { Balanced(text); content() }
 }
 @Composable
-private fun Mock(icon: String, text: String) = Row(Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, palette.indigo.ink, 18.dp); Text(text, Type.small, palette.indigo.ink, lines = 1) }
+private fun Mock(icon: String, text: String) = Row(Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(11.dp, 7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(icon, palette.indigo.ink, 17.dp); Text(text, Type.small, palette.indigo.ink, lines = 1) }
 
 private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.stopPreview(); Teacher.clearPreviewError() }) { close ->
     val uri = LocalUriHandler.current
@@ -150,7 +150,7 @@ private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.s
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         row(t("teacher.voice")) { Segments(Teacher.voices.map { it.id to t(it.label) }, State.voice) { State.voice = it; Teacher.stopPreview(); Teacher.clearPreviewError() } }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            activeVoice?.let { Text("${t(it.about)} ${t("teacher.voice.next")}", Type.compact, palette.third, Modifier.weight(1f)) }
+            activeVoice?.let { Box(Modifier.weight(1f)) { Balanced("${t(it.about)} ${t("teacher.voice.next")}", Type.compact, palette.third) } }
             val status = Teacher.previewStatus
             val busy = status != "idle"
             val listenLabel = t(when (status) { "playing" -> "teacher.voice.stop"; "loading" -> "teacher.voice.loading"; else -> "teacher.voice.listen" })
@@ -160,7 +160,7 @@ private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.s
     }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         row(t("teacher.model")) { Segments(Teacher.models.map { it.id to t(it.label) }, State.model, Modifier.fillMaxWidth(), even = true) { State.model = it } }
-        activeModel?.let { Text("${t(it.about)} ${t("teacher.model.next")}", Type.compact, palette.third) }
+        activeModel?.let { Balanced("${t(it.about)} ${t("teacher.model.next")}", Type.compact, palette.third) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("teacher.used"), Type.name)
@@ -174,7 +174,7 @@ private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.s
             if (m.optBoolean("full")) Text(t("teacher.used.full"), Type.name, palette.accent)
         }
         val at = Calendar.getInstance().apply { timeInMillis = used.optLong("next") }
-        Text(t("teacher.used.next", "time" to Teacher.clock(at[Calendar.HOUR_OF_DAY] * 60 + at[Calendar.MINUTE])), Type.compact, palette.third)
+        Balanced(t("teacher.used.next", "time" to Teacher.clock(at[Calendar.HOUR_OF_DAY] * 60 + at[Calendar.MINUTE])), Type.compact, palette.third)
         Button(t("teacher.limits"), icon = "link") { runCatching { uri.openUri(LIMITS) } }
     }
     @OptIn(ExperimentalLayoutApi::class)

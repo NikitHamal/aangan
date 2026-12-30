@@ -125,7 +125,7 @@ private fun ScanCard(modifier: Modifier, width: Dp, onClick: () -> Unit) {
 /** Another way to bring something: a sheet of paper with a picture. On a phone the picture says it, and the name is for screen readers. */
 @Composable
 internal fun Way(picture: String, name: String, tone: Sheen, width: Dp, modifier: Modifier, named: Boolean = wide(), onClick: () -> Unit) = Column(modifier.fillMaxHeight().press(!opens, onClick = onClick).then(if (named) Modifier else Modifier.semantics { contentDescription = name }).fold(tone).padding(10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-    Box(Modifier.weight(1f, false), Alignment.Center) { Plate(picture, minOf(width - 26.dp, 170.dp)) }
+    Box(if (named) Modifier.weight(1f) else Modifier, Alignment.Center) { Plate(picture, minOf(width - 26.dp, 170.dp)) }
     if (named) Balanced(name, Type.label.copy(textAlign = TextAlign.Center, fontSize = if (wide()) 14.sp else 12.5.sp, lineHeight = if (wide()) 20.sp else 18.sp), modifier = Modifier.padding(top = 6.dp), lines = 2)
 }
 
@@ -154,7 +154,7 @@ private fun Shelf(inside: Dp, onOpen: (String) -> Unit) = Column {
 @Composable
 private fun DocCard(d: Doc?, modifier: Modifier, onClick: () -> Unit) = Column(modifier.fillMaxWidth()) {
     val top = RoundedCornerShape(9.dp, 9.dp, 0.dp, 0.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).aspectRatio(.86f).then(if (d != null) Modifier.press(label = t("menu.open"), onClick = onClick).semantics { contentDescription = d.name }.clip(top).background(palette.line).padding(1.dp, 1.dp, 1.dp).fold(palette.sheet, palette.amber.deep, 8.dp, 24.dp) else Modifier)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).aspectRatio(.86f).then(if (d != null) Modifier.press(label = t("menu.open"), onClick = onClick).semantics { contentDescription = d.name }.clip(top).fold(palette.line, palette.amber.deep, 9.dp, 25.dp).padding(1.dp, 1.dp, 1.dp).fold(palette.sheet, palette.amber.deep, 8.dp, 24.dp) else Modifier)) {
         if (d == null) return@Box
         val face = Docs.picture(d, 0)
         val lines = remember(d.id) { d.pages.firstOrNull()?.paras.orEmpty().take(5).joinToString(" ") { it.text }.take(260) }
@@ -164,7 +164,7 @@ private fun DocCard(d: Doc?, modifier: Modifier, onClick: () -> Unit) = Column(m
         else Icon(when (d.from) { "pdf" -> "file"; "link" -> "link"; "text" -> "write"; else -> "camera" }, palette.third, 32.dp, Modifier.align(Alignment.Center))
     }
     Plank()
-    Column(Modifier.heightIn(min = 76.dp).padding(12.dp, 9.dp, 8.dp, 16.dp).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(1.dp)) { if (d != null) { Text(d.name, Type.label, lines = 1); Text(t("book.pages", "n" to d.pages.size), Type.compact, palette.third) } }
+    Column(Modifier.heightIn(min = 84.dp).padding(12.dp, 9.dp, 8.dp, 16.dp).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(1.dp)) { if (d != null) { Balanced(d.name, Type.label, lines = 2); Text(t("book.pages", "n" to d.pages.size), Type.compact, palette.third) } }
 }
 
 private fun askLink() = Overlay.show(t("bring.link")) { close ->
