@@ -17,8 +17,8 @@ for (const n of labelled) en[n.dataset.tLabel] ??= n.getAttribute('aria-label');
 let lang = page.lang === 'ne' ? 'ne' : 'en';
 const digits = s => (lang === 'ne' ? String(s).replace(/\d/g, d => '०१२३४५६७८९'[d]) : String(s));
 const t = (key, n) => ((lang === 'ne' && ne[key]) || en[key] || key).replace('{n}', digits(n ?? ''));
-const plates = () => { for (const c of all('canvas[data-plate]')) c.dataset.plate = c.dataset.plate.replace(/:(en|ne)\b/, ':' + lang); lesson.dataset.plate = `lesson:${lang}${page.dataset.shape === 'tall' ? ':tall' : ''}`; };
-const lesson = document.querySelector('canvas.lesson');
+const plates = () => { for (const c of all('canvas[data-plate]')) c.dataset.plate = c.dataset.plate.replace(/:(en|ne)\b/, ':' + lang); const tall = page.dataset.shape === 'tall' ? ':tall' : ''; lesson.dataset.plate = `lesson:${lang}${tall}`; yard.dataset.plate = 'yard' + tall; };
+const lesson = document.querySelector('canvas.lesson'), yard = document.querySelector('.yard canvas');
 function tell() {
   state.app = lang; document.title = t('title');
   for (const n of marked) n.textContent = t(n.dataset.t);
@@ -40,7 +40,7 @@ function paint() {
   document.querySelector('.theme').setAttribute('aria-label', t(dark() ? 'theme.light' : 'theme.dark'));
   document.querySelector('meta[name=theme-color]').content = dark() ? '#0b0c10' : '#ffffff';
 }
-const setTheme = mode => { page.dataset.theme = mode; page.style.colorScheme = mode; keep({ theme: mode }); paint(); };
+const setTheme = mode => { page.dataset.theme = mode; page.style.colorScheme = mode; keep({ theme: mode }); paint(); wick(); };
 document.querySelector('.theme').onclick = () => setTheme(dark() ? 'light' : 'dark');
 for (const b of modes) { b.onclick = () => setTheme(b.dataset.mode); b.onkeydown = e => { const to = { ArrowLeft: 'light', Home: 'light', ArrowRight: 'dark', End: 'dark' }[e.key]; if (to) { e.preventDefault(); setTheme(to); b.parentNode.querySelector(`[data-mode=${to}]`).focus(); } }; }
 retell.push(paint);
@@ -140,34 +140,10 @@ const hear = $('hear'), hearing = () => { hear.textContent = t(playing?.card ? '
 hear.onclick = async () => { if (playing?.card) { hush(); return hearing(); } const [from, to] = beats[2][lang + 'At']; label(); const done = speak(from, to); playing.card = true; label(); hearing(); await done; hearing(); };
 retell.push(hearing);
 
-// ---- The tools. A tide of the card's own colour rises in printed dots, and the cards slide when they are sifted.
-const CELL = 7, bayer = (x, y) => { let v = 0; for (let b = 4, w = 1; b; b >>= 1, w *= 4) v += w * ((x & b ? 2 : 0) ^ (y & b ? 3 : 0)); return v; };
-const dots = Float32Array.from({ length: 64 }, (_, i) => (bayer(i & 7, i >> 3) + .5) / 64);
-function flood(card) {
-  const c = card.querySelector('.flood'), f = c.getContext('2d'); let level = 0, to = 0, frame = 0, last = 0, fill = '';
-  const draw = now => {
-    frame = 0; const by = Math.min(.05, (now - last) / 1000) / .5; last = now; level = still.matches ? to : to > level ? Math.min(to, level + by) : Math.max(to, level - by);
-    const w = Math.max(1, Math.ceil(c.clientWidth / CELL)), h = Math.max(1, Math.ceil(c.clientHeight / CELL)); c.width = w; c.height = h; c.style.visibility = level ? 'visible' : 'hidden'; f.fillStyle = fill;
-    if (level >= 1) f.fillRect(0, 0, w, h); else for (let y = 0; y < h; y++) { const far = (h - 1 - y) / h * .7; for (let x = 0; x < w; x++) if (far + dots[(y & 7) * 8 + (x & 7)] * .3 < level) f.fillRect(x, y, 1, 1); }
-    if (level !== to) frame = requestAnimationFrame(draw); else if (!level) c.width = c.height = 1;
-  };
-  const go = v => { to = v; fill = getComputedStyle(card).getPropertyValue('--deep').trim(); if (!frame) { last = performance.now(); frame = requestAnimationFrame(draw); } };
-  card.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') go(1); }); card.addEventListener('pointerleave', () => go(0)); card.addEventListener('focusin', () => go(1)); card.addEventListener('focusout', () => go(0));
-}
-const grid = document.querySelector('.grid'), cards = all('.card'), more = document.querySelector('.all'), want = { from: '', to: '' };
-const fits = (c, w = want) => (!w.from || c.dataset.from === w.from) && (!w.to || c.dataset.to === w.to);
-function sift(slide = true) {
-  const before = new Map([...cards, more].filter(c => !c.hidden).map(c => [c, c.getBoundingClientRect()])), hits = cards.filter(c => fits(c));
-  cards.forEach(c => { c.hidden = !hits.includes(c); c.classList.toggle('lead', c === hits[0]); }); grid.dataset.n = hits.length;
-  for (const b of all('.pick button')) { const side = b.closest('.pick').dataset.side; b.setAttribute('aria-pressed', String(want[side] === b.dataset.want)); b.disabled = !cards.some(c => fits(c, { ...want, [side]: b.dataset.want })); }
-  if (!slide || still.matches) return;
-  for (const c of [...hits, more]) { const a = before.get(c), b = c.getBoundingClientRect(), how = { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' }; if (!a) c.animate([{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }], how); else if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) > 1) c.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], how); }
-}
-cards.forEach(flood); all('.pick').forEach(p => p.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { want[p.dataset.side] = b.dataset.want; sift(); } })); sift(false);
-
-// ---- The steps: the one you point at, tap or tab to opens its picture
-const rows = all('.row'), openRow = r => rows.forEach(o => { o.classList.toggle('open', o === r); o.setAttribute('aria-expanded', String(o === r)); });
-for (const r of rows) { r.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') openRow(r); }); r.addEventListener('focus', () => openRow(r)); r.addEventListener('click', () => openRow(r)); }
+// ---- The tools: five textbooks on a shelf. One is open at a time.
+const books = all('.book');
+const pull = b => books.forEach(o => { const on = o === b; o.classList.toggle('open', on); o.querySelector('.spine').setAttribute('aria-expanded', String(on)); o.querySelector('.inside').inert = !on; });
+for (const b of books) b.querySelector('.spine').onclick = () => { pull(b); };
 
 // ---- Habre: his own face, and his own board
 async function habre() {
@@ -208,29 +184,20 @@ async function downloads() {
   retell.push(say); say();
 }
 
-// ---- The end: a fan of kites. They climb as you reach it, then hang in a light wind.
-let gust = 0;
-const sheet = document.querySelector('.kites'), paper = sheet.getContext('2d'), end = { seen: false, near: false, up: 0, t: 20, last: 0, cost: 8, frame: 0, p: null, img: null };
-const FANS = [[[0, .31, .205], [-.175, .36, .155], [.175, .36, .155], [-.32, .47, .125], [.32, .47, .125], [-.435, .63, .098], [.435, .63, .098]], [[0, .31, .205], [-.215, .38, .15], [.215, .38, .15], [-.4, .57, .112], [.4, .57, .112]], [[0, .30, .20], [-.325, .47, .135], [.325, .47, .135]]];
-const crew = ['red', 'amber', 'pink', 'blue', 'green', 'red', 'amber'].map((ink, i) => globalThis.ConsicaKites.design('m' + i, i, ink));
-function hang() {
-  if (!end.near) return; const cw = sheet.clientWidth, ch = sheet.clientHeight; if (!cw || !ch) return;
-  const cell = Math.max(1, Math.round(Math.sqrt(cw * ch / 9e5))), W = Math.round(cw / cell), H = Math.round(ch / cell), night = dark();
-  if (end.p && end.W === W && end.H === H && end.dark === night) return;
-  Object.assign(end, { W, H, dark: night }); sheet.width = W; sheet.height = H; end.img = paper.createImageData(W, H); end.p = globalThis.ConsicaKites.painter(W, H, night, new Uint32Array(end.img.data.buffer)); end.fresh = true; fly();
-}
-function flight(now) {
-  end.frame = 0; if (!end.p || !end.seen || document.hidden) return; if (!end.fresh && now - end.last < Math.max(48, end.cost * 4)) { end.frame = requestAnimationFrame(flight); return; }
-  const dt = end.last ? Math.min(.1, (now - end.last) / 1000) : 0, b = sheet.getBoundingClientRect(), { W, H, p } = end; end.last = now; end.fresh = false; end.t += dt;
-  const to = clamp((innerHeight - b.top) / (b.height * .85)); end.up = still.matches ? 1 : Math.max(end.up, end.up + (to - end.up) * (1 - Math.exp(-dt * 3)));
-  const time = still.matches ? 21 : end.t, fan = FANS[b.width >= 1000 ? 0 : b.width >= 640 ? 1 : 2], size = Math.min(H, W * .92), t0 = performance.now(); p.clear();
-  for (let i = fan.length - 1; i >= 0; i--) { const [x, y, r] = fan[i], s = i * 1.9, rise = 1 - (1 - clamp((end.up - .05 * i) / (1 - .05 * i))) ** 2; p.kite(crew[i], { x: W * (.5 + x * mix(.55, 1, rise)) + size * .008 * Math.sin(time * .6 + s), y: H * (y + (1 - rise) * 1.05) + size * .012 * Math.sin(time * .83 + s), r: size * r, lean: x * .75 + .06 * Math.sin(time * .6 + s + .9), yaw: .25 * Math.sin(time * .4 + s), t: time + i * 5, blow: .3 + .5 * gust, tie: [W / 2, H * 1.04], sag: x * H * .12, fade: .72 }); }
-  paper.putImageData(end.img, 0, 0); end.cost = mix(end.cost, performance.now() - t0, .2); gust *= .95; if (!still.matches) end.frame = requestAnimationFrame(flight);
-}
-const fly = () => { if (!end.frame) end.frame = requestAnimationFrame(flight); };
-new ResizeObserver(hang).observe(sheet); new MutationObserver(hang).observe(page, { attributes: true, attributeFilter: ['data-theme'] }); document.addEventListener('visibilitychange', fly);
-new IntersectionObserver(([e]) => { end.seen = e.isIntersecting; if (end.seen) { end.last = 0; fly(); } }).observe(sheet);
-new IntersectionObserver(([e]) => { end.near = e.isIntersecting; if (end.near) return hang(); end.p = end.img = null; sheet.width = sheet.height = 1; }, { rootMargin: '100% 0px' }).observe(sheet);
+// ---- The end: the yard. Its lamp is the dark theme.
+const lamp = document.querySelector('.lamp'), wick = () => { lamp.lastElementChild.textContent = t(dark() ? 'day' : 'lamp'); };
+lamp.onclick = () => setTheme(dark() ? 'light' : 'dark'); retell.push(wick);
+
+// ---- The headline is read like a page: a marker goes over it word by word and stays on the word that matters.
+const big = $('big'); en.hero = 'Making Nepal’s textbooks *speak*'; let round = 0;
+retell.push(async () => {
+  if (big.dataset.is === lang) return; big.dataset.is = lang; const me = ++round;
+  const parts = t('hero').split(/ (?![^*]*\*(?: |$))/).map(w => el('span', { class: /^\*/.test(w) ? 'rest' : '' }, w.replaceAll('*', '')));
+  big.replaceChildren(...parts.flatMap(w => [w, ' '])); if (still.matches) return;
+  const last = big.querySelector('.rest'); last.classList.remove('rest'); await wait(900);
+  for (const w of parts) { if (me !== round) return; w.classList.add('now'); await wait(150 + w.textContent.length * 38); w.classList.remove('now'); }
+  if (me === round) last.classList.add('rest');
+});
 
 // ---- Start. The words first, then the pictures: InkPress draws every canvas[data-plate] in workers.
 pips.inert = true; plates(); globalThis.InkPress.mount(); tell();
