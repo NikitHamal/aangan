@@ -1,67 +1,22 @@
 // The front page. The lesson is read aloud and its picture wakes up with the words. The voice is Sakhiya's, made with the app's own
 // engine and kept in art/lesson-*.mp3, so that it speaks at once and also without a network. The page opens in English.
 import { calm, el } from './ui.js';
-import { copy, listen } from './menu.js';
-import { state } from './state.js';
+import { begin, digits, lang, retell, sign, t, tell } from './site.js';
+import { films } from './film.js';
 import { avatar } from './avatar-view.js';
 import { en, means, ne } from './front-ne.js';
 
 const page = document.documentElement, $ = id => document.getElementById(id), all = (q, n = document) => [...n.querySelectorAll(q)];
 const at = p => new URL('../' + p, import.meta.url), json = async p => (await fetch(at(p))).json();
 const wait = ms => new Promise(r => setTimeout(r, ms)), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
-const still = matchMedia('(prefers-reduced-motion: reduce)'), retell = [];
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ---- English and Nepali. One of them at a time, the lesson and the pictures included.
-const marked = all('[data-t]'), labelled = all('[data-t-label]');
-for (const n of marked) en[n.dataset.t] ??= n.textContent;
-for (const n of labelled) en[n.dataset.tLabel] ??= n.getAttribute('aria-label');
-let lang = page.lang === 'ne' ? 'ne' : 'en';
-const digits = s => (lang === 'ne' ? String(s).replace(/\d/g, d => '०१२३४५६७८९'[d]) : String(s));
-const t = (key, n) => ((lang === 'ne' && ne[key]) || en[key] || key).replace('{n}', digits(n ?? ''));
-const plates = () => { for (const c of all('canvas[data-plate]')) c.dataset.plate = c.dataset.plate.replace(/:(en|ne)\b/, ':' + lang); const tall = page.dataset.shape === 'tall' ? ':tall' : ''; lesson.dataset.plate = `lesson:${lang}${tall}`; yard.dataset.plate = 'yard' + tall; };
+// ---- English and Nepali, light and dark, the header and the menu are the same on every page of the site (site.js)
 const lesson = document.querySelector('canvas.lesson'), yard = document.querySelector('.yard canvas');
-function tell() {
-  state.app = lang; document.title = t('title');
-  for (const n of marked) n.textContent = t(n.dataset.t);
-  for (const n of labelled) n.setAttribute('aria-label', t(n.dataset.tLabel));
-  plates(); page.lang = lang;
-  const other = document.querySelector('.tongue'); other.textContent = lang === 'ne' ? 'English' : 'नेपाली'; other.lang = lang === 'ne' ? 'en' : 'ne';
-  retell.forEach(f => f());
-}
-document.querySelector('.tongue').onclick = () => { rest(); lang = lang === 'ne' ? 'en' : 'ne'; try { localStorage.setItem('aangan-front', lang); } catch { /* it lasts for this visit */ } tell(); };
+const plates = () => { for (const c of all('canvas[data-plate]')) c.dataset.plate = c.dataset.plate.replace(/:(en|ne)\b/, ':' + lang); const tall = page.dataset.shape === 'tall' ? ':tall' : ''; lesson.dataset.plate = `lesson:${lang}${tall}`; yard.dataset.plate = 'yard' + tall; };
 const shape = matchMedia('(max-width: 699px)'), reshape = () => { page.dataset.shape = shape.matches ? 'tall' : 'wide'; plates(); page.dataset.shape = page.dataset.shape; };
 shape.addEventListener('change', reshape);
-
-// ---- Light and dark. The app reads the same choice, and on a first visit it opens in the language of this page.
-const saved = () => { try { return JSON.parse(localStorage.getItem('aangan') || '{}'); } catch { return {}; } };
-const keep = more => { try { localStorage.setItem('aangan', JSON.stringify({ ...saved(), ...more })); } catch { /* it lasts for this visit */ } };
-const modes = all('[data-mode]'), dark = () => page.dataset.theme === 'dark';
-function paint() {
-  for (const b of modes) { const on = (b.dataset.mode === 'dark') === dark(); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
-  document.querySelector('.theme').setAttribute('aria-label', t(dark() ? 'theme.light' : 'theme.dark'));
-  document.querySelector('meta[name=theme-color]').content = dark() ? '#0b0c10' : '#ffffff';
-}
-const setTheme = mode => { page.dataset.theme = mode; page.style.colorScheme = mode; keep({ theme: mode }); paint(); };
-document.querySelector('.theme').onclick = () => setTheme(dark() ? 'light' : 'dark');
-for (const b of modes) { b.onclick = () => setTheme(b.dataset.mode); b.onkeydown = e => { const to = { ArrowLeft: 'light', Home: 'light', ArrowRight: 'dark', End: 'dark' }[e.key]; if (to) { e.preventDefault(); setTheme(to); b.parentNode.querySelector(`[data-mode=${to}]`).focus(); } }; }
-retell.push(paint);
-addEventListener('click', e => { if (e.target.closest('a[href^="app/"]') && !saved().app) keep({ app: lang, theme: page.dataset.theme }); });
-
-// ---- Our own menu on a right click. The buttons of the page lend it their names, signs and work.
-const sign = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('glyph'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
-listen(() => { const go = document.querySelector('.action.primary'), other = document.querySelector('.tongue'), away = document.querySelector('.theme'); return [
-  { icon: sign('M5 12h14m-6-6 6 6-6 6'), label: go.textContent, run: () => go.click() }, { icon: sign('M7 5v14l11-7z'), label: $('play-label').textContent, run: () => { scrollTo({ top: 0 }); $('play').click(); } },
-  { icon: sign('M4 6h9M8.5 4v2c0 4-2 7-4.5 8.500M6 10c1.500 2.500 3.500 4 6 5M12.500 20 16.500 10l4 10M14 17h5'), label: other.textContent, run: () => other.click() }, { icon: sign('M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z'), label: away.getAttribute('aria-label'), run: () => away.click() },
-  { icon: sign('M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1-1'), label: t('link.copy'), run: () => copy(location.href.split('#')[0]).catch(() => {}) }]; });
-
-// ---- The header steps aside on the way down; on a phone the menu fills the screen
-const head = document.querySelector('.head'), menu = document.querySelector('.menu');
-let lastY = scrollY;
-addEventListener('scroll', () => { const y = scrollY, moved = y - lastY; lastY = y; if (y < 80 || moved < -3) head.removeAttribute('data-away'); else if (moved > 3 && !menu.open && !head.contains(document.activeElement)) head.setAttribute('data-away', ''); }, { passive: true });
-menu.addEventListener('toggle', () => { page.toggleAttribute('data-menu', menu.open); $('main').inert = document.querySelector('.foot').inert = menu.open; });
-menu.addEventListener('click', e => { if (e.target.closest('a')) menu.open = false; });
-addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.firstElementChild.focus(); } });
-matchMedia('(min-width: 901px)').addEventListener('change', e => { if (e.matches) menu.open = false; });
+begin({ en, ne, first: plates, leave: () => rest(), rows: () => { const go = document.querySelector('.action.primary'); return [{ icon: sign('M5 12h14m-6-6 6 6-6 6'), label: go.textContent, run: () => go.click() }, { icon: sign('M7 5v14l11-7z'), label: $('play-label').textContent, run: () => { scrollTo({ top: 0 }); $('play').click(); } }]; } });
 
 // ---- The voice
 const files = {}, ready = {};
@@ -204,7 +159,7 @@ retell.push(async () => {
 });
 
 // ---- Start. The words first, then the pictures: InkPress draws every canvas[data-plate] in workers.
-pips.inert = true; plates(); globalThis.InkPress.mount(); tell();
+pips.inert = true; films(); plates(); globalThis.InkPress.mount(); tell();
 (async () => {
   beats = (await json('art/lesson.json')).beats; show(0);
   await Promise.all([habre(), sizes(), downloads()].map(p => p.catch(e => console.error(e))));

@@ -43,7 +43,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url), root = new URL('./', self.location).href;
   if (e.request.method !== 'GET' || !url.href.startsWith(root)) return;
   const path = url.href.slice(root.length).split(/[?#]/)[0];
-  if (/^(models|downloads|api)\b/.test(path)) return;
+  if (/^(models|downloads|api|film)\b/.test(path)) return;
   const isRuntime = RUNTIME_FILES.has(path);
   e.respondWith((async () => {
     const shell = await caches.open(SHELL);

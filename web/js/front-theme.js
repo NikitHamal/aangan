@@ -10,6 +10,7 @@
   h.dataset.theme = d;
   h.style.colorScheme = d;
   h.dataset.shape = innerWidth < 700 ? 'tall' : 'wide';
+  if (document.currentScript.hasAttribute('data-plain')) return;
   // The first picture is asked for before anything else, in the language, shape and theme that will be shown.
   var p = document.createElement('link');
   p.rel = 'preload'; p.as = 'image'; p.setAttribute('fetchpriority', 'high');

@@ -11,6 +11,7 @@ The curriculum already exists, on paper and in PDFs. Many students cannot use it
 | | |
 |---|---|
 | Web (GitHub Pages) | https://nikithamal.github.io/aangan/ |
+| Try the four models on one page | https://nikithamal.github.io/aangan/demo/ |
 | 1-tap sample page | https://nikithamal.github.io/aangan/app/#/demo/water-cycle |
 | Android 5 or later | https://nikithamal.github.io/aangan/downloads/aangan.apk |
 | Windows 7 or later, 64 bit | https://nikithamal.github.io/aangan/downloads/aangan-x64.exe |

@@ -30,6 +30,7 @@
     <a class="logo" href="./"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="m-wall" d="M26 59V41A15 15 0 0 1 41 26H59A15 15 0 0 1 74 41V59H90V40A30 30 0 0 0 60 10H40A30 30 0 0 0 10 40V59Z"/><circle class="m-sun" cx="50" cy="43.500" r="11.5"/><path class="m-book" d="M10 56C25 51.500 42 52.500 48.700 63.300V90H40A30 30 0 0 1 10 60ZM90 56C75 51.500 58 52.500 51.300 63.300V90H84A6 6 0 0 0 90 84Z"/></svg><span data-t="name">aangan</span></a>
     <div class="links">
       <a href="#tools" data-t="nav.tools">Tools</a>
+      <a href="demo/" data-t="nav.demo">Demo</a>
       <a href="#steps" data-t="nav.steps">How it helps</a>
       <a href="#habre" data-t="nav.habre">Habre</a>
       <a href="#get" data-t="nav.get">Download</a>
@@ -43,6 +44,7 @@
           <h2 data-t="name">aangan</h2>
           <div class="menu-links">
             <a href="#tools"><span data-t="nav.tools">Tools</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a href="demo/"><span data-t="nav.demo">Demo</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a href="#steps"><span data-t="nav.steps">How it helps</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a href="#habre"><span data-t="nav.habre">Habre</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a href="#sizes"><span data-t="nav.sizes">Offline</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
@@ -77,12 +79,16 @@
     <canvas class="lesson" data-plate="lesson:en" role="img" aria-label="An open textbook. The water cycle stands up out of its pages." data-t-label="hero.art"></canvas>
   </section>
 
+  <section class="wrap show" id="film">
+    <figure class="reel" data-film="aangan"><video muted loop playsinline preload="none" poster="film/aangan.webp" width="1280" height="720" data-t-label="film.label" aria-label="A film of Aangan at work: a phone reads a textbook page, a word opens, a sentence is read back and Habre draws the water cycle."></video><div class="reel-keys"><button class="reel-go" type="button"><svg class="glyph g-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10-6.500z" fill="currentColor"/></svg><svg class="glyph g-stop" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button></div></figure>
+  </section>
+
   <section class="wrap tools" id="tools">
     <div class="bar"><h2 data-t="tools.title">Five tools on one shelf</h2><a class="more-link" href="app/#/demo/water-cycle"><span data-t="all">Try them all on a sample page</span><svg class="glyph arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
     <div class="shelf" id="shelf">
       <article class="book open" data-ink="red" style="--h:90%">
         <h3><button class="spine" type="button" aria-expanded="true" aria-controls="b-eye"><span data-t="eye">Page reader</span></button></h3>
-        <div class="inside" id="b-eye"><div class="leafs"><div class="words"><p class="kind" data-t="eye.kind">Photo to text</p><p class="sum" data-t="eye.sum">Finds the page in your photo, straightens it and turns it into Nepali or English text.</p><a class="try" href="app/#/demo/water-cycle" data-t="try">Try it</a></div><canvas data-plate="t-eye:en" aria-hidden="true"></canvas></div></div>
+        <div class="inside" id="b-eye"><div class="leafs"><div class="words"><p class="kind" data-t="eye.kind">Photo to text</p><p class="sum" data-t="eye.sum">Finds the page in your photo, straightens it and turns it into Nepali or English text.</p><a class="try" href="demo/#eye" data-t="try">Try it</a></div><canvas data-plate="t-eye:en" aria-hidden="true"></canvas></div></div>
       </article>
       <article class="book" data-ink="pink" style="--h:80%">
         <h3><button class="spine" type="button" aria-expanded="false" aria-controls="b-voice"><span data-t="voice">Voice</span></button></h3>
@@ -90,7 +96,7 @@
       </article>
       <article class="book" data-ink="amber" style="--h:94%">
         <h3><button class="spine" type="button" aria-expanded="false" aria-controls="b-ear"><span data-t="ear">Listening</span></button></h3>
-        <div class="inside" id="b-ear" inert><div class="leafs"><div class="words"><p class="kind" data-t="ear.kind">Speech to text</p><p class="sum" data-t="ear.sum">Follows a student who reads aloud and offers the missed words again.</p><a class="try" href="app/#/demo/water-cycle" data-t="try">Try it</a></div><canvas data-plate="t-ear" aria-hidden="true"></canvas></div></div>
+        <div class="inside" id="b-ear" inert><div class="leafs"><div class="words"><p class="kind" data-t="ear.kind">Speech to text</p><p class="sum" data-t="ear.sum">Follows a student who reads aloud and offers the missed words again.</p><a class="try" href="demo/#ear" data-t="try">Try it</a></div><canvas data-plate="t-ear" aria-hidden="true"></canvas></div></div>
       </article>
       <article class="book" data-ink="green" style="--h:84%">
         <h3><button class="spine" type="button" aria-expanded="false" aria-controls="b-turn"><span data-t="turn">Translation</span></button></h3>
@@ -168,7 +174,7 @@
         <div class="seg" role="radiogroup" data-t-label="theme" aria-label="Appearance"><button type="button" role="radio" data-mode="light" data-t="light">Light</button><button type="button" role="radio" data-mode="dark" data-t="dark">Dark</button></div>
       </div>
       <div class="foot-links">
-        <div><span data-t="end.page">On this page</span><a href="#tools" data-t="nav.tools">Tools</a><a href="#steps" data-t="nav.steps">How it helps</a><a href="#sizes" data-t="nav.sizes">Offline</a></div>
+        <div><span data-t="end.page">On this page</span><a href="#tools" data-t="nav.tools">Tools</a><a href="#steps" data-t="nav.steps">How it helps</a><a href="#sizes" data-t="nav.sizes">Offline</a><a href="demo/" data-t="nav.demo">Demo</a></div>
         <div><span data-t="end.get">Get it</span><a href="app/" data-t="end.web">In the browser</a><a href="downloads/aangan.apk" download>Android</a><a href="downloads/aangan-x64.exe" download data-t="win64">Windows, 64-bit</a><a href="downloads/aangan-x86.exe" download data-t="win32">Windows, 32-bit</a></div>
         <div><span data-t="end.project">Project</span><a href="https://github.com/NikitHamal/aangan" data-t="end.code">Code</a><a href="https://github.com/NikitHamal/aangan/tree/main/docs" data-t="end.docs">Documents</a><a href="https://github.com/NikitHamal/Sakhiya">Voice by Sakhiya</a></div>
       </div>

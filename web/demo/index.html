@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Try the models: Aangan</title>
+<meta name="description" content="Type Nepali in Roman letters, read a textbook page, hear it aloud and speak to it. Four small models, all running inside your browser.">
+<meta property="og:title" content="Aangan: try the models">
+<meta property="og:description" content="Four small models for Nepali, running inside your browser.">
+<meta property="og:image" content="https://nikithamal.github.io/aangan/art/share.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nikithamal.github.io/aangan/demo/">
+<meta property="og:image:alt" content="An open textbook. The water cycle stands up out of its pages: a sea, a sun, a cloud with rain and a river.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../art/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../art/icon-192.png">
+<link rel="manifest" href="../app.webmanifest">
+<link rel="preload" href="../fonts/aangan-light-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/aangan-medium-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/front.css">
+<link rel="stylesheet" href="../css/demo.css">
+<script src="../js/front-theme.js" data-plain></script>
+</head>
+<body>
+<a class="skip" href="#main" data-t="skip">Skip to content</a>
+<header class="head">
+  <nav class="wrap" aria-label="Main">
+    <a class="logo" href="../"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="m-wall" d="M26 59V41A15 15 0 0 1 41 26H59A15 15 0 0 1 74 41V59H90V40A30 30 0 0 0 60 10H40A30 30 0 0 0 10 40V59Z"/><circle class="m-sun" cx="50" cy="43.500" r="11.5"/><path class="m-book" d="M10 56C25 51.500 42 52.500 48.700 63.300V90H40A30 30 0 0 1 10 60ZM90 56C75 51.500 58 52.500 51.300 63.300V90H84A6 6 0 0 0 90 84Z"/></svg><span data-t="name">aangan</span></a>
+    <div class="links">
+      <a href="../#tools" data-t="nav.tools">Tools</a>
+      <a href="./" aria-current="page" data-t="nav.demo">Demo</a>
+      <a href="../#steps" data-t="nav.steps">How it helps</a>
+      <a href="../#habre" data-t="nav.habre">Habre</a>
+      <a href="../#get" data-t="nav.get">Download</a>
+    </div>
+    <div class="tail">
+      <button class="tongue" type="button">नेपाली</button>
+      <button class="ico theme" type="button" aria-label="Switch to dark theme"><span class="th-sun"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></span><span class="th-moon"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></span></button>
+      <details class="menu">
+        <summary class="ico" aria-label="Menu"><span class="open"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></span><span class="shut"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></summary>
+        <div class="menu-in">
+          <h2 data-t="name">aangan</h2>
+          <div class="menu-links">
+            <a href="../#tools"><span data-t="nav.tools">Tools</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a href="./" aria-current="page"><span data-t="nav.demo">Demo</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a href="../#steps"><span data-t="nav.steps">How it helps</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a href="../#habre"><span data-t="nav.habre">Habre</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a href="../#sizes"><span data-t="nav.sizes">Offline</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a href="../#get"><span data-t="nav.get">Download</span><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+          <div class="menu-end"><span data-t="theme">Appearance</span><div class="seg" role="radiogroup" data-t-label="theme" aria-label="Appearance"><button type="button" role="radio" data-mode="light" data-t="light">Light</button><button type="button" role="radio" data-mode="dark" data-t="dark">Dark</button></div></div>
+        </div>
+      </details>
+    </div>
+  </nav>
+</header>
+
+<main id="main" class="wrap demo">
+  <section class="intro">
+    <h1 data-t="demo.title">Try all four models</h1>
+    <p data-t="demo.lead">They run inside this browser. What you type, show or say stays on this device.</p>
+  </section>
+  <section class="sheet" id="keys" data-ink="blue" aria-labelledby="keys-name">
+    <div class="about">
+      <h2 id="keys-name">TransliterationLM</h2>
+      <p class="does" data-t="keys.kind">Roman letters to Nepali</p>
+      <p data-t="keys.text">Type Nepali the way you text it. Tap a word to see its other spellings.</p>
+      <figure class="film" data-film="keys"><canvas data-plate="b-write" aria-hidden="true"></canvas></figure>
+    </div>
+    <div class="bench">
+      <div class="notebook">
+        <label class="sr" for="keys-in" data-t="keys.in">Your text in Roman letters</label>
+        <textarea id="keys-in" rows="1" lang="ne-Latn" spellcheck="false" autocapitalize="off" autocomplete="off">mero gaunko bidhyalaya khola pari chha</textarea>
+        <p class="nepali" id="keys-out" lang="ne" aria-live="polite"></p>
+        <div class="others" id="keys-others" role="group" data-t-label="keys.others" aria-label="Other spellings"></div>
+      </div>
+      <div class="acts"><button class="go" id="keys-go" type="button"><span data-t="keys.go">Write it in Nepali</span><small></small></button><p class="note" id="keys-note" role="status"></p></div>
+    </div>
+  </section>
+  <section class="sheet" id="eye" data-ink="red" aria-labelledby="eye-name">
+    <div class="about">
+      <h2 id="eye-name">Glyph OCR</h2>
+      <p class="does" data-t="eye.kind">Photo to text</p>
+      <p data-t="eye.text">Finds each line on a printed page, then reads it in Nepali or English.</p>
+      <figure class="film" data-film="eye"><canvas data-plate="t-eye:en" aria-hidden="true"></canvas></figure>
+    </div>
+    <div class="bench">
+      <div class="desktop">
+        <div class="photo" id="eye-photo"><img src="../art/sample.jpg" width="900" height="1070" alt="A printed page about the water cycle, in Nepali" data-t-alt="eye.alt" loading="lazy"><svg id="eye-boxes" aria-hidden="true"></svg></div>
+        <ol class="lines" id="eye-lines" lang="ne"></ol>
+      </div>
+      <div class="acts"><button class="go" id="eye-go" type="button"><span data-t="eye.go">Read this page</span><small></small></button><label class="other"><input type="file" id="eye-file" accept="image/*"><span data-t="eye.own">Use my own photo</span></label><p class="note" id="eye-note" role="status"></p></div>
+    </div>
+  </section>
+  <section class="sheet" id="voice" data-ink="pink" aria-labelledby="voice-name">
+    <div class="about">
+      <h2 id="voice-name">Sakhiya</h2>
+      <p class="does" data-t="voice.kind">Text to speech</p>
+      <p data-t="voice.text">Write anything in Nepali, English or both. Each word lights up as it is said.</p>
+      <figure class="film" data-film="voice"><canvas data-plate="t-voice" aria-hidden="true"></canvas></figure>
+    </div>
+    <div class="bench">
+      <div class="reading">
+        <div class="picks" id="voice-picks" role="radiogroup" data-t-label="voice.picks" aria-label="Sample text"><button type="button" role="radio" data-say="ne" data-t="lang.ne">Nepali</button><button type="button" role="radio" data-say="en" data-t="lang.en">English</button><button type="button" role="radio" data-say="both" data-t="lang.both">Both</button></div>
+        <div class="page-of">
+          <label class="sr" for="voice-in" data-t="voice.in">The text to read aloud</label>
+          <textarea id="voice-in" rows="3" maxlength="400" spellcheck="false"></textarea>
+          <p class="lit" id="voice-words" hidden></p>
+        </div>
+        <canvas class="wave" id="voice-wave" aria-hidden="true"></canvas>
+      </div>
+      <div class="acts"><button class="go" id="voice-go" type="button"><span data-t="voice.go">Read it aloud</span><small></small></button><label class="slow"><input type="checkbox" id="voice-slow"><span data-t="voice.slow">Slowly</span></label><p class="note" id="voice-note" role="status"></p></div>
+    </div>
+  </section>
+  <section class="sheet" id="ear" data-ink="amber" aria-labelledby="ear-name">
+    <div class="about">
+      <h2 id="ear-name">Shrota ASR</h2>
+      <p class="does" data-t="ear.kind">Speech to text</p>
+      <p data-t="ear.text">Speak Nepali for up to 20 seconds and see what it heard.</p>
+      <figure class="film" data-film="ear"><canvas data-plate="t-ear" aria-hidden="true"></canvas></figure>
+    </div>
+    <div class="bench">
+      <div class="listening">
+        <canvas class="strip" id="ear-strip" aria-hidden="true"></canvas>
+        <p class="heard" id="ear-out" lang="ne" aria-live="polite"></p>
+        <p class="truth" id="ear-said" hidden></p>
+        <p class="say-this"><span data-t="ear.try">Say this, for example: </span><span lang="ne">मेरो गाउँको विद्यालय खोला पारि छ।</span></p>
+      </div>
+      <div class="acts"><button class="go" id="ear-go" type="button"><span data-t="ear.go">Speak</span><small></small></button><button class="other" id="ear-sample" type="button"><span data-t="ear.sample">Use a recording</span></button><p class="note" id="ear-note" role="status"></p></div>
+    </div>
+  </section>
+  <section class="onward">
+    <h2 data-t="demo.end">Now all of them on one page</h2>
+    <div class="actions"><a class="action primary" href="../app/#/demo/water-cycle" data-t="open">Open Aangan</a></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-about">
+        <a class="logo" href="../"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="m-wall" d="M26 59V41A15 15 0 0 1 41 26H59A15 15 0 0 1 74 41V59H90V40A30 30 0 0 0 60 10H40A30 30 0 0 0 10 40V59Z"/><circle class="m-sun" cx="50" cy="43.500" r="11.5"/><path class="m-book" d="M10 56C25 51.500 42 52.500 48.700 63.300V90H40A30 30 0 0 1 10 60ZM90 56C75 51.500 58 52.500 51.300 63.300V90H84A6 6 0 0 0 90 84Z"/></svg><span data-t="name">aangan</span></a>
+        <p data-t="end.about">Aangan is the yard of a house, where people sit together and somebody explains.</p>
+        <div class="seg" role="radiogroup" data-t-label="theme" aria-label="Appearance"><button type="button" role="radio" data-mode="light" data-t="light">Light</button><button type="button" role="radio" data-mode="dark" data-t="dark">Dark</button></div>
+      </div>
+      <div class="foot-links">
+        <div><span data-t="end.site">Aangan</span><a href="../#tools" data-t="nav.tools">Tools</a><a href="../#steps" data-t="nav.steps">How it helps</a><a href="../#sizes" data-t="nav.sizes">Offline</a><a href="./" data-t="nav.demo">Demo</a></div>
+        <div><span data-t="end.get">Get it</span><a href="../app/" data-t="end.web">In the browser</a><a href="../downloads/aangan.apk" download>Android</a><a href="../downloads/aangan-x64.exe" download data-t="win64">Windows, 64-bit</a><a href="../downloads/aangan-x86.exe" download data-t="win32">Windows, 32-bit</a></div>
+        <div><span data-t="end.project">Project</span><a href="https://github.com/NikitHamal/aangan" data-t="end.code">Code</a><a href="https://github.com/NikitHamal/aangan/tree/main/docs" data-t="end.docs">Documents</a><a href="https://github.com/NikitHamal/Sakhiya">Voice by Sakhiya</a></div>
+      </div>
+    </div>
+    <p class="credits" data-t="end.credits">Every voice on this page is synthetic (Voice by Sakhiya). Page reading by Glyph OCR. Speech recognition by Shrota ASR, Nikit Hamal. Translation via MyMemory. Dictionary from Wiktionary, CC BY-SA.</p>
+    <div class="foot-end"><span data-t="end.made">Made in Nepal for the UDAAN Provincial Hackathon, Sudurpashchim</span><span id="version"></span></div>
+  </div>
+</footer>
+
+<script data-plates data-plate-worker="../ink/worker.js" src="../ink/press.js" defer></script>
+<script data-plates src="../ink/parts.js" defer></script>
+<script data-plates src="../ink/plate-tools.js" defer></script>
+<script data-plates src="../ink/plate-app.js" defer></script>
+<script type="module" src="../js/demo.js"></script>
+</body>
+</html>

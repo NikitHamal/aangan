@@ -1,6 +1,7 @@
 // The front page in Nepali. The keys are the data-t marks in index.html, where the English stands; `en` holds what js/front.js says by itself.
 export const ne = {
-  'skip': 'मुख्य भागमा जानुहोस्', 'link.copy': 'यो पानाको लिङ्क कपी गर्ने', 'name': 'आँगन', 'title': 'आँगन: बोल्ने पाठ्यपुस्तक', 'nav.tools': 'औजार', 'nav.steps': 'कसरी सघाउँछ', 'nav.habre': 'हाब्रे', 'nav.sizes': 'इन्टरनेटबिना', 'nav.get': 'डाउनलोड',
+  'skip': 'मुख्य भागमा जानुहोस्', 'link.copy': 'यो पानाको लिङ्क कपी गर्ने', 'name': 'आँगन', 'title': 'आँगन: बोल्ने पाठ्यपुस्तक', 'nav.demo': 'डेमो', 'nav.tools': 'औजार', 'nav.steps': 'कसरी सघाउँछ', 'nav.habre': 'हाब्रे', 'nav.sizes': 'इन्टरनेटबिना', 'nav.get': 'डाउनलोड',
+  'film.label': 'आँगनको चलचित्र: फोनले पाठ्यपुस्तकको पाना पढ्छ, शब्दको अर्थ खुल्छ, वाक्य पढेर सुनाइन्छ र हाब्रे पानीको चक्र कोर्छ।', 'film.play': 'चलचित्र चलाउने', 'film.stop': 'चलचित्र रोक्ने', 'film.loud': 'आवाज खोल्ने', 'film.hush': 'आवाज बन्द गर्ने',
   'theme': 'रङ', 'light': 'उज्यालो', 'dark': 'अँध्यारो', 'theme.light': 'उज्यालो बनाउनुहोस्', 'theme.dark': 'अँध्यारो बनाउनुहोस्', 'menu': 'मेनु',
   'hero.lead': 'फोनले पानाको फोटो खिच्नुहोस्। आँगनले पढेर सुनाउँछ र शब्दको अर्थ बताउँछ, इन्टरनेट नभए पनि। इन्टरनेट भए अनुवाद पनि गर्छ।', 'hero.art': 'खुला पाठ्यपुस्तक, जसका पानाबाट पानीको चक्र उठेको छ।',
   'open': 'आँगन खोल्नुहोस्', 'play': 'यो पाना सुन्नुहोस्', 'stop': 'रोक्नुहोस्', 'on': 'अगाडि सुन्नुहोस्', 'again': 'फेरि सुन्नुहोस्', 'pips': 'वाक्यहरू', 'pip': 'वाक्य {n}', 'tap': 'अर्थ हेर्न धर्का भएको शब्द छुनुहोस्।',
@@ -16,6 +17,7 @@ export const ne = {
   'end.about': 'आँगन भनेको घरअगाडिको खुला ठाउँ, जहाँ सबै सँगै बस्छन् र कसैले बुझाइदिन्छ।', 'end.page': 'यस पानामा', 'end.get': 'लिनुहोस्', 'end.web': 'ब्राउजरमा', 'win64': 'Windows, 64-bit', 'win32': 'Windows, 32-bit', 'end.project': 'परियोजना', 'end.code': 'कोड', 'end.docs': 'कागजात', 'end.credits': 'यस पानाका सबै आवाज कम्प्युटरले बनाएका हुन् (Voice by Sakhiya)। पाना पढ्ने: Glyph OCR। बोली चिन्ने: Shrota ASR, Nikit Hamal। अनुवाद: MyMemory। शब्दकोश: Wiktionary, CC BY-SA।', 'end.made': 'सुदूरपश्चिमको UDAAN प्रादेशिक ह्याकाथनका लागि नेपालमा बनाइएको', 'version': 'संस्करण {n}',
 };
 export const en = {
+  'film.play': 'Play the film', 'film.stop': 'Pause the film', 'film.loud': 'Turn the sound on', 'film.hush': 'Turn the sound off',
   'title': 'Aangan: textbooks that speak', 'link.copy': 'Copy the link to this page', 'stop': 'Pause', 'on': 'Go on', 'again': 'Hear it again', 'pip': 'Sentence {n}', 'tap': 'Tap an underlined word for its meaning.', 'hush': 'Stop', 'theme.light': 'Switch to light theme', 'theme.dark': 'Switch to dark theme', 'menu': 'Menu',
   'draw.cloud': '(sun) Sun -> Sea -> Vapour -> (cloud) Cloud -> (rain) Rain', 'draw.seed': 'Seed -> (leaf) Sprout -> (plant) Plant -> (flower) Flower -> (apple) Fruit', 'draw.food': '(sun) Sun -> (leaf) Grass -> (bug) Cricket -> (bird) Bird -> (cat) Cat',
   'sizes.say': 'Reading, hearing and looking up a page takes {n} MB. Each tool downloads once, when you first need it, and then works without internet.', 'sizes.scale': 'The squares are drawn to the size of the files.', 'version': 'Version {n}',

@@ -1,0 +1,19 @@
+// The demo page in Nepali. The header and the footer take their words from the front page.
+import { ne as front } from './front-ne.js';
+export const ne = { ...front,
+  'title': 'मोडल चलाएर हेर्नुहोस्: आँगन', 'demo.title': 'चारै मोडल चलाएर हेर्नुहोस्', 'demo.lead': 'चारै यही ब्राउजरभित्र चल्छन्। तपाईंले लेखेको, देखाएको वा बोलेको कुरा यही यन्त्रमा रहन्छ।', 'demo.end': 'अब सबै एउटै पानामा', 'end.site': 'आँगन',
+  'keys.kind': 'रोमनबाट नेपाली', 'keys.text': 'सन्देश लेख्दा जस्तै रोमन अक्षरमा लेख्नुहोस्। अर्को हिज्जे हेर्न शब्द छुनुहोस्।', 'keys.in': 'रोमन अक्षरमा तपाईंको लेख', 'keys.others': 'अरू हिज्जे', 'keys.go': 'नेपालीमा लेख्नुहोस्', 'keys.done': '{n} मिलिसेकेन्डमा, यही यन्त्रमा',
+  'eye.kind': 'फोटोबाट अक्षर', 'eye.text': 'छापिएको पानामा हरेक हरफ भेट्टाउँछ, अनि नेपाली वा अङ्ग्रेजीमा पढ्छ।', 'eye.alt': 'पानीको चक्रबारे छापिएको पाना', 'eye.go': 'यो पाना पढ्नुहोस्', 'eye.own': 'मेरै फोटो राख्ने', 'eye.busy': '{n} हरफ पढियो', 'eye.done': '{n} हरफ, ', 'eye.none': 'यो फोटोमा अक्षर भेटिएन। उज्यालोमा, सीधा राखेर खिच्नुहोस्।',
+  'voice.kind': 'अक्षरबाट आवाज', 'voice.text': 'नेपाली, अङ्ग्रेजी वा दुवै मिलाएर लेख्नुहोस्। पढ्दा शब्द उज्यालो हुँदै जान्छ।', 'voice.picks': 'नमुना', 'lang.ne': 'नेपाली', 'lang.en': 'अङ्ग्रेजी', 'lang.both': 'दुवै', 'voice.in': 'पढेर सुनाउने कुरा', 'voice.go': 'पढेर सुनाउनुहोस्', 'voice.slow': 'बिस्तारै', 'voice.done': '{n} सेकेन्डको आवाज, बनाउन ',
+  'ear.kind': 'आवाजबाट अक्षर', 'ear.text': '२० सेकेन्डसम्म नेपालीमा बोल्नुहोस् र के सुन्यो हेर्नुहोस्।', 'ear.go': 'बोल्नुहोस्', 'ear.try': 'जस्तै, यो भन्नुहोस्: ', 'ear.stop': 'भयो', 'ear.ready': 'तयार छ। फेरि थिचेर बोल्नुहोस्।', 'ear.sample': 'रेकर्डिङ चलाउने', 'ear.empty': 'केही सुनिएन। नजिकै आएर फेरि बोल्नुहोस्।', 'ear.denied': 'ब्राउजरले माइक चलाउन दिएन। ठेगाना पट्टीबाट अनुमति दिनुहोस्, वा रेकर्डिङ चलाउनुहोस्।', 'ear.listening': 'सुन्दै छु', 'ear.said': 'बोलिएको: ', 'ear.synthetic': 'रेकर्डिङ साखियाको बनावटी आवाज हो।', 'ear.done': '{n} सेकेन्डको आवाज, सुन्न ',
+  'took': '{n} सेकेन्ड', 'stop': 'रोक्नुहोस्', 'getting': 'ल्याउँदै, {n}%', 'starting': 'खोल्दै', 'busy': 'गर्दै', 'fail.net': 'ल्याउन सकिएन। इन्टरनेट हेर्नुहोस् र फेरि थिच्नुहोस्।', 'fail.file': 'ल्याएको फाइल बिग्रेको रहेछ। फेरि थिच्नुहोस्।', 'fail': 'यो ब्राउजरमा चलेन। Chrome, Edge वा Safari को नयाँ संस्करणमा हेर्नुहोस्।',
+};
+export const en = {
+  'film.play': 'Play the film', 'film.stop': 'Pause the film', 'film.loud': 'Turn the sound on', 'film.hush': 'Turn the sound off',
+  'title': 'Try the models: Aangan', 'link.copy': 'Copy the link to this page', 'theme.light': 'Switch to light theme', 'theme.dark': 'Switch to dark theme', 'version': 'Version {n}',
+  'keys.done': 'In {n} ms, on this device', 'eye.alt': 'A printed page about the water cycle, in Nepali', 'ear.try': 'Say this, for example: ', 'eye.busy': '{n} lines read', 'eye.done': '{n} lines in ', 'eye.none': 'No text was found in this photo. Try one that is flat and well lit.',
+  'voice.done': '{n} seconds of speech, made in ', 'ear.stop': 'Done', 'ear.ready': 'Ready. Press again and speak.', 'ear.empty': 'Nothing was heard. Come closer and try again.', 'ear.denied': 'The browser did not allow the microphone. Allow it in the address bar, or use the recording.', 'ear.listening': 'Listening', 'ear.said': 'What was said: ', 'ear.synthetic': 'The recording is Sakhiya’s synthetic voice.', 'ear.done': '{n} seconds of speech, heard in ',
+  'took': '{n} s', 'stop': 'Stop', 'getting': 'Getting it, {n}%', 'starting': 'Opening', 'busy': 'Working', 'fail.net': 'The download stopped. Check the internet and press again.', 'fail.file': 'The download arrived damaged. Press again.', 'fail': 'It could not run in this browser. Try a recent Chrome, Edge or Safari.',
+};
+/** What the voice says first. */
+export const lines = { ne: 'नमस्ते! म साखिया हुँ। म यही ब्राउजरभित्र बोल्दै छु।', en: 'Hello! I am Sakhiya. I am speaking inside this browser.', both: 'आज हामी water cycle पढ्छौँ। घामले पानी तताउँछ, अनि त्यो vapour बन्छ।' };
