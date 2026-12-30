@@ -9,6 +9,7 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
   assert(has(c.start(), 'open'));
   const setup = JSON.parse(has(c.opened(), 'send').send).setup;
   assert.equal(setup.model, 'models/gemini-4-live'); assert.equal(setup.tools[0].functionDeclarations.length, TOOLS.length); assert.deepEqual(setup.sessionResumption, {});
+  assert.deepEqual(setup.tools[0].functionDeclarations.filter(t => t.behavior === 'NON_BLOCKING').map(t => t.name).sort(), ['board', 'draw', 'show']); assert(!TOOLS.some(t => t.behavior), 'a written answer has no such field');
   assert.match(JSON.parse(has(msg(c, { setupComplete: {} }), 'send').send).realtimeInput.text, /Greet/);
   assert.equal(c.view.state, 'thinking');
   assert.equal(has(msg(c, { serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] }, outputTranscription: { text: 'Hello' } } }), 'play').play, 'AAAA');
@@ -46,6 +47,9 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
   c = live(); talk(c, long); draw(c); assert.deepEqual(over(c), []); c.done('d', 'Drawn'); c.second(false); assert.equal(answers(c.second(false))[0].scheduling, 'SILENT', 'a slow drawing');
   c = live(); draw(c); c.done('d', 'Drawn'); c.second(false); assert.equal(answers(c.second(false))[0].scheduling, 'WHEN_IDLE', 'the turn waits for the answer');
   c = live(); draw(c); c.done('d', 'Drawn'); assert.equal(answers(msg(c, { serverContent: { inputTranscription: { text: 'wait' } } }))[0].scheduling, 'SILENT', 'the reader speaks');
+}
+{ // A refusal in the middle of a call, such as of a field in an answer, makes it call again instead of ending
+  const c = makeCall(); c.start(); c.opened(); msg(c, { setupComplete: {} }); const list = c.closed({ close: 1007, message: 'Invalid JSON payload' }); assert(has(list, 'wake')); assert.equal(has(list, 'over'), undefined);
 }
 { // What ends a call at once, and what is tried again
   const c = makeCall(); c.start(); assert.equal(has(c.closed({ close: 1008, message: 'API key not valid' }), 'over').over, 'key');

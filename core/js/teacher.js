@@ -143,7 +143,8 @@ export function makeCall({ voice = 'Leda', app = 'ne', now = '', before = [] } =
         model: 'models/' + LIVE,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
         systemInstruction: { parts: [{ text: prompt({ app, live: true, now }) + (before.length ? '\nEarlier in this conversation:\n' + before.map(m => (m.who === 'me' ? 'Reader: ' : 'You: ') + m.text).join('\n') : '') }] },
-        tools: [{ functionDeclarations: TOOLS }],
+        // Only an answer to a tool that is declared so may be quiet. The rest of the call waits for the others
+        tools: [{ functionDeclarations: TOOLS.map(t => (SHOWS.includes(t.name) ? { ...t, behavior: 'NON_BLOCKING' } : t)) }],
         inputAudioTranscription: {}, outputAudioTranscription: {},
         contextWindowCompression: { slidingWindow: {} },
         sessionResumption: handle ? { handle } : {},
