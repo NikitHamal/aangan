@@ -68,7 +68,7 @@ class JourneyTest {
         wait("the sample page") { Nav.now is Route.Read && there("घामले तताएपछि", true) }; shot("$tag-4-read")
         press(t("page.menu")); shot("$tag-5-more"); assertTrue(there(t("page.rename"))); rule.runOnUiThread { Overlay.clear() }
         press(t("page.note").let { _ -> t("close") }); wait("home") { Nav.now == Route.Pages }; shot("$tag-6-pages")
-        tap(t("bring.text")); rule.onNode(hasSetTextAction()).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
+        tap(t("bring.text")); rule.onNode(hasSetTextAction() and hasContentDescription(t("write.placeholder"))).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
         wait("the text") { Nav.now is Route.Read && there("बिरालो सुत्यो।") }
         rule.onAllNodesWithText("घरमा पानी", true)[1].performTouchInput { click(Offset(20f, height / 2f)) }
         wait("the word") { Overlay.sheet != null }  // the dictionary came inside the app
@@ -175,8 +175,8 @@ class JourneyTest {
     @Test fun published() {
         Net.mirror = ""; State.online = false
         assertFalse(Tools.offered("ne-en")); assertFalse(Tools.offered("en-ne")); for (id in listOf("voice", "ear", "eye", "keys", "dict")) assertTrue(id, Tools.offered(id))
-        rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { np.aangan.ui.canTranslate("ne") } }
-        wait("the question") { there(t("tr.net")) }; assertFalse(there(t("tr.device"))); shot("phone-40-translate"); rule.runOnUiThread { Overlay.clear(); Nav.go(Route.Settings) }
+        rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { assertTrue(np.aangan.ui.canTranslate("ne")) } }
+        wait("online enabled") { State.online }; assertNull(Overlay.sheet); shot("phone-40-translate"); rule.runOnUiThread { Nav.go(Route.Settings) }
         wait("the tools") { there(t("tool.voice")) }; assertFalse(there(t("tool.ne-en")))
     }
 

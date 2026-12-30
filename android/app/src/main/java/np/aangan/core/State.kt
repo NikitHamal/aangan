@@ -37,6 +37,7 @@ object State {
     var slow by Saved(false)
     var notify by Saved(true)
     var voice by Saved("Leda")
+    var voiceModel by Saved("voice")
     var model by Saved("gemini-helium")
     var ready by Saved(false)
 

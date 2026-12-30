@@ -50,7 +50,7 @@ async function onScreen(id, page) {
 }
 const para = (p, i) => { const x = p.doc.pages[p.n].paras[i - 1]; if (!x) throw new Sorry(`The page has ${p.doc.pages[p.n].paras.length} paragraphs.`); return x; };
 const confirm = (title, body, yes) => { let ok = false; const b = sheet(title, el('p', { class: 'lead' }, body), el('div', { class: 'actions' }, button(yes, () => { ok = true; b.close(); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); return b.done.then(() => ok); };
-const TOOLS = ['eye', 'voice', 'ear', 'keys', 'ne-en', 'en-ne', 'dict'];
+const TOOLS = ['eye', 'voice', 'voice-hq', 'ear', 'keys', 'ne-en', 'en-ne', 'dict'];
 /** Makes sure that one of our own models is here, or says honestly why not. */
 async function own(id) {
   if (await tools.has(id)) return;
@@ -96,7 +96,7 @@ const DO = {
   async read_aloud({ from = 1, only, stop }, hands) {
     if (stop) { app.screen().page?.stop(); return 'Stopped.'; }
     const p = await onScreen(); para(p, from);
-    await own('voice');
+    await own(await tools.activeVoice());
     return (await hands.hold(() => p.hear(from - 1, !!only))) ? 'Done.' : 'It was stopped.';
   },
   async translate_page({ on }) { const p = await onScreen(); await p.both(!!on); return on ? { translations: numbered(p.doc.pages[p.n]).map(x => x.translation || '') } : 'Hidden.'; },
@@ -129,7 +129,7 @@ const DO = {
     return { ...about(d, 0), ...(d.pages[0].state === 'read' ? { paragraphs: numbered(d.pages[0], 4000) } : { note: 'It is open. read_page gives its text.' }) };
   },
   async say({ text, slow }, hands) {
-    await own('voice');
+    await own(await tools.activeVoice());
     const all = typed(cut(String(text), 3000)).flatMap(x => sentences(x.t)), make = s => s && tools.say(s, langOf(s), slow || state.slow ? .8 : 1);
     if (!all.length) throw new Sorry('There was nothing to say.');
     // The next sentence is made while this one is heard

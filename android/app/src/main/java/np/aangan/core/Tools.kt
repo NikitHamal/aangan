@@ -51,7 +51,7 @@ object Tools {
     class Part(val name: String, val parts: List<String>, /** where it downloads from */ val urls: List<String>, val bundled: Boolean, val size: Long, val sha256: String)
     class Tool(val id: String, val credit: String, val link: String, val files: List<Part>) { /** bytes to download */ val size = files.filter { !it.bundled }.sumOf { it.size } }
 
-    private fun kind(id: String) = when (id) { "voice" -> 0; "ear" -> 1; "eye" -> 2; "keys" -> 3; "ne-en", "en-ne" -> 4; else -> 5 }
+    private fun kind(id: String) = when (id) { "voice", "voice-hq" -> 0; "ear" -> 1; "eye" -> 2; "keys" -> 3; "ne-en", "en-ne" -> 4; else -> 5 }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var known: List<Tool>? = null
     private val jobs = HashMap<String, Deferred<Unit>>()
@@ -88,12 +88,22 @@ object Tools {
     private fun unpack(id: String, f: Part) {
         val to = File(folder(id), f.name)
         to.parentFile!!.mkdirs()
-        Net.asset("bundle/$id/${f.name}").use { from -> to.outputStream().use { from.copyTo(it) } }
+        val bundleDir = if (id == "voice-hq") "voice" else id
+        Net.asset("bundle/$bundleDir/${f.name}").use { from -> to.outputStream().use { from.copyTo(it) } }
         if (to.length() != f.size) throw DownloadError("file")
         File(to.path + ".ok").writeText(f.sha256)
     }
 
     fun has(id: String) = here[id] == true
+    fun activeVoice(): String {
+        val pref = if (State.voiceModel == "voice-hq") "voice-hq" else "voice"
+        val alt = if (pref == "voice-hq") "voice" else "voice-hq"
+        return when {
+            has(pref) -> pref
+            has(alt) -> alt
+            else -> pref
+        }
+    }
 
     /** Whether it can be had at all: the translators have no public address yet. */
     fun offered(id: String) = has(id) || Net.mirror.isNotEmpty() || list().first { it.id == id }.files.all { it.bundled || it.urls.isNotEmpty() }
@@ -149,7 +159,7 @@ object Tools {
     private fun <T : Any> T?.orFail(h: Long): T = this ?: throw IllegalStateException(Native.error(h)?.let { String(it) } ?: "tool")
 
     fun warm(id: String) { if (has(id)) scope.launch { runCatching { use(id) {} } } }
-    suspend fun say(text: String, lang: String, rate: Float = 1f) = use("voice") { h -> Speech(Native.say(h, text.toByteArray(), lang.toByteArray(), rate).orFail(h), Native.marks(h)) }
+    suspend fun say(text: String, lang: String, rate: Float = 1f) = use(activeVoice()) { h -> Speech(Native.say(h, text.toByteArray(), lang.toByteArray(), rate).orFail(h), Native.marks(h)) }
     suspend fun follow(wave: FloatArray, expected: String) = use("ear") { h -> Heard(Native.follow(h, wave, expected.toByteArray()).orFail(h).let { b -> IntArray(b.size) { b[it].toInt() and 255 } }, Native.heardText(h)?.let { String(it) } ?: "") }
     /** Speech to text. */
     suspend fun dictate(wave: FloatArray) = follow(wave, "").text

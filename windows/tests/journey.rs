@@ -94,7 +94,7 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("page.menu")); k.rest(200); k.shot("07-menu"); k.tap(&t("page.export")); assert!(fs::read_to_string(k.dir.join("saved.txt")).unwrap().contains("[Ask about the clouds]"));
     k.tap(&t("page.menu")); k.tap(&t("page.rename")); k.write(" 2"); k.key(Key::Enter); assert!(r.doc.name().ends_with(" 2"), "{}", r.doc.name());
     r.correct(&mut k.app, 0); k.rest(300); k.app.ui.focus = Some(id("correct")); k.frame(); k.write("!"); k.tap(&t("save")); let d = r.doc.clone(); k.wait("the corrected line", move |_| d.at(0).paras()[0].text.ends_with('!'));
-    k.app.close(); k.tap(&t("page.translate")); k.wait("the choice", |a| a.sheet() > 0); k.shot("08-translate"); k.key(Key::Escape); k.wait("no translation", |a| !a.state.both);
+    k.app.close(); k.tap(&t("page.translate")); k.wait("online enabled", |a| a.state.both && a.state.online); k.shot("08-translate"); k.tap(&t("page.translate")); k.wait("no translation", |a| !a.state.both);
     k.tap(&t("close")); k.shot("09-pages");
     // Text and a link
     k.tap(&t("bring.text")); k.rest(300); k.write("The hen sits in the yard."); k.shot("10-text"); k.tap(&t("bring.read")); k.wait("the text", |a| a.page().is_some_and(|p| p.settled() && p.doc.from == "text")); k.shot("11-text"); k.key(Key::Escape);
@@ -154,8 +154,8 @@ fn published() {
     k.app.mirror.clear(); k.app.state.online = false; k.app.state.ready = true;
     assert!(!k.app.offers("ne-en") && !k.app.offers("en-ne"));
     for id in ["voice", "ear", "eye", "keys", "dict"] { assert!(k.app.offers(id), "{id}"); }
-    k.app.go(View::Pages); k.app.go_on(async { aangan::ui::parts::can_translate("ne", false).await; }); k.rest(600);
-    assert!(k.app.ui.act_of(&t("tr.net")).is_none() == false || k.app.sheet() > 0); k.shot("translate");
+    k.app.go(View::Pages); k.app.go_on(async { assert!(aangan::ui::parts::can_translate("ne", false).await); }); k.rest(600);
+    assert!(k.app.state.online && k.app.sheet() == 0); k.shot("translate");
 }
 
 #[test]
@@ -262,7 +262,7 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("board.pen")); k.tap(&t("board.ink.red")); k.rest(300);
     let spoken = k.app.teacher.call.as_ref().unwrap().board.spoken(); let r = k.app.ui.names().into_iter().find(|n| n.0 == spoken).unwrap().1;
     event(&mut k.app, Event::Down(r.x + 60.0, r.y + 60.0, false)); for n in 1..20 { event(&mut k.app, Event::Move(r.x + 60.0 + n as f32 * r.w / 40.0, r.y + 60.0 + 30.0 * (n as f32 / 3.0).sin())); k.frame() } event(&mut k.app, Event::Up(r.x + 60.0 + r.w / 2.0, r.y + 60.0));
-    k.wait("the stroke", |a| a.teacher.call.as_ref().unwrap().board.mine() == 1); k.shot("7-pen"); { let g = std::cell::RefCell::new(&mut g); k.wait("the picture", |_| g.borrow_mut().seen()["pictures"].as_u64().unwrap() > before); }
+    k.wait("the stroke", |a| a.teacher.call.as_ref().unwrap().board.mine() == 1); k.shot("7-pen"); { let g = std::cell::RefCell::new(&mut g); k.wait("he sees what was drawn", |_| g.borrow_mut().seen()["pictures"].as_u64().unwrap() > before); }
     k.tap(&t("board.undo")); k.wait("it is gone", |a| a.teacher.call.as_ref().unwrap().board.mine() == 0); k.tap(&t("board.done")); k.tap(&t("board.bigger")); k.shot("7-big"); k.tap(&t("board.smaller"));
     k.tap(&t("board.save")); k.rest(300); k.tap(&t("board.picture")); assert!(fs::read(k.dir.join("saved.png")).unwrap().len() > 9000);
     if let Some(to) = std::env::var_os("AANGAN_SHOTS") { let _ = fs::copy(k.dir.join("saved.png"), Path::new(&to).join(format!("{}-saved.png", k.tag))); }

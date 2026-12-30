@@ -79,17 +79,8 @@ android {
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     buildFeatures { compose = true }
     packaging { resources.excludes += listOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin") }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("AANGAN_SHOTS") ?: ""); it.systemProperty("root", rootDir.parentFile.path); it.systemProperty("java.library.path", rootDir.resolve("../build/jni").path); val jars = System.getenv("ROBOLECTRIC_JARS") ?: layout.buildDirectory.dir("robolectric-jars").get().asFile.path; it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", jars) } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("AANGAN_SHOTS") ?: ""); it.systemProperty("root", rootDir.parentFile.path); it.systemProperty("java.library.path", rootDir.resolve("../build/jni").path); it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"); it.systemProperty("robolectric.dependency.repo.id", "google-maven-central"); System.getenv("ROBOLECTRIC_JARS")?.takeIf { p -> p.isNotEmpty() }?.let { jars -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", jars) } } } }
     lint { abortOnError = true; disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
-}
-
-val robolectricSdk by configurations.creating { isTransitive = false }
-val prepareRobolectricJars by tasks.registering(Copy::class) {
-    from(robolectricSdk)
-    into(layout.buildDirectory.dir("robolectric-jars"))
-}
-tasks.withType<Test>().configureEach {
-    dependsOn(prepareRobolectricJars)
 }
 
 dependencies {
@@ -100,8 +91,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
-    robolectricSdk("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    robolectricSdk("org.robolectric:android-all-instrumented:5.0.2_r3-robolectric-r0-i7")
     testImplementation(compose)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

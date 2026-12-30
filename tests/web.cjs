@@ -28,6 +28,49 @@ async function spoken(p, wav) {
 }
 const tests = {
   async start(b) {
+    await step('getting started fits 340x600 in Nepali and English', async () => {
+      for (const app of ['ne', 'en']) {
+        const q = await open(b, 'start-' + app, { ready: false, app }, { viewport: { width: 340, height: 600 } });
+        await q.waitForSelector('.start footer .gold');
+        await q.click('.start footer .gold');
+        await q.waitForSelector('.stage[data-at="1"]');
+        await wait(700);
+        const step1 = await q.evaluate(() => {
+          const st = document.querySelector('.stage'), s = st.getBoundingClientRect();
+          const sp = document.querySelector('.spoken').getBoundingClientRect();
+          const en = document.querySelector('.english').getBoundingClientRect();
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            topClip: Math.round(s.top - sp.top),
+            bottomClip: Math.round(en.bottom - s.bottom),
+            scrollDiff: st.scrollHeight - st.clientHeight,
+          };
+        });
+        assert(step1.wide <= 0, `onboarding step 1 (${app}) overflows horizontally by ${step1.wide}px`);
+        assert(step1.topClip <= 1, `onboarding step 1 (${app}) .spoken clips top by ${step1.topClip}px`);
+        assert(step1.bottomClip <= 1, `onboarding step 1 (${app}) .english clips bottom by ${step1.bottomClip}px`);
+        assert(step1.scrollDiff <= 1, `onboarding step 1 (${app}) .stage overflows vertically by ${step1.scrollDiff}px`);
+        await q.click('.start footer .gold');
+        await q.waitForSelector('.stage[data-at="2"]');
+        await wait(400);
+        const step2 = await q.evaluate(() => {
+          const btn = document.querySelector('.start > footer .button'), back = document.querySelector('.start > footer .icon-button');
+          const cs = getComputedStyle(btn), lh = parseFloat(cs.lineHeight);
+          const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            btnH: btn.getBoundingClientRect().height,
+            maxTwoLines: Math.ceil(lh * 2 + chrome + 2),
+            backW: back.getBoundingClientRect().width,
+            backH: back.getBoundingClientRect().height,
+          };
+        });
+        assert(step2.wide <= 0, `onboarding step 2 (${app}) overflows horizontally by ${step2.wide}px`);
+        assert(step2.btnH <= step2.maxTwoLines, `onboarding step 2 (${app}) footer button height ${step2.btnH}px exceeds two lines (${step2.maxTwoLines}px)`);
+        assert(step2.backW >= 44 && step2.backH >= 44, `onboarding step 2 (${app}) back button is smaller than 44px`);
+        await q.context().close();
+      }
+    });
     const p = await open(b, 'start', null);
     try {
       await step('getting started, then the sample page', async () => {
@@ -76,7 +119,10 @@ const tests = {
         assert(right > .9, `only ${Math.round(right * 100)}% of the words`);
       });
       await step('translated on the device, and again without internet', async () => {
-        await p.click('.act >> nth=0'); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
+        await p.evaluate(async () => { const { need } = await import('/js/tool-card.js'); window.dl = need('ne-en', true); });
+        await p.click('.sheet .gold');
+        await p.evaluate(() => window.dl);
+        await p.click('.act >> nth=0');
         await p.waitForFunction(() => /cloud/i.test(document.querySelector('.tr')?.closest('.text').innerText || ''), null, { timeout: 60000 });
         await p.context().setOffline(true);
         await p.evaluate(async () => { const { translate } = await import('/js/translate.js'); window.out = (await translate('हाम्रो विद्यालय ठूलो छ ।', 'ne')).text; });
@@ -116,17 +162,18 @@ const tests = {
     b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`] });
     p = await open(b, 'speaking', ready, { permissions: ['microphone', 'camera'] });
     await step('Roman typing', async () => {
-      await p.click('.bring button >> nth=3'); await p.click('.sheet .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
+      await p.click('.bring button >> nth=3'); await p.waitForSelector('.write-view');
+      await p.click('.write-view .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
       await p.waitForSelector('.under [aria-pressed=true]', { timeout: 30000 });
-      await p.locator('.sheet textarea').pressSequentially('hamro ghar ', { delay: 90 });
-      await p.waitForFunction(() => document.querySelector('.sheet textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
+      await p.locator('.write-view textarea').pressSequentially('hamro ghar ', { delay: 90 });
+      await p.waitForFunction(() => document.querySelector('.write-view textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
     });
     await step('voice to text', async () => {
-      await p.fill('.sheet textarea', ''); await p.click('.sheet .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
-      await p.waitForFunction(() => /समुद्र/.test(document.querySelector('.sheet textarea').value), null, { timeout: 50000 });
+      await p.fill('.write-view textarea', ''); await p.click('.write-view .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
+      await p.waitForFunction(() => /समुद्र/.test(document.querySelector('.write-view textarea').value), null, { timeout: 50000 });
     });
     await step('reading aloud', async () => {
-      await p.fill('.sheet textarea', SAID.replace(' ।', '।')); await p.click('.sheet .form > .gold'); await p.waitForSelector('.para');
+      await p.fill('.write-view textarea', SAID.replace(' ।', '।')); await p.click('.write-view header .gold'); await p.waitForSelector('.para');
       await p.click('.act >> nth=1');
       await p.waitForSelector('.word.good', { timeout: 40000 });
       assert((await p.locator('.word.good').count()) >= 2, 'most words are followed');
@@ -234,7 +281,8 @@ const tests = {
     try {
       await step('a whole document is translated while the reader is elsewhere, with pause', async () => {
         const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file); await p.waitForSelector('.para', { timeout: 40000 });
-        await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click(); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
+        await p.evaluate(async () => { const { get } = await import('/js/tools.js'); await get('en-ne'); });
+        await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click();
         await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
         await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
         await p.click('#dock .job .icon-button >> nth=0'); await p.waitForFunction(() => /Paused/.test(document.querySelector('#dock .job')?.innerText));
@@ -284,7 +332,10 @@ const tests = {
   const only = process.argv[2], b = await chromium.launch(), failed = [];
   for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher'], ['work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
-  await Promise.all(b.contexts().map(c => c.close().catch(() => {})));
-  await b.close(); server.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true });
+  const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
+  await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
+  await closeWithTimeout(b.close());
+  try { server.kill('SIGKILL'); } catch {}
+  fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(failed.length || problems.length ? 1 : 0);
 })();

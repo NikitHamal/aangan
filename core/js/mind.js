@@ -14,9 +14,9 @@ const know = {
   ...page, digits, phrases, plain, article, clean, places, found, front,
   /** A paragraph as the reader shows it: its sentences, each with its words. */
   read: text => page.sentences(text).map(s => ({ text: s, lang: page.langOf(s), words: page.words(s) })),
-  about: () => ({ live: teacher.LIVE, models: teacher.MODELS, socket: teacher.SOCKET, sound: teacher.sound('\n').split('\n'), frame: teacher.frame('\n').split('\n') }),
-  /** Begins a call or an answer and gives its number; talk(number, what, ...) then feeds it. */
-  begin: (kind, given) => { talks.set(++last, kind === 'call' ? teacher.makeCall(given) : teacher.makeAnswer(given)); return last; },
+  about: () => ({ live: teacher.LIVE, models: teacher.MODELS, voices: teacher.VOICES, socket: teacher.SOCKET, sound: teacher.sound('\n').split('\n'), frame: teacher.frame('\n').split('\n') }),
+  /** Begins a call, a voice sample or an answer and gives its number; talk(number, what, ...) then feeds it. */
+  begin: (kind, given) => { talks.set(++last, kind === 'call' ? teacher.makeCall(given) : kind === 'sample' ? teacher.makeSample(given) : teacher.makeAnswer(given)); return last; },
   talk: (n, what, ...given) => { const talk = talks.get(n); if (!talk) return null; const r = told(talk, talk[what](...given)); if (r.do.some(x => 'over' in x)) talks.delete(n); return r; },
   failure: teacher.failure, marks: teacher.marks,
   count: (log, now, add) => teacher.count(log, now, add || {}),

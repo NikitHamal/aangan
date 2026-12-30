@@ -95,13 +95,29 @@ private fun Step(n: Int, text: String, content: @Composable ColumnScope.() -> Un
 @Composable
 private fun Mock(icon: String, text: String) = Row(Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, palette.indigo.ink, 18.dp); Text(text, Type.small, palette.indigo.ink) }
 
-private fun options() = Overlay.show(t("teacher.options")) { close ->
+private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.stopPreview(); Teacher.clearPreviewError() }) { close ->
     val uri = LocalUriHandler.current
     LaunchedEffect(Unit) { Teacher.count() }
     val used = Teacher.used
+    val activeVoice = Teacher.voices.find { it.id == State.voice } ?: Teacher.voices.firstOrNull()
+    val activeModel = Teacher.models.find { it.id == State.model } ?: Teacher.models.firstOrNull()
     @Composable fun row(name: String, content: @Composable () -> Unit) = @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Text(name, Type.name, modifier = Modifier.padding(end = 20.dp)); content() }
-    row(t("teacher.voice")) { Segments(Teacher.voices.map { it to it }, State.voice) { State.voice = it } }
-    row(t("teacher.model")) { Segments(Teacher.models.map { it.id to it.name.substringAfterLast(' ') }, State.model) { State.model = it } }
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        row(t("teacher.voice")) { Segments(Teacher.voices.map { it.id to t(it.label) }, State.voice) { State.voice = it; Teacher.stopPreview(); Teacher.clearPreviewError() } }
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            activeVoice?.let { Text("${t(it.about)} ${t("teacher.voice.next")}", Type.compact, palette.third, Modifier.widthIn(max = 420.dp)) }
+            val status = Teacher.previewStatus
+            val busy = status != "idle"
+            val listenLabel = t(when (status) { "playing" -> "teacher.voice.stop"; "loading" -> "teacher.voice.loading"; else -> "teacher.voice.listen" })
+            Button(listenLabel, look = Look.voice, icon = if (busy) "stop" else "speaker") { if (busy) Teacher.stopPreview() else Teacher.previewVoice(State.voice) }
+        }
+        if (Teacher.previewError.isNotEmpty()) Text(t("teacher.error.${Teacher.previewError}"), Type.small, palette.accent)
+    }
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        row(t("teacher.model")) { Segments(Teacher.models.map { it.id to t(it.label) }, State.model) { State.model = it } }
+        activeModel?.let { Text("${t(it.about)} ${t("teacher.model.next")}", Type.compact, palette.third) }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("teacher.used"), Type.name)
         val all = used.optJSONObject("models")
@@ -109,7 +125,7 @@ private fun options() = Overlay.show(t("teacher.options")) { close ->
         else for (id in all.keys()) {
             val m = all.getJSONObject(id)
             val s = m.optInt("seconds")
-            Text(Teacher.models.find { it.id == id }?.name ?: t("teacher.call"), Type.small, palette.second)
+            Text(Teacher.models.find { it.id == id }?.let { t(it.label) } ?: t("teacher.call"), Type.small, palette.second)
             Text((if (s > 0) t("teacher.used.call", "n" to maxOf(1, (s + 30) / 60)) else t("teacher.used.chat", "n" to m.optInt("requests"))) + " · " + t("teacher.used.tokens", "n" to m.optLong("tokens")))
             if (m.optBoolean("full")) Text(t("teacher.used.full"), Type.name, palette.accent)
         }

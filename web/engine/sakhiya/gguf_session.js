@@ -209,15 +209,49 @@
     }
   }
 
+  function hasWasmThreads() {
+    try {
+      return Boolean(
+        typeof root.document === "undefined" &&
+        root.crossOriginIsolated &&
+        typeof SharedArrayBuffer !== "undefined" &&
+        typeof Atomics !== "undefined"
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function resolveLayaThreads(wasmBaseOrOpts) {
+    if (wasmBaseOrOpts && typeof wasmBaseOrOpts === "object" && Number.isInteger(wasmBaseOrOpts.threads) && wasmBaseOrOpts.threads >= 1) {
+      return Math.min(4, wasmBaseOrOpts.threads);
+    }
+    const hc = (root.navigator && root.navigator.hardwareConcurrency) || 2;
+    return Math.min(4, Math.max(1, hc));
+  }
+
   async function startLayaModule(base, version, name) {
-    await loadScript(appendVersion(base + name + ".js", version));
+    const scriptUrl = appendVersion(base + name + ".js", version);
+    await loadScript(scriptUrl);
     layaGlueLoaded = true;
-    return root.SakhiyaLayaWasm({ locateFile: (p) => appendVersion(base + p, version) });
+    const opts = { locateFile: (p) => appendVersion(base + p, version) };
+    if ((name.endsWith("_mt") || name.endsWith("_mt_relaxed")) && typeof importScripts === "function") {
+      try {
+        opts.mainScriptUrlOrBlob = root.location && root.location.href
+          ? new URL(scriptUrl, root.location.href).href
+          : scriptUrl;
+      } catch (_) {
+        opts.mainScriptUrlOrBlob = scriptUrl;
+      }
+    }
+    return root.SakhiyaLayaWasm(opts);
   }
 
   async function getLayaModule(wasmBaseOrOpts, versionArg) {
     const { base, version } = resolveConfig(wasmBaseOrOpts, versionArg);
-    const key = base + "|laya|" + version;
+    const mtAllowed = !(wasmBaseOrOpts && typeof wasmBaseOrOpts === "object" && wasmBaseOrOpts.mt === false);
+    const wantMt = mtAllowed && hasWasmThreads();
+    const key = base + "|laya|" + (wantMt ? "mt|" : "st|") + version;
     if (!layaWasmPromise || layaWasmCacheKey !== key) {
       layaWasmCacheKey = key;
       layaWasmPromise = (async () => {
@@ -225,7 +259,26 @@
           // The page brought its own copy of the engine.
           return await root.SakhiyaLayaWasm({ locateFile: (p) => appendVersion(base + p, version) });
         }
-        if (hasRelaxedSimd()) {
+        const relaxed = hasRelaxedSimd();
+        if (wantMt) {
+          if (relaxed) {
+            try {
+              const mtMod = await startLayaModule(base, version, "sakhiya_laya_wasm_mt_relaxed");
+              mtMod._isMt = true;
+              return mtMod;
+            } catch (err) {
+              console.warn("Multi-threaded relaxed-SIMD Laya engine unavailable, falling back to standard MT:", err && err.message ? err.message : err);
+            }
+          }
+          try {
+            const mtMod = await startLayaModule(base, version, "sakhiya_laya_wasm_mt");
+            mtMod._isMt = true;
+            return mtMod;
+          } catch (err) {
+            console.warn("Multi-threaded Laya engine unavailable, falling back to single-threaded:", err && err.message ? err.message : err);
+          }
+        }
+        if (relaxed) {
           // Same engine built with fused multiply-add: about a third faster on the large voices.
           try {
             return await startLayaModule(base, version, "sakhiya_laya_wasm_relaxed");
@@ -262,10 +315,25 @@
     }
     if (!handle) throw new Error("Failed to parse Sakhiya Laya GGUF model");
 
+    try {
+      if (typeof mod._sl_set_threads === "function") {
+        const threads = (mod._isMt || (wasmBaseOrOpts && typeof wasmBaseOrOpts === "object" && Number.isInteger(wasmBaseOrOpts.threads)))
+          ? resolveLayaThreads(wasmBaseOrOpts)
+          : 1;
+        mod._sl_set_threads(handle, threads);
+      }
+    } catch (err) {
+      try { mod._sl_destroy(handle); } catch (_) {}
+      throw err;
+    }
+
     return {
       _isGGUF: true,
       _isLayaGGUF: true,
       _handle: handle,
+      getThreads() {
+        return handle && typeof mod._sl_get_threads === "function" ? mod._sl_get_threads(handle) : 1;
+      },
       get disposed() {
         return handle === 0;
       },
@@ -294,6 +362,7 @@
         const speed = Number.isFinite(opts.speed) ? opts.speed : 1.0;
         const pauseScale = Number.isFinite(opts.pauseScale) ? opts.pauseScale : 1.0;
         const pitchRange = Number.isFinite(opts.pitchRange) ? opts.pitchRange : 1.0;
+        const pitchShift = Number.isFinite(opts.pitchShift) ? opts.pitchShift : 0.0;
         const seed = (opts.seed >>> 0) || 42;
         const hidFrom = Number.isInteger(opts.hidFrom) ? opts.hidFrom : -1;
         const hidTo = Number.isInteger(opts.hidTo) ? opts.hidTo : -1;
@@ -308,7 +377,7 @@
           mod.HEAP32.set(str, pStr >> 2);
 
           const nSamp = mod._sl_synthesize_chunk(
-            handle, pTok, pStr, n, speed, pauseScale, pitchRange, seed, hidFrom, hidTo, hidLeast
+            handle, pTok, pStr, n, speed, pauseScale, pitchRange, seed, hidFrom, hidTo, hidLeast, pitchShift
           );
           if (nSamp < 0) throw new Error("Laya GGUF synthesis failed");
 
@@ -330,6 +399,86 @@
         } finally {
           if (pTok) mod._free(pTok);
           if (pStr) mod._free(pStr);
+        }
+      },
+      cancel() {
+        if (handle && typeof mod._sl_cancel === "function") {
+          mod._sl_cancel(handle);
+        }
+      },
+      startStream(opts) {
+        if (!handle) throw new Error("Laya GGUF session has been disposed");
+        if (typeof mod._sl_stream_start !== "function") {
+          throw new Error("Laya WASM module does not export _sl_stream_start");
+        }
+        if (!opts || !opts.tokens) throw new RangeError('Laya GGUF "tokens" is required');
+        const tok = toInt32(opts.tokens);
+        const n = tok.length;
+        if (n <= 0) throw new RangeError('Laya GGUF "tokens" must be non-empty');
+        const str = opts.stress ? toInt32(opts.stress) : new Int32Array(n);
+        assertLengthMatch("stress", str, n);
+
+        const speed = Number.isFinite(opts.speed) ? opts.speed : 1.0;
+        const pauseScale = Number.isFinite(opts.pauseScale) ? opts.pauseScale : 1.0;
+        const pitchRange = Number.isFinite(opts.pitchRange) ? opts.pitchRange : 1.0;
+        const seed = (opts.seed >>> 0) || 42;
+        const hidFrom = Number.isInteger(opts.hidFrom) ? opts.hidFrom : -1;
+        const hidTo = Number.isInteger(opts.hidTo) ? opts.hidTo : -1;
+        const hidLeast = Number.isInteger(opts.hidLeast) ? opts.hidLeast : 0;
+        const raw = opts.raw ? 1 : 0;
+        const clearSpeech = opts.clearSpeech ? 1 : 0;
+
+        const byteLen = n * 4;
+        let pTok = 0, pStr = 0;
+        try {
+          pTok = allocChecked(mod, byteLen, "tokens");
+          pStr = allocChecked(mod, byteLen, "stress");
+          mod.HEAP32.set(tok, pTok >> 2);
+          mod.HEAP32.set(str, pStr >> 2);
+
+          const totalSamples = mod._sl_stream_start(
+            handle, pTok, pStr, n, speed, pauseScale, pitchRange, seed,
+            hidFrom, hidTo, hidLeast, raw, clearSpeech
+          );
+          if (totalSamples < 0) throw new Error("Laya GGUF stream start failed");
+
+          const dLen = mod._sl_get_durations_len(handle);
+          const dPtr = mod._sl_get_durations_ptr(handle);
+          const durations = new Int32Array(dLen);
+          if (dLen > 0 && dPtr) durations.set(mod.HEAP32.subarray(dPtr >> 2, (dPtr >> 2) + dLen));
+
+          const hLen = mod._sl_get_hiss_len(handle);
+          const hPtr = mod._sl_get_hiss_ptr(handle);
+          const hiss = new Uint8Array(hLen);
+          if (hLen > 0 && hPtr) hiss.set(mod.HEAPU8.subarray(hPtr, hPtr + hLen));
+
+          return { totalSamples, durations, hiss };
+        } finally {
+          if (pTok) mod._free(pTok);
+          if (pStr) mod._free(pStr);
+        }
+      },
+      readPcm16(maxSamples) {
+        if (!handle) throw new Error("Laya GGUF session has been disposed");
+        if (typeof mod._sl_stream_read_pcm16 !== "function") {
+          throw new Error("Laya WASM module does not export _sl_stream_read_pcm16");
+        }
+        if (!mod.HEAP16) {
+          throw new Error("Laya WASM module does not export HEAP16");
+        }
+        if (!Number.isInteger(maxSamples) || maxSamples <= 0) {
+          throw new RangeError('Laya GGUF readPcm16 "maxSamples" must be a positive integer');
+        }
+        let pOut = 0;
+        try {
+          pOut = allocChecked(mod, maxSamples * 2, "readPcm16 output");
+          const n = mod._sl_stream_read_pcm16(handle, pOut, maxSamples);
+          if (n <= 0) return new Int16Array(0);
+          const out = new Int16Array(n);
+          out.set(mod.HEAP16.subarray(pOut >> 1, (pOut >> 1) + n));
+          return out;
+        } finally {
+          if (pOut) mod._free(pOut);
         }
       },
       encode(opts) {
@@ -379,6 +528,7 @@
         assertLengthMatch("expandedHidden", eh, T * C);
         assertLengthMatch("frameFeat", ff, T * 3);
         const pr = Number.isFinite(opts.pitchRange) ? opts.pitchRange : 1.0;
+        const ps = Number.isFinite(opts.pitchShift) ? opts.pitchShift : 0.0;
         let pEh = 0, pFf = 0, pVm = 0;
         try {
           pEh = allocChecked(mod, eh.length * 4, "expandedHidden");
@@ -387,7 +537,7 @@
           mod.HEAPF32.set(eh, pEh >> 2);
           mod.HEAPF32.set(ff, pFf >> 2);
           mod.HEAPF32.set(vm, pVm >> 2);
-          const ret = mod._sl_decode(handle, pEh, pFf, pVm, T, pr);
+          const ret = mod._sl_decode(handle, pEh, pFf, pVm, T, pr, ps);
           if (ret < 0) throw new Error("Laya GGUF decode failed");
           const hw = mod._sl_get_hw(handle), nw = mod._sl_get_nw(handle);
           const hOut = new Float32Array(T * hw);
@@ -452,6 +602,7 @@
         const doRoomTone = opts && opts.roomTone ? 1 : 0;
         const isLong = opts && opts.isLong ? 1 : 0;
         const doClearSpeech = opts && opts.clearSpeech ? 1 : 0;
+        const doDeess = opts && opts.deess ? 1 : 0;
 
         let pWav = 0, pHiss = 0;
         try {
@@ -463,10 +614,15 @@
           if (pHiss) {
             mod.HEAP32.set(flatHiss, pHiss >> 2);
           }
-          const rc = mod._sl_master_audio(
-            pWav, n, sr, pHiss, nHissRanges,
-            doLevel, doCleanFloor, doRoomTone, isLong, doClearSpeech
-          );
+          const rc = mod._sl_master_audio.length >= 11
+            ? mod._sl_master_audio(
+                pWav, n, sr, pHiss, nHissRanges,
+                doLevel, doCleanFloor, doRoomTone, isLong, doClearSpeech, doDeess
+              )
+            : mod._sl_master_audio(
+                pWav, n, sr, pHiss, nHissRanges,
+                doLevel, doCleanFloor, doRoomTone, isLong, doClearSpeech
+              );
           if (rc !== 0) throw new Error("Laya GGUF masterAudio failed");
           wav.set(mod.HEAPF32.subarray(pWav >> 2, (pWav >> 2) + n));
           return wav;
@@ -482,5 +638,5 @@
     return getModule(wasmBaseOrOpts, versionArg);
   }
 
-  root.SakhiyaGGUF = { createSession, getModule, preload, createLayaSession, getLayaModule, preloadLaya, hasRelaxedSimd };
+  root.SakhiyaGGUF = { createSession, getModule, preload, createLayaSession, getLayaModule, preloadLaya, hasRelaxedSimd, hasWasmThreads };
 })(typeof self !== "undefined" ? self : globalThis);

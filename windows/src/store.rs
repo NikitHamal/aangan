@@ -19,7 +19,7 @@ pub fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
 pub enum Look { Auto, Light, Dark }
 
 /// The choices of the reader.
-pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub slow: bool, pub notify: bool, pub voice: String, pub model: String, pub ready: bool }
+pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub slow: bool, pub notify: bool, pub voice: String, pub voice_model: String, pub model: String, pub ready: bool }
 
 impl State {
     pub fn load(dir: &Path) -> State {
@@ -27,10 +27,10 @@ impl State {
         let v: Value = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let text = |k: &str, or: &str| v[k].as_str().unwrap_or(or).to_string();
         set_english(v["app"] == "en");
-        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, voice: text("voice", "Leda"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
+        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, voice: text("voice", "Leda"), voice_model: text("voice_model", "voice"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
     }
     pub fn save(&self) {
-        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "voice": self.voice, "model": self.model, "ready": self.ready});
+        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "voice": self.voice, "voice_model": self.voice_model, "model": self.model, "ready": self.ready});
         let _ = write(&self.file, v.to_string().as_bytes());
     }
 }

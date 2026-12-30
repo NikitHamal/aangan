@@ -30,10 +30,7 @@ export default async function pages({ go }) {
     const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
     const box = sheet(t('bring.link'), form); input.focus();
   };
-  const write = () => {
-    let body = '', field;
-    const box = sheet(t('bring.text'), el('div', { class: 'form' }, field = writing('', x => { body = x; }, { rows: 6 }), button(t('bring.read'), async () => { if (!body.trim()) return; const doc = await bring.text('', body); box.close(); go('page/' + doc.id); }, { kind: 'gold' })));
-  };
+  const write = () => go('write');
   const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));
   const ways = el('div', { class: 'bring' }, big, [['file', 'bring.file', file], ['link', 'bring.link', link], ['write', 'bring.text', write]].map(([i, k, f]) => el('button', { type: 'button', onclick: f }, icon(i), el('span', {}, t(k)))));
 

@@ -76,24 +76,11 @@ pub async fn need(key: &str, patient: bool) -> bool {
     on(|a| a.tools.has(key)) || patient && on(|a| a.works.find("download", key).is_some()) && work::download(key).await
 }
 
-/// Lets the reader choose how to translate, the first time.
-pub async fn can_translate(from: &str, patient: bool) -> bool {
+/// Translates directly on tap: uses on-device model if installed, otherwise enables online translation immediately.
+pub async fn can_translate(from: &str, _patient: bool) -> bool {
     if on(|a| translate::way(a, from)).is_some() { return true }
-    let key = translate::tool(from);
-    let (tell, told) = once::<()>();
-    let choice = Rc::new(Cell::new(0));
-    let c = choice.clone();
-    on(|a| a.show(t("tr.title"), move |_| tell.tell(()), move |a| {
-        let p = a.p;
-        let size = a.tools.tool(key).map_or(String::new(), |t| size_text(t.size));
-        let offered = a.offers(key);
-        let mut way = |n: i32, mark: &'static str, name: String, about: String, fill: Color, ink: Color| { let c = c.clone(); col(8.0, vec![icon(mark, ink, 24.0), text(name, NAME.at(18.0, 1.4), ink), text(about, SMALL, ink)]).full().pad(20.0, 20.0).fill(fill, 22.0).on(&mut a.ui, id(("way", n)), move |a| { c.set(n); a.close() }) };
-        let mut both = vec![way(2, "link", t("tr.net"), t("tr.net.text"), p.surface, p.ink)];
-        if offered { both.insert(0, way(1, "download", t("tr.device"), tf("tr.device.text", &[("size", size)]), p.indigo.fill, p.indigo.ink)); }
-        vec![if a.ui.wide() { row(12.0, both.into_iter().map(El::grow).collect()).align(Side::Start).full() } else { col(12.0, both).full() }]
-    }));
-    told.await;
-    match choice.get() { 1 => need(key, patient).await, 2 => { on(|a| { a.state.online = true; a.state.save() }); true } _ => false }
+    on(|a| { a.state.online = true; a.state.save() });
+    true
 }
 
 /// Plays a sound and tells which word is being said.
@@ -103,12 +90,12 @@ pub async fn play(s: Speech, word: &dyn Fn(usize)) {
     while let Some(at) = p.at() { let n = s.marks.iter().filter(|m| i64::from(**m) <= at).count().saturating_sub(1); if n != last { last = n; word(n) } sleep(16.0).await }
 }
 /// Says a word or a line, after asking for the voice when it is not here yet.
-pub async fn say_it(s: &str) { if !need("voice", false).await { return } let l = lang_of(s).await; if let Ok(s) = tools::say(s, &l, 1.0).await { play(s, &|_| {}).await } }
+pub async fn say_it(s: &str) { let v = on(tools::active_voice); if !need(v, false).await { return } let l = lang_of(s).await; if let Ok(s) = tools::say(s, &l, 1.0).await { play(s, &|_| {}).await } }
 
 /// The box in which text is written: Nepali with Roman letters, or by voice.
 #[derive(Default)] pub struct Writing { roman: Cell<bool>, choices: RefCell<Vec<String>>, /** where words that are being turned into Nepali begin */ waiting: RefCell<Vec<Rc<Cell<usize>>>>, mic: RefCell<Option<Mic>>, busy: Cell<bool>, turn: Cell<u64> }
 impl Drop for Writing { fn drop(&mut self) { if let Some(m) = &*self.mic.borrow() { m.stop() } } }
-#[derive(Default)] pub struct Box1 { pub first: String, pub line: bool, pub low: bool, pub before: Vec<El>, pub after: Vec<El>, pub enter: Option<Act> }
+#[derive(Default)] pub struct Box1 { pub first: String, pub line: bool, pub low: bool, pub full: bool, pub before: Vec<El>, pub after: Vec<El>, pub enter: Option<Act> }
 
 fn letters(c: char) -> bool { c.is_ascii_alphabetic() || c == '\'' }
 /// The Roman word that is being typed: where it begins.
@@ -174,13 +161,15 @@ impl App {
         let p = self.p;
         let f: Told1 = Rc::new(f);
         let w = self.writings.entry(name).or_default().clone();
-        let (g, line, low) = (f.clone(), b.line, b.low);
+        let (g, line, low, full) = (f.clone(), b.line, b.low, b.full);
         let size = if line { 17.0 } else { 20.0 };
-        let field = self.field(name, Field { name: label.clone(), hint: label, first: b.first, multi: !line, style: BODY.at(size, 1.6), least: if line || low { 52.0 } else { 112.0 }, most: if low { 180.0 } else { 420.0 }, enter: b.enter, ..Field::default() }, move |a, s| typed(a, name, s, &g));
+        let field = self.field(name, Field { name: label.clone(), hint: label, first: b.first, multi: !line, style: BODY.at(size, 1.6), least: if full { 240.0 } else if line || low { 52.0 } else { 112.0 }, most: if full { 900.0 } else if low { 180.0 } else { 420.0 }, enter: b.enter, ..Field::default() }, move |a, s| typed(a, name, s, &g));
         let mut chips = vec![];
         for (i, c) in w.choices.borrow().iter().enumerate() {
             let (w, f, c2) = (w.clone(), f.clone(), c.clone());
-            chips.push(stack(vec![text(c.clone(), BODY, p.translit.ink)]).mid().least(0.0, 44.0).pad(14.0, 8.0).fill(p.translit.fill, 12.0).on(&mut self.ui, id((name, "choice", i)), move |a| {
+            let mut chip = stack(vec![text(c.clone(), BODY, p.translit.ink)]).mid().least(0.0, 44.0).pad(14.0, 8.0).fill(p.translit.fill, 12.0);
+            if i == 0 { chip = chip.border(1.5, p.translit.ink); }
+            chips.push(chip.on(&mut self.ui, id((name, "choice", i)), move |a| {
                 let e = &a.ui.edits[&name];
                 let head = e.text[..e.caret].to_string();
                 if let Some(n) = tail(&head) { let now = if line { c2.clone() } else { format!("{c2} ") }; put(a, name, &w, n, &head[n..], &now, &f) }
@@ -205,7 +194,8 @@ impl App {
         foot.push(flow(6.0, 6.0, chips).grow());
         foot.push(roman); foot.push(mic);
         foot.extend(b.after);
-        col(8.0, vec![field, row(10.0, foot).align(Side::Start).full()]).full()
+        let bar = row(10.0, foot).align(Side::Start).full();
+        col(8.0, if full { vec![bar, field] } else { vec![field, bar] }).full()
     }
 }
 

@@ -30,13 +30,13 @@ const drop = j => { const i = all.indexOf(j); if (i >= 0) all.splice(i, 1); };
 function add(job, work) {
   const id = job.kind + ':' + job.of;
   for (let i = all.length - 1; i >= 0; i--) if (all[i].id === id && all[i].state === 'failed') all.splice(i, 1);
-  const j = { done: 0, total: 1, state: 'waiting', reason: null, ...job, id };
+  const j = { done: 0, total: 1, state: 'waiting', reason: null, abort: new AbortController(), ...job, id };
   /** Waits here while the job is paused. Ends the work when it was cancelled. */
   j.gate = async () => { while (j.state === 'paused') await new Promise(r => { j.go = r; }); if (j.state === 'cancelled') throw new Cancelled(); };
   j.pause = () => { if (j.state === 'running' || j.state === 'waiting') { j.was = j.state; j.state = 'paused'; tell(); } };
   j.resume = () => { if (j.state === 'paused') { j.state = j.was; j.go?.(); tell(); } };
   j.dismiss = () => { if (j.state === 'failed') { drop(j); tell(); } };
-  j.cancel = () => { if (j.state === 'failed') return j.dismiss(); j.state = 'cancelled'; j.go?.(); drop(j); tell(); };
+  j.cancel = () => { if (j.state === 'failed') return j.dismiss(); j.state = 'cancelled'; j.abort.abort(); j.go?.(); drop(j); tell(); };
   j.step = (done, total = j.total) => { j.done = done; j.total = total; tell(); };
   const run = async () => {
     try {
@@ -56,7 +56,7 @@ function add(job, work) {
   };
   const lane = job.kind === 'download' ? null : 'work';
   const enqueue = () => { j.end = lane ? (busy = busy.then(run, run)) : run(); j.end.catch(() => {}); };
-  j.retry = () => { if (j.state !== 'failed') return; j.state = 'waiting'; j.done = 0; j.reason = null; tell(); enqueue(); };
+  j.retry = () => { if (j.state !== 'failed') return; j.state = 'waiting'; j.done = 0; j.reason = null; j.abort = new AbortController(); tell(); enqueue(); };
   all.push(j); tell();
   enqueue();
   return j;
@@ -95,7 +95,7 @@ export function translateAll(doc) {
       if (!docs.find(doc.id)) return;
       if (!await bring.read(doc, k)) throw new Error('no page reader');
       const todo = p.paras.filter(x => !x.tr);
-      for (const [i, x] of todo.entries()) { await j.gate(); if (await way(langOf(x.t))) { const r = await translate(x.t, langOf(x.t)); x.tr = r.text; x.by = r.by; } j.step(k + (i + 1) / todo.length); }
+      for (const [i, x] of todo.entries()) { await j.gate(); if (await way(langOf(x.t))) { const r = await translate(x.t, langOf(x.t), undefined, j.abort.signal); x.tr = r.text; x.by = r.by; } j.step(k + (i + 1) / todo.length); }
       j.step(k + 1);
       await docs.save(doc);
     }
