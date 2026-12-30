@@ -68,7 +68,7 @@ private fun tidyWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int
     for (step in 0..10) {
         val w = most - most * step / 40
         val l = m.measure(text, style, constraints = Constraints(maxWidth = w - w / 60)); val last = l.lineCount - 1
-        if (last < 1 || l.getLineRight(last) - l.getLineLeft(last) >= most * .28f) return w
+        if (last < 1 || l.getLineRight(last) - l.getLineLeft(last) >= most * .22f) return w
     }
     return most
 }
