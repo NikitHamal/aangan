@@ -39,7 +39,7 @@ function practise(go) {
   const show = () => {
     const w = round[at];
     if (!w) { body.replaceChildren(el('h1', {}, t('words.over')), button(t('done'), () => go('words', true), { kind: 'gold' })); return; }
-    [...dots.children].forEach((d, i) => d.toggleAttribute('data-on', i === at));
+    dots.children[at].dataset.on = '';
     let answered = false;  // a quick second tap must not answer for the next word
     const answer = async right => { if (answered) return; answered = true; await saved.answer(w.word, right); dots.children[at].dataset.on = right ? 'yes' : 'later'; at++; show(); };
     const back = el('div', { class: 'back', hidden: true }, el('p', { class: 'means' }, w.means), w.sentence && el('p', { class: 'lead', lang: w.lang }, w.sentence), el('div', { class: 'actions' }, button(t('words.no'), () => answer(false)), button(t('words.yes'), () => answer(true), { kind: 'gold' })));
