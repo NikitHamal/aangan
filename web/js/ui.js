@@ -1,5 +1,7 @@
 // Small pieces every screen uses. They match ui.kt on Android and ui.rs on Windows by name and by behaviour.
-import { t } from './state.js';
+import { state, t } from './state.js';
+
+let fieldSeq = 0;
 
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -39,6 +41,13 @@ export const button = (label, onclick, { kind = 'plain', icon: i, ...rest } = {}
 export const iconButton = (i, label, onclick, rest = {}) =>
   el('button', { type: 'button', class: 'icon-button', 'aria-label': label, title: label, onclick, ...rest }, icon(i));
 
+/** Labeled form field with explicit label[for] -> input[id] binding. */
+export function field(label, input, { id, note } = {}) {
+  const fid = id || input.id || ('f-' + ++fieldSeq);
+  input.id = fid;
+  return el('div', { class: 'field' }, el('label', { for: fid }, label), input, note && el('p', { class: 'fine' }, note));
+}
+
 /** One choice out of a few. The chosen one is filled and rounder. */
 export function choice(options, chosen, onpick, { label, kind = 'segments' } = {}) {
   const group = el('div', { class: kind, role: 'radiogroup', 'aria-label': label });
@@ -58,29 +67,91 @@ export function choice(options, chosen, onpick, { label, kind = 'segments' } = {
   return group;
 }
 
-export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+export const calm = () => !!state.calm || matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const ease = 'cubic-bezier(.2,.8,.2,1)';
 export const move = (node, frames, ms = 450, options = {}) => (calm() || !node.animate ? { finished: Promise.resolve() } : node.animate(frames, { duration: ms, easing: ease, fill: 'both', ...options }));
 /** Lets children come in one after the other. */
 export const stagger = (nodes, ms = 40) => [...nodes].forEach((n, i) => move(n, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 500, { delay: Math.min(i, 12) * ms, fill: 'backwards' }));
 
+/** Guard for Alt+Shift keyboard shortcuts (WCAG 2.1.4). */
+export function isShortcut(e, key) {
+  if (!e || e.isComposing || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return false;
+  if (e.target?.closest?.('input,textarea,select,[contenteditable="true"],dialog')) return false;
+  return (e.code === key || e.key.toLowerCase() === key.toLowerCase());
+}
+
+/** Moves focus reliably to a dynamic target without jumping scroll unexpectedly. */
+export function moveFocus(node) {
+  if (!node || typeof node.focus !== 'function') return;
+  if (!node.hasAttribute?.('tabindex') && !/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(node.tagName || '')) node.setAttribute('tabindex', '-1');
+  requestAnimationFrame(() => { if (node.isConnected) node.focus({ preventScroll: true }); });
+}
+
+let livePolite, liveAssertive;
+function ensureLive() {
+  if (!livePolite && typeof document !== 'undefined' && document.body) {
+    livePolite = el('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+    liveAssertive = el('div', { class: 'sr-only', role: 'alert', 'aria-live': 'assertive', 'aria-atomic': 'true' });
+    document.body.append(livePolite, liveAssertive);
+  }
+}
+/** Announces a status message via persistent polite/assertive live regions. */
+export function announce(text, assertive = false) {
+  ensureLive();
+  const region = assertive ? liveAssertive : livePolite;
+  if (!region) return;
+  region.textContent = '';
+  requestAnimationFrame(() => { region.textContent = text; });
+}
+
 let note;
 /** A short message at the bottom of the screen. */
-export function say(text) {
+export function say(text, assertive = false) {
+  announce(text, assertive);
   note?.remove();
-  const me = note = el('div', { class: 'note', role: 'status' }, text);
+  const me = note = el('div', { class: 'note', 'aria-hidden': 'true' }, text);
   document.body.append(me);
   move(me, [{ opacity: 0, transform: 'translate(-50%,20px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], 350);
   setTimeout(() => me.remove(), 5000);
 }
 
-/** A panel over the page. Resolves when it closes. */
+/** Updates a progressbar element with WCAG 4.1.2 value attributes. */
+export function setProgress(node, fraction, label) {
+  if (!node) return;
+  const pct = Math.max(0, Math.min(100, Math.round((fraction || 0) * 100)));
+  node.setAttribute('role', 'progressbar');
+  node.setAttribute('aria-valuemin', '0');
+  node.setAttribute('aria-valuemax', '100');
+  node.setAttribute('aria-valuenow', String(pct));
+  if (label) node.setAttribute('aria-label', label);
+  node.style.setProperty('--part', fraction || 0);
+}
+
+/** Shared accessible hotspot overlay button for scanned pages (>=24px target). */
+export function hotspot(box, w, h, label, onclick) {
+  return el('button', {
+    type: 'button',
+    class: 'hotspot',
+    'aria-label': label,
+    style: { left: box[0] / w * 100 + '%', top: box[1] / h * 100 + '%', width: box[2] / w * 100 + '%', height: box[3] / h * 100 + '%' },
+    onclick,
+  });
+}
+
+/** A panel over the page. Focuses its primary input on open and restores opener focus on close. */
 export function sheet(title, ...content) {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const box = el('dialog', { class: 'sheet', 'aria-label': title }, el('header', {}, el('h2', {}, title), iconButton('close', t('close'), () => box.close())), ...content);
   box.addEventListener('click', e => { if (e.target === box) box.close(); });
   document.body.append(box);
   box.showModal ? box.showModal() : box.setAttribute('open', '');
-  box.done = new Promise(r => box.addEventListener('close', () => { box.remove(); r(); }));
+  const primary = box.querySelector('input:not([type=hidden]),textarea');
+  if (primary) primary.focus();
+  box.done = new Promise(r => box.addEventListener('close', () => {
+    box.remove();
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    r();
+  }));
   return box;
 }
 

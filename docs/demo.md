@@ -15,13 +15,13 @@ Open the landing page (`https://nikithamal.github.io/aangan/`) or the web app (`
 
 ## Full walkthrough with on-device models
 
-For live scanning, full dictionary lookup, and on-device translation, open Settings once with internet and download the page reader, voice, dictionary, and Nepali-to-English translator.
+For live scanning, voice read-aloud, speech listening, and full dictionary lookup, open Settings once with internet and download the page reader, your preferred Sakhiya voice (1 MB Lite or 5 MB Laya Bi), and dictionary.
 
 1. **Scan.** Tap Scan pages and hold the phone over a textbook page. It is found, straightened and taken without a tap.
 2. **Listen.** Tap Listen. Each word lights as it is said, and its paragraph lights on the photo.
 3. **Tap a word.** Its meaning opens. Save it.
-4. **Translate.** The English comes under each paragraph. On the phone this needs internet and asks first; in the web app, with the translator downloaded, it also works without.
+4. **Translate in one tap.** Tap Translate and the app auto-detects Nepali or English and places the translation under each paragraph via MyMemory—no 400 MB model download needed.
 5. **Read aloud.** Tap Read aloud and read the first sentence. The words it heard turn green.
 6. **Bring a PDF** of a government textbook, open the menu and choose Translate everything. Leave the page. The work goes on above every screen, and can be paused.
-7. **Words.** Type `ghar` with Roman on. Then practise the word you saved.
-8. **Call Habre**, if a key is set up and there is internet. Ask him in Nepali to explain the page. He opens it, points at the words and draws on the board. Leave the call screen: he stays with you.
+7. **Write & Words.** Open the dedicated full-screen Write / Note screen and type `ghar` with Roman transliteration on. Then practise saved words in Words.
+8. **Call Habre**, if a key is set up and there is internet. He speaks Nepali first by default (switching to another language if asked), opens your page, points at the words and draws on the board. Leave the call screen: he stays with you.
