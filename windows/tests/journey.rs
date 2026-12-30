@@ -94,7 +94,7 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("page.menu")); k.rest(200); k.shot("07-menu"); k.tap(&t("page.export")); assert!(fs::read_to_string(k.dir.join("saved.txt")).unwrap().contains("[Ask about the clouds]"));
     k.tap(&t("page.menu")); k.tap(&t("page.rename")); k.write(" 2"); k.key(Key::Enter); assert!(r.doc.name().ends_with(" 2"), "{}", r.doc.name());
     r.correct(&mut k.app, 0); k.rest(300); k.app.ui.focus = Some(id("correct")); k.frame(); k.write("!"); k.tap(&t("save")); let d = r.doc.clone(); k.wait("the corrected line", move |_| d.at(0).paras()[0].text.ends_with('!'));
-    k.app.close(); k.tap(&t("page.translate")); k.wait("the choice", |a| a.sheet() > 0); k.shot("08-translate"); k.key(Key::Escape); k.wait("no translation", |a| !a.state.both);
+    k.app.close(); k.tap(&t("page.translate")); k.wait("online enabled", |a| a.state.both && a.state.online && a.sheet() == 0); k.shot("08-translate"); k.tap(&t("page.translate")); k.wait("no translation", |a| !a.state.both);
     k.tap(&t("close")); k.shot("09-pages");
     // Text and a link
     k.tap(&t("bring.text")); k.rest(300); k.write("The hen sits in the yard."); k.shot("10-text"); k.tap(&t("bring.read")); k.wait("the text", |a| a.page().is_some_and(|p| p.settled() && p.doc.from == "text")); k.shot("11-text"); k.key(Key::Escape);
