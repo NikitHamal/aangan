@@ -4,7 +4,8 @@ import * as bring from '../bring.js';
 
 import { button, choice, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
 import { filterDocs } from '../../engine/shared/page.js';
-import { t } from '../state.js';
+import { set, state, t } from '../state.js';
+import { loadSamples, openSample } from '../samples.js';
 import { writing } from '../writing.js';
 
 const pick = (accept, multiple) => new Promise(done => el('input', { type: 'file', accept, multiple, onchange: e => done([...e.target.files]) }).click());
@@ -17,6 +18,7 @@ export async function openFile(file, go) {
 
 export default async function pages({ go }) {
   const here = docs.list();
+  const sampleData = await loadSamples().catch(() => ({ pages: [] }));
   const camera = async () => {
     if (navigator.mediaDevices?.getUserMedia && isSecureContext) return go('scan');
     const files = await pick('image/*', true), doc = files.length && await busy(() => bring.photos(files), big);
@@ -35,6 +37,26 @@ export default async function pages({ go }) {
   };
   const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));
   const ways = el('div', { class: 'bring' }, big, [['file', 'bring.file', file], ['link', 'bring.link', link], ['write', 'bring.text', write]].map(([i, k, f]) => el('button', { type: 'button', onclick: f }, icon(i), el('span', {}, t(k)))));
+
+  const openDemo = async sampleId => {
+    const doc = await openSample(sampleId);
+    set({ both: true });
+    go('page/' + doc.id);
+  };
+  const demoCards = (sampleData.pages || []).map(p => el('button', {
+    type: 'button',
+    class: 'demo-card',
+    'data-sample': p.id,
+    onclick: () => openDemo(p.id),
+  },
+    el('small', {}, p.subject?.[state.app] || p.subject?.en || ''),
+    el('strong', { lang: 'ne' }, p.title),
+    el('span', {}, p.titleEn),
+  ));
+  const demoSection = demoCards.length ? el('section', { class: 'demo-shelf', 'aria-label': t('demo.pick') },
+    el('div', { class: 'demo-head' }, el('h2', {}, t('demo.try')), el('p', { class: 'fine' }, t('demo.note'))),
+    el('div', { class: 'demo-grid' }, demoCards),
+  ) : null;
 
   const cards = new Map(here.map(d => {
     const face = el('div', { class: 'thumb' }, icon({ pdf: 'file', link: 'link', text: 'write' }[d.from] || 'camera'));
@@ -63,7 +85,7 @@ export default async function pages({ go }) {
     render();
     library = el('div', { class: 'library' }, field, el('div', { class: 'library-bar' }, chips, sortCtrl), grid, empty);
   }
-  const view = el('div', { class: 'page' }, el('header', { class: 'top' }, el('h1', {}, t('nav.pages'))), ways, library);
+  const view = el('div', { class: 'page' }, el('header', { class: 'top' }, el('h1', {}, t('nav.pages'))), ways, demoSection, library);
   // Files can also be dropped or pasted anywhere on this screen
   const over = e => e.preventDefault(), drop = e => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) busy(() => openFile(f, go), big); };
   const paste = async e => { if (e.target.closest?.('input,textarea')) return; const f = e.clipboardData?.files?.[0], s = e.clipboardData?.getData('text').trim(); if (f) busy(() => openFile(f, go), big); else if (/^https?:\/\/\S+$/.test(s)) { const d = await busy(() => bring.link(s), big); if (d) go('page/' + d.id); } else if (s) go('page/' + (await bring.text('', s)).id); };
