@@ -56,12 +56,6 @@ export function choice(options, chosen, onpick, { label, kind = 'segments' } = {
   return group;
 }
 
-/** The four steps from home language to school language, drawn as two bars that trade places. */
-export function bridge(step, onpick) {
-  const bars = n => () => el('span', { class: 'bars s' + n }, el('i'), el('i'));
-  return choice([1, 2, 3, 4].map(n => ({ value: n, name: t('step.' + n), view: bars(n) })), step, onpick, { label: t('bridge.title'), kind: 'segments bridge' });
-}
-
 export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const ease = 'cubic-bezier(.2,.8,.2,1)';
 export const move = (node, frames, ms = 450, options = {}) => (calm() || !node.animate ? { finished: Promise.resolve() } : node.animate(frames, { duration: ms, easing: ease, fill: 'both', ...options }));

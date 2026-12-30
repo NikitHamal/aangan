@@ -57,7 +57,6 @@ object Type {
     val title = style(34.0, 1.25, FontWeight.Light, -.03)
     val wideTitle = style(46.0, 1.22, FontWeight.Light, -.035)
     val head = style(26.0, 1.28, FontWeight.Light, -.025)
-    val asked = style(24.0, 1.45, FontWeight.Light)
     val body = style(17.0, 1.55)
     val name = style(17.0, 1.4, FontWeight.Medium)
     val small = style(15.0, 1.45)

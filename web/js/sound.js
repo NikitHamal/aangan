@@ -29,7 +29,6 @@ export function playSpeech({ wav, rate, marks }, onWord) {
     if (w !== last) onWord?.(last = w);
   });
 }
-export const playFile = async bytes => start(await new Promise((ok, no) => context().decodeAudioData(bytes.slice(0), ok, no)));
 
 /** Hears when somebody has finished: true after a pause that follows speech. Given how loud each moment is and how long. */
 export function ending() {
