@@ -60,9 +60,27 @@ export function chunks(paras) {
 }
 /** A name for a page without one: its first line that says something. */
 export const titleOf = paras => (paras.length ? short((paras.find(p => p.t.length > 8) || paras[0]).t) : '');
-/** What was heard of the words that were asked for. marks are the ear's 0 to 100 for each part; a word with a space inside has several. */
-export function matched(list, marks) {
+/** Which words were heard clearly. marks are the ear's 0 to 100 for each part; a word with a space inside has several. */
+export function scored(list, marks) {
   let at = 0;
-  const clear = list.map(w => { const from = at; at += w.split('\u00a0').length; return Math.max(0, ...marks.slice(from, at)) >= 60; });
+  return list.map(w => { const from = at; at += w.split('\u00a0').length; return Math.max(0, ...(marks || []).slice(from, at)) >= 60; });
+}
+/** What was heard of the words that were asked for. */
+export function matched(list, marks) {
+  const clear = scored(list, marks);
   return { clear: list.filter((_, i) => clear[i]).join(' '), not_clear: list.filter((_, i) => !clear[i]) };
 }
+/** A word stripped to its letters, combining marks and digits, for matching. */
+export const bare = s => String(s || '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
+/** Where a phrase sits in a paragraph's list of words: its starting index and length, or -1 if not found. */
+export function locate(list, phrase) {
+  const want = String(phrase || '').split(/\s+/).map(bare).filter(Boolean);
+  if (!want.length) return { at: -1, count: 0 };
+  const have = (list || []).map(bare);
+  const at = have.findIndex((_, k) => k + want.length <= have.length && want.every((w, j) => have[k + j] === w));
+  return { at, count: want.length };
+}
+/** The whole document as plain text, with translations under each paragraph when asked. */
+export const exportText = (pages, both = false) => (pages || []).map(p => (p.paras || []).map(x => x.t + (both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
+/** Whether a paragraph at index i looks like a heading. */
+export const isHeading = (text, i) => i < 2 && [...String(text || '')].length < 34 && !/[।?.]$/.test(String(text || ''));

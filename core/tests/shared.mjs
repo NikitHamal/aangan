@@ -20,7 +20,26 @@ assert.deepEqual(article(`<!doctype html><title>Site</title><meta property="og:t
 assert.equal(article('<p>Short'), null);
 const book = openWords(readFileSync(new URL('../../web/models/dict/words.tsv', import.meta.url), 'utf8'));
 for (const [w, m] of [['समुद्रको', 'sea'], ['घरहरूमा', 'house'], ['clouds', 'cloud']]) assert(JSON.stringify(book.look(w)).includes(m), w);
+assert.deepEqual(page.scored(['पानी', 'पर्छ\u00a0।', 'अब'], [90, 10, 70, 20]), [true, true, false]);
+assert.deepEqual(page.scored(['एक', 'दुई'], [60, 59]), [true, false]);
 assert.deepEqual(page.matched(['पानी', 'पर्छ\u00a0।', 'अब'], [90, 10, 70, 20]), { clear: 'पानी पर्छ\u00a0।', not_clear: ['अब'] });
+assert.equal(page.bare('पानी!'), 'पानी');
+assert.equal(page.bare('Cafe\u0301,'), 'cafe\u0301');
+assert.notEqual(page.bare('cafe\u0301'), page.bare('cafe'));
+assert.deepEqual(page.locate(['घामले', 'पानी', 'पर्छ\u00a0।', 'अब'], 'पानी पर्छ'), { at: 1, count: 2 });
+assert.deepEqual(page.locate(['At', 'the', 'Cafe\u0301,', 'now.'], 'cafe\u0301 now'), { at: 2, count: 2 });
+assert.deepEqual(page.locate(['At', 'the', 'cafe\u0301'], 'cafe'), { at: -1, count: 1 });
+assert.deepEqual(page.locate(['पानी', 'पर्छ'], '  ।  '), { at: -1, count: 0 });
+assert.equal(page.exportText([{ paras: [{ t: 'एक', tr: 'One' }, { t: 'दुई' }], note: 'याद' }, { paras: [{ t: 'तीन', tr: 'Three' }], note: '' }], false), 'एक\n\nदुई\n\n[याद]\n\n\nतीन');
+assert.equal(page.exportText([{ paras: [{ t: 'एक', tr: 'One' }, { t: 'दुई' }], note: 'याद' }, { paras: [{ t: 'तीन', tr: 'Three' }], note: '' }], true), 'एक\nOne\n\nदुई\n\n[याद]\n\n\nतीन\nThree');
+assert.equal(page.isHeading('पानी चक्र', 0), true);
+assert.equal(page.isHeading('पानी चक्र', 1), true);
+assert.equal(page.isHeading('पानी चक्र', 2), false);
+assert.equal(page.isHeading('a'.repeat(33), 0), true);
+assert.equal(page.isHeading('a'.repeat(34), 0), false);
+assert.equal(page.isHeading('पानी पर्छ।', 0), false);
+assert.equal(page.isHeading('किन?', 0), false);
+assert.equal(page.isHeading('End.', 0), false);
 { // Finding something to read
   const item = (title, link, date, about = '') => `<item><title>${title}</title>\n<link> ${link} </link><category><![CDATA[समाज]]></category><pubDate>${date}</pubDate><description><![CDATA[<p><img src="x">${about}</p>]]></description></item>`;
   const a = item('<![CDATA[विद्यालयमा नयाँ पुस्तकालय]]>', '<![CDATA[https://a.np/1?x=1&amp;y=2]]>', 'Tue, 29 Dec 2026 20:42:06 +0545', 'धनगढी । पुस्तक आए'), b = item('Snow &#038; roads', 'https://b.np/2', 'Tue, 29 Dec 2026 15:36:50 +0000'), c = item('Bad', 'javascript:alert(1)', '');

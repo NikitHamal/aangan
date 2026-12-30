@@ -208,6 +208,13 @@ impl Tools {
         let _ = tx.send(Box::new(move |m| tell.tell(match m { Ok(m) => job(m), Err(e) => Err(e.clone()) })));
         told
     }
+    /// Asks the shared scripts right now, waiting for the "mind" thread.
+    pub fn ask_now(&mut self, name: &'static str, given: Value) -> Value {
+        let g = given.to_string();
+        let (tx, rx) = mpsc::sync_channel(1);
+        let _ = self.call("mind", move |m| { let _ = tx.send(m.ask(name, &g)); Ok(()) });
+        rx.recv().ok().and_then(Result::ok).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
+    }
 }
 
 async fn run<T: Send + 'static>(id: &str, job: impl FnOnce(&Model) -> Result<T, String> + Send + 'static) -> Result<T, String> { on(|a| a.tools.call(id, job)).await.unwrap_or_else(|| Err("ended".into())) }

@@ -14,6 +14,8 @@ const know = {
   ...page, digits, phrases, plain, article, clean, places, found, front,
   /** A paragraph as the reader shows it: its sentences, each with its words. */
   read: text => page.sentences(text).map(s => ({ text: s, lang: page.langOf(s), words: page.words(s) })),
+  /** A paragraph as the reader lays it out: its sentences, language, and whether it is a heading. */
+  block: (text, i) => ({ sents: know.read(text), lang: page.langOf(text), head: page.isHeading(text, i) }),
   about: () => ({ live: teacher.LIVE, models: teacher.MODELS, socket: teacher.SOCKET, sound: teacher.sound('\n').split('\n'), frame: teacher.frame('\n').split('\n') }),
   /** Begins a call or an answer and gives its number; talk(number, what, ...) then feeds it. */
   begin: (kind, given) => { talks.set(++last, kind === 'call' ? teacher.makeCall(given) : teacher.makeAnswer(given)); return last; },

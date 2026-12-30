@@ -4,7 +4,7 @@ import * as bring from '../bring.js';
 import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
-import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
+import { exportText, isHeading, langOf, locate, scored, sentences, typed, words } from '../../engine/shared/page.js';
 import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
@@ -103,8 +103,7 @@ export default async function page({ id, extra, go, back }) {
       if (over) return;
       const again = button(t('again'), () => aloud(index), { icon: 'again' });
       if (!r?.text) return back2.replaceChildren(el('p', {}, t('ear.none')), again);
-      let at = 0;
-      const good = list.map(w => { const k = w.split('\u00a0').length; return Math.max(...r.heard.slice(at, (at += k)), 0) >= 60; }), right = good.filter(Boolean).length;
+      const good = scored(list, r.heard), right = good.filter(Boolean).length;
       s.spans.forEach((x, i) => setTimeout(() => x.classList.add(good[i] ? 'good' : 'soft'), calm() ? 0 : i * 60));
       back2.replaceChildren(el('p', {}, right === list.length ? t('ear.all') : t('ear.result', { n: right, total: list.length })), el('div', { class: 'actions' }, again, index + 1 < all.length && button(t('reader.nextsentence'), () => aloud(index + 1), { icon: 'mic' }), iconButton('close', t('close'), () => { back2.replaceChildren(); view.querySelectorAll('.good,.soft').forEach(x => x.classList.remove('good', 'soft')); })));
     };
@@ -147,7 +146,7 @@ export default async function page({ id, extra, go, back }) {
       const words2 = el('p', { lang: target(langOf(para.t)) });
       b.tr = el('div', { class: 'tr' }, iconButton('speaker', t('reader.listen'), () => speak(b.para.tr || words2.textContent)), words2);
       b.show = x => { words2.textContent = x; };
-      b.view = el('div', { class: 'para' + (para.t.length < 34 && !/[।?.]$/.test(para.t) && i < 2 ? ' head' : '') }, node, b.tr);
+      b.view = el('div', { class: 'para' + (isHeading(para.t, i) ? ' head' : '') }, node, b.tr);
       if (para.tr) b.show(para.tr);
       if (para.b) picture.firstChild?.append(b.box = el('i', { style: { left: para.b[0] / p.w * 100 + '%', top: para.b[1] / p.h * 100 + '%', width: para.b[2] / p.w * 100 + '%', height: para.b[3] / p.h * 100 + '%' }, onclick: () => { stop(); mark(b, b.sents[0]?.spans[0]); view.classList.remove('photo-first'); } }));
       blocks.push(b);
@@ -204,7 +203,7 @@ export default async function page({ id, extra, go, back }) {
   const drawText2 = () => { const at = text.scrollTop; picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation(); text.scrollTop = at; };
   const turn = way => { if (n + way < 0 || n + way >= doc.pages.length) return; n += way; history.replaceState(history.state, '', `#/page/${doc.id}/${n + 1}`); draw(); if (!calm()) move(text, [{ opacity: 0, transform: `translateX(${way * 30}px)` }, { opacity: 1, transform: 'none' }], 350); };
   const more = () => {
-    const out = () => doc.pages.map(p => (p.paras || []).map(x => x.t + (state.both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
+    const out = () => exportText(doc.pages, state.both);
     const work = (label, i, make) => el('button', { type: 'button', onclick: async () => { box.close(); if (doc.from !== 'pdf' && doc.pages.some(p => p.state !== 'read') && !await need('eye', true)) return; if (!await make()) say(t('job.nothing')); } }, icon(i), t(label));
     const box = sheet(bring.nameOf(doc), el('div', { class: 'menu' },
       site.teacher && el('button', { type: 'button', onclick: () => { box.close(); hands.app.ask(t('ask.page', { name: bring.nameOf(doc) })); } }, icon('teacher'), t('page.ask')),
@@ -235,11 +234,10 @@ export default async function page({ id, extra, go, back }) {
     doc, get n() { return n; }, get ready() { return ready; }, stop, redraw: () => { title.textContent = bring.nameOf(doc); if (now().state === 'read') drawText2(); },
     show(i, some) {
       stop(); view.classList.remove('photo-first'); view.querySelectorAll('.pointed').forEach(x => x.classList.remove('pointed'));
-      const b = blocks[i], spans = b.sents.flatMap(s => s.spans), bare = s => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase(), want = (some || '').split(/\s+/).map(bare).filter(Boolean), have = spans.map(x => bare(x.textContent));
-      const at = want.length ? have.findIndex((_, k) => want.every((w, j) => have[k + j] === w)) : -1;
+      const b = blocks[i], spans = b.sents.flatMap(s => s.spans), { at, count } = locate(spans.map(x => x.textContent), some);
       mark(b, spans[Math.max(0, at)]);
-      if (at < 0) { spans[0]?.classList.remove('now'); b.view.classList.add('pointed'); } else spans.slice(at, at + want.length).forEach(x => x.classList.add('now'));
-      return !want.length || at >= 0;
+      if (at < 0) { spans[0]?.classList.remove('now'); b.view.classList.add('pointed'); } else spans.slice(at, at + count).forEach(x => x.classList.add('now'));
+      return !count || at >= 0;
     },
     hear: (i, only) => { const from = blocks.slice(0, i).reduce((a, b) => a + b.sents.length, 0); return hear(from, only ? blocks[i].sents.length : false); },
     both: on => { set({ both: on }); return drawTranslation(); },

@@ -15,17 +15,18 @@ async fn blocks(paras: Vec<Rc<Para>>) -> Inside {
     let mut o = Inside::default();
     for (i, para) in paras.into_iter().enumerate() {
         let (mut text, from) = (String::new(), o.sents.len());
-        for s in ask("read", json!([para.text])).await.as_array().into_iter().flatten() {
+        let info = ask("block", json!([para.text, i])).await;
+        for s in info["sents"].as_array().into_iter().flatten() {
             let words = list(&s["words"]);
             let at = words.iter().map(|w| { if !text.is_empty() { text.push(' ') } let a = text.len(); text.push_str(w); (a, text.len()) }).collect();
             o.sents.push(Sent { text: s["text"].as_str().unwrap_or("").into(), lang: s["lang"].as_str().unwrap_or("ne").into(), words, at, block: i });
         }
-        let head = i < 2 && para.text.chars().count() < 34 && !para.text.ends_with(['।', '?', '.']);
-        o.blocks.push(Block { text, lang: lang_of(&para.text).await, sents: from..o.sents.len(), head, para });
+        let lang = info["lang"].as_str().unwrap_or("ne").into();
+        let head = info["head"].as_bool().unwrap_or(false);
+        o.blocks.push(Block { text, lang, sents: from..o.sents.len(), head, para });
     }
     o
 }
-fn bare(s: &str) -> String { s.chars().filter(|c| c.is_alphanumeric() || matches!(c, '\u{900}'..='\u{903}' | '\u{93A}'..='\u{94F}' | '\u{951}'..='\u{957}' | '\u{962}' | '\u{963}')).flat_map(char::to_lowercase).collect() }
 
 /// A page: what is on it, what is being heard, and what is being said.
 pub struct Reading {
@@ -109,14 +110,24 @@ impl Reading {
         told.await == Some(true)
     }
     /// Marks words of a paragraph, or the whole paragraph. False when the words are not in it.
-    pub fn show(&self, app: &mut App, i: usize, words: &str) -> bool {
-        self.stop(app); self.clean(); self.photo.set(false);
+    pub async fn show(&self, i: usize, words: &str) -> bool {
+        on(|a| self.stop(a)); self.clean(); self.photo.set(false);
         let all = self.inside();
         let Some(b) = all.blocks.get(i) else { return false };
-        let want: Vec<String> = words.split_whitespace().map(bare).filter(|w| !w.is_empty()).collect();
-        let have: Vec<((usize, usize), String)> = b.sents.clone().flat_map(|s| all.sents[s].words.iter().enumerate().map(move |(w, x)| ((s, w), bare(x)))).collect();
-        let at = if want.is_empty() { None } else { have.windows(want.len()).position(|w| w.iter().zip(&want).all(|(a, b)| a.1 == *b)) };
-        match at { Some(k) => { for x in &have[k..k + want.len()] { self.marks.borrow_mut().insert(x.0, Mark::Now); } true } None => { self.pointed.set(Some(i)); want.is_empty() } }
+        let have: Vec<(usize, usize)> = b.sents.clone().flat_map(|s| (0..all.sents[s].words.len()).map(move |w| (s, w))).collect();
+        let list: Vec<&str> = have.iter().map(|&(s, w)| all.sents[s].words[w].as_str()).collect();
+        let found = ask("locate", json!([list, words])).await;
+        let (at, count) = (found["at"].as_i64().unwrap_or(-1), found["count"].as_u64().unwrap_or(0) as usize);
+        let ok = if at >= 0 {
+            let at = at as usize;
+            if let Some(slice) = have.get(at..at + count) { for &k in slice { self.marks.borrow_mut().insert(k, Mark::Now); } }
+            true
+        } else {
+            self.pointed.set(Some(i));
+            count == 0
+        };
+        on(|a| a.ui.live = true);
+        ok
     }
 
     // Reading back
@@ -141,8 +152,7 @@ impl Reading {
             let heard = tools::follow(wave, s.words.join(" ").replace('\u{a0}', " ")).await.ok();
             me.marks.borrow_mut().clear();
             let Some(h) = heard.filter(|h| !h.text.is_empty()) else { me.result.set(Some((at, -1, s.words.len()))); return on(|a| a.ui.live = true) };
-            let mut k = 0;
-            let good: Vec<bool> = s.words.iter().map(|w| { let c = w.split('\u{a0}').count(); let top = (k..k + c).filter_map(|i| h.words.get(i)).max().copied().unwrap_or(0); k += c; top >= 60 }).collect();
+            let good: Vec<bool> = ask("scored", json!([s.words, h.words])).await.as_array().into_iter().flatten().map(|v| v.as_bool().unwrap_or(false)).collect();
             me.result.set(Some((at, good.iter().filter(|g| **g).count() as i32, good.len())));
             for (i, g) in good.into_iter().enumerate() { me.marks.borrow_mut().insert((at, i), if g { Mark::Good } else { Mark::Soft }); on(|a| a.ui.live = true); sleep(60.0).await }
         });
@@ -202,7 +212,13 @@ impl Reading {
         app.ui.focus = Some(id("note"));
     }
     /// The whole document as text, with what is shown under it.
-    fn out(&self, both: bool) -> String { self.doc.pages().iter().map(|p| { let s = p.paras().iter().map(|x| x.text.clone() + &x.tr().filter(|_| both).map_or(String::new(), |t| format!("\n{t}"))).collect::<Vec<_>>().join("\n\n"); let n = p.note.borrow(); if n.is_empty() { s } else { format!("{s}\n\n[{n}]") } }).collect::<Vec<_>>().join("\n\n\n") }
+    fn out(&self, app: &mut App, both: bool) -> String {
+        let pages: Vec<serde_json::Value> = self.doc.pages().iter().map(|p| {
+            let paras: Vec<serde_json::Value> = p.paras().iter().map(|x| json!({"t": x.text, "tr": x.tr()})).collect();
+            json!({"paras": paras, "note": *p.note.borrow()})
+        }).collect();
+        app.tools.ask_now("exportText", json!([pages, both])).as_str().unwrap_or("").into()
+    }
     fn long(&self, app: &mut App, translate: bool) { let d = self.doc.clone(); app.go_on(async move { if hand::whole(&d, translate).await == Some(false) { on(|a| a.say(t("job.nothing"))) } }); }
     fn rename(&self, app: &mut App) {
         let d = self.doc.clone();
@@ -226,12 +242,12 @@ impl Reading {
             if d.count() > 1 && d.pages().iter().any(|p| !p.read.get()) { let r = m(); l.push(a.menu("text", t("page.readall"), ink, move |a| { a.close(); r.long(a, false) })) }
             if d.count() > 1 { let r = m(); l.push(a.menu("translate", t("page.translateall"), ink, move |a| { a.close(); r.long(a, true) })) }
             let r = m(); l.push(a.menu("write", t("page.rename"), ink, move |a| r.rename(a)));
-            let r = m(); l.push(a.menu("copy", t("page.copy"), ink, move |a| { let s = r.out(a.state.both); (a.ui.clip_set)(&s); a.close(); a.say(t("page.copied")) }));
+            let r = m(); l.push(a.menu("copy", t("page.copy"), ink, move |a| { let s = r.out(a, a.state.both); (a.ui.clip_set)(&s); a.close(); a.say(t("page.copied")) }));
             let r = m(); l.push(a.menu("share", t("page.export"), ink, move |a| {
                 a.close();
                 let mut name = String::new();
                 for c in r.doc.name().chars() { if c.is_whitespace() || "\\/:*?\"<>|".contains(c) { if !name.ends_with('-') { name.push('-') } } else { name.push(c) } }
-                if let Some(to) = a.shell.clone().save_as(&format!("{name}.txt")) { let s = format!("\u{feff}{}", r.out(a.state.both).replace('\n', "\r\n")); if std::fs::write(to, s).is_err() { a.say(t("error.file")) } }
+                if let Some(to) = a.shell.clone().save_as(&format!("{name}.txt")) { let s = format!("\u{feff}{}", r.out(a, a.state.both).replace('\n', "\r\n")); if std::fs::write(to, s).is_err() { a.say(t("error.file")) } }
             }));
             if let Some(s) = d.source.clone() { l.push(a.menu("link", t("page.source"), ink, move |a| { a.close(); a.shell.clone().open_link(&s) })) }
             let red = a.p.accent;

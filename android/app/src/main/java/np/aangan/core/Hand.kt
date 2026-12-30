@@ -33,7 +33,7 @@ interface OpenPage {
     val doc: Doc
     val n: Int
     suspend fun ready()
-    fun show(paragraph: Int, words: String): Boolean
+    suspend fun show(paragraph: Int, words: String): Boolean
     suspend fun hear(paragraph: Int, only: Boolean): Boolean
     suspend fun both(on: Boolean)
     fun stop()

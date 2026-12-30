@@ -59,6 +59,7 @@ import np.aangan.core.*
 import kotlinx.coroutines.flow.first
 import np.aangan.ui.*
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** A sentence, where it begins in its paragraph, and where each of its words begins. */
 class Sent(val text: String, val lang: String, val words: List<String>, val starts: List<Int>, val block: Int)
@@ -69,12 +70,13 @@ private class Result(val sentence: Int, val good: Int, val total: Int)
 
 private suspend fun blocks(paras: List<Para>): List<Block> = paras.mapIndexed { i, para ->
     var text = ""
-    val sents = (Tools.ask("read", para.text) as JSONArray).objects().map { o ->
+    val info = Tools.ask("block", para.text, i) as JSONObject
+    val sents = info.getJSONArray("sents").objects().map { o ->
         val words = o.strings("words")
         val starts = words.map { w -> if (text.isNotEmpty()) text += ' '; val at = text.length; text += w; at }
         Sent(o.getString("text"), o.getString("lang"), words, starts, i)
     }
-    Block(para, text, Tools.ask("langOf", para.text) as String, sents, i < 2 && para.text.length < 34 && para.text.last() !in "।?.")
+    Block(para, text, info.getString("lang"), sents, info.getBoolean("head"))
 }
 
 /** A page: what is on it, what is being heard, and what is being said. */
@@ -146,17 +148,16 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
     override suspend fun hear(paragraph: Int, only: Boolean): Boolean { hear(first(paragraph), if (only) blocks[paragraph].sents.size else Int.MAX_VALUE); sound?.join(); return whole }
     override suspend fun both(on: Boolean) { State.both = on; translate(); change?.join() }
     override fun redraw() { scope.launch { draw() } }
-    override fun show(paragraph: Int, words: String): Boolean {
+    override suspend fun show(paragraph: Int, words: String): Boolean {
         stop(); clean(); photo = false; pointed = -1
         val b = blocks.getOrNull(paragraph) ?: return false
         val from = first(paragraph)
-        fun bare(s: String) = s.filter { it.isLetterOrDigit() || Character.getType(it).toByte() in listOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK) }.lowercase()
-        val want = words.split(Regex("\\s+")).map(::bare).filter { it.isNotEmpty() }
         val all = b.sents.flatMapIndexed { i, s -> s.words.indices.map { from + i to it } }
-        val have = b.sents.flatMap { s -> s.words.map(::bare) }
-        val at = if (want.isEmpty()) -1 else have.indices.firstOrNull { k -> want.indices.all { have.getOrNull(k + it) == want[it] } } ?: -1
-        if (at < 0) { pointed = paragraph; return want.isEmpty() }
-        for (k in want.indices) marks[all[at + k]] = Mark.now
+        val found = Tools.ask("locate", JSONArray(b.sents.flatMap { it.words }), words) as JSONObject
+        val at = found.getInt("at")
+        val count = found.getInt("count")
+        if (at < 0) { pointed = paragraph; return count == 0 }
+        for (k in 0 until count) marks[all[at + k]] = Mark.now
         return true
     }
     private fun only(s: Int, w: Int) { marks.entries.filter { it.value == Mark.now }.forEach { marks.remove(it.key) }; marks[s to w] = Mark.now }
@@ -178,8 +179,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             val heard = try { Tools.follow(wave, s.words.joinToString(" ").replace('\u00a0', ' ')) } catch (_: IllegalStateException) { null }
             marks.clear()
             if (heard == null || heard.text.isEmpty()) { result = Result(at, -1, s.words.size); return@launch }
-            var k = 0
-            val good = s.words.map { w -> val c = w.split('\u00a0').size; ((k until k + c).maxOfOrNull { heard.words.getOrElse(it) { 0 } } ?: 0).also { k += c } >= 60 }
+            val good = (Tools.ask("scored", JSONArray(s.words), JSONArray(heard.words.toList())) as JSONArray).let { a -> List(a.length()) { a.getBoolean(it) } }
             result = Result(at, good.count { it }, good.size)
             good.forEachIndexed { i, ok -> marks[at to i] = if (ok) Mark.good else Mark.soft; delay(60) }
         }
@@ -208,7 +208,10 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
         } }
     }
     fun note() { val p = page; Overlay.show(t("page.note"), { scope.launch { Docs.save(doc) } }) { Writing(p.note, t("page.note")) { p.note = if (it.isBlank()) "" else it } } }
-    fun out() = doc.pages.joinToString("\n\n\n") { p -> p.paras.joinToString("\n\n") { it.text + if (State.both && it.tr != null) "\n" + it.tr else "" } + if (p.note.isEmpty()) "" else "\n\n[${p.note}]" }
+    suspend fun out(): String {
+        val pages = JSONArray(doc.pages.map { p -> JSONObject().put("note", p.note).put("paras", JSONArray(p.paras.map { x -> JSONObject().put("t", x.text).apply { if (x.tr != null) put("tr", x.tr) } })) })
+        return Tools.ask("exportText", pages, State.both) as String
+    }
     private fun long(translate: Boolean) { scope.launch { if (Hand.whole(doc, translate) == false) Overlay.say(t("job.nothing")) } }
     fun more() = Overlay.show(doc.name) { close ->
         val uri = LocalUriHandler.current
@@ -218,8 +221,8 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
             if (doc.pages.size > 1) MenuRow("translate", t("page.translateall")) { close(); long(true) }
             MenuRow("write", t("page.rename")) { close(); Overlay.show(t("page.rename")) { done -> var name by remember { mutableStateOf(doc.title) }; Field(null, name, name = t("page.rename")) { name = it.take(80) }; Button(t("save"), look = Look.gold) { doc.title = name.trim(); scope.launch { Docs.save(doc) }; done() } } }
             if (doc.from == "scan") MenuRow("camera", t("page.more")) { Nav.go(Route.Scan(doc.id)) }
-            MenuRow("copy", t("page.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); close(); Overlay.say(t("page.copied")) }
-            MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(out().toByteArray()) } } } } } }
+            MenuRow("copy", t("page.copy")) { close(); scope.launch { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(doc.name, out())); Overlay.say(t("page.copied")) } }
+            MenuRow("share", t("page.export")) { close(); scope.launch { Ask.saveAs(doc.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "-") + ".txt", "text/plain")?.let { to -> val text = out(); withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to)!!.use { it.write(text.toByteArray()) } } } } } }
             doc.source?.let { MenuRow("link", t("page.source")) { close(); runCatching { uri.openUri(it) } } }
             MenuRow("trash", t("page.delete"), palette.accent) { close(); Overlay.show(t("page.delete")) { done -> Lead(doc.name); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(t("delete"), look = Look.danger) { stop(); Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { Docs.remove(doc) } }; Button(t("cancel"), onClick = done) } } }
         }

@@ -150,7 +150,7 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             let d = away(move || std::fs::read(f).ok()).await.ok_or("This page has text only.")?;
             Ok((json!("The picture follows."), bring::small(d, 1024).await.ok_or("The picture could not be opened.")?))
         }
-        "show" => { let p = on_screen(&Value::Null).await?; let i = para(&p, o, "paragraph")?; said(if on(|a| p.show(a, i, text(o, "words"))) { "Marked." } else { "Marked the paragraph. Those words are not in it." }) }
+        "show" => { let p = on_screen(&Value::Null).await?; let i = para(&p, o, "paragraph")?; said(if p.show(i, text(o, "words")).await { "Marked." } else { "Marked the paragraph. Those words are not in it." }) }
         "read_aloud" => {
             if yes(o, "stop") { on(|a| if let Some(p) = a.page() { p.stop(a) }); return said("Stopped.") }
             let p = on_screen(&Value::Null).await?;
