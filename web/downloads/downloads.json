@@ -2,8 +2,8 @@
  "version": "1.0.0",
  "android": {
   "file": "aangan.apk",
-  "size": 8006348,
-  "sha256": "f5a507a22098a8ce97506dc9967262647b1188e5c0cbb32d7a3d62452b879aad"
+  "size": 10464630,
+  "sha256": "3fdc29ec9ac006173a6daf07ed51044f76c553aae94f1d989751777a16b04835"
  },
  "windows": {
   "file": "aangan-x64.exe",
