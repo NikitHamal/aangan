@@ -26,8 +26,10 @@ impl State {
         let file = dir.join("state.json");
         let v: Value = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let text = |k: &str, or: &str| v[k].as_str().unwrap_or(or).to_string();
-        set_english(v["app"] != "ne");
-        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, calm: v["calm"] == true, voice: text("voice", "Leda"), voice_model: text("voice_model", "voice"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
+        // The first version saved Nepali without asking, and did not know `calm`. Whoever comes from it sees the start once more, where the language is asked.
+        let unasked = v["app"] == "ne" && v["calm"].is_null();
+        set_english(v["app"] != "ne" || unasked);
+        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, calm: v["calm"] == true, voice: text("voice", "Leda"), voice_model: text("voice_model", "voice"), model: text("model", "gemini-helium"), ready: v["ready"] == true && !unasked, file }
     }
     pub fn save(&self) {
         let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "calm": self.calm, "voice": self.voice, "voice_model": self.voice_model, "model": self.model, "ready": self.ready});
@@ -65,4 +67,19 @@ pub fn number(n: impl ToString) -> String {
 pub fn size_text(n: u64) -> String {
     if n < 1_000_000 { return tf("kb", &[("n", number((n as f64 / 1e3).round().max(1.0)))]) }
     tf("mb", &[("n", number((n as f64 / 1e5).round() / 10.0))])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn asks_for_the_language_that_was_never_asked() {
+        let dir = std::env::temp_dir().join(format!("aangan-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |s: &str| { std::fs::write(dir.join("state.json"), s).unwrap(); let r = State::load(&dir).ready; (english(), r) };
+        assert_eq!(read(r#"{"app":"ne","ready":true}"#), (true, false));
+        assert_eq!(read(r#"{"app":"en","ready":true}"#), (true, true));
+        assert_eq!(read(r#"{"app":"ne","ready":true,"calm":false}"#), (false, true));
+        set_english(true);
+    }
 }
