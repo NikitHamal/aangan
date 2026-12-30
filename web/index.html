@@ -4,17 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Aangan: any page can speak</title>
-<meta name="description" content="Point your phone at a Nepali or English page. Aangan reads it aloud, translates it and explains its words. Works offline on the web, Android and Windows.">
+<meta name="description" content="Point a phone at a textbook page. Aangan reads it aloud, translates it between Nepali and English and explains any word you tap. On the web, Android and Windows.">
 <meta property="og:title" content="Aangan">
 <meta property="og:description" content="Point at a page. Hear it, translate it, understand every word.">
 <meta property="og:image" content="https://nikithamal.github.io/aangan/art/share.png">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://nikithamal.github.io/aangan/">
+<meta property="og:image:alt" content="A lesson about the water cycle. Its drawing is in colour where the page has been read aloud.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="art/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="art/icon-192.png">
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="fonts/aangan-light-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/aangan-light-nagari.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
@@ -22,85 +25,139 @@
 <script>var s='auto';try{s=JSON.parse(localStorage.getItem('aangan')||'{}').theme||s}catch(e){}document.documentElement.dataset.theme=s==='dark'||(s==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'</script>
 </head>
 <body class="site full">
-<a class="skip" href="#main">Skip to content</a>
-<header class="bar">
-  <a class="mark" href="./" aria-label="Aangan">Aangan</a>
-  <nav aria-label="Page">
-    <a href="#sample-demo">Try sample</a>
-    <a href="#bring">What it reads</a>
-    <a href="#offline">Offline</a>
-    <a href="#download">Download</a>
-  </nav>
-  <a class="button" href="app/">Open Aangan</a>
-</header>
-
+<a class="skip" href="#main" data-t="skip">Skip to content</a>
 <main id="main">
-  <section class="hero" id="sample-demo">
-    <div class="pitch">
-      <h1>Any page can speak</h1>
-      <p class="lead">Point your phone at a textbook. Aangan reads the page aloud, translates it, and gives you the meaning of any word you tap.</p>
-      <div class="actions"><a class="button gold" href="app/#/demo/water-cycle">Try sample textbook page</a><a class="button" href="app/">Open Aangan</a><a class="button" href="#download">Get the app</a></div>
-      <div class="sample-tabs" id="sample-tabs" role="tablist" aria-label="Sample textbook pages"></div>
-    </div>
-    <div class="try">
-      <div class="paper" id="paper"><img src="art/sample.jpg" width="900" height="1070" alt="A lesson page in Nepali about the water cycle, with a drawing of sun, sea, clouds, rain and mountains."><span class="beam"></span></div>
-      <div class="said" id="said" aria-live="polite"></div>
+  <section class="stage" id="stage" data-step="0" aria-label="A lesson that speaks">
+    <div class="pin">
+      <div class="sky" aria-hidden="true"><i></i></div>
+      <button class="sun" id="sun" type="button"><svg class="rays" viewBox="-100 -100 200 200" aria-hidden="true"></svg><span class="disc"><svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4.5v15l12.5-7.5z"/><path class="halt" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><span id="sun-label">Hear this page</span></span></button>
+      <div class="land" id="land"></div>
+      <header class="bar">
+        <a class="mark" href="./">Aangan</a>
+        <nav aria-label="Page">
+          <a href="#bring" data-t="nav.bring">What it reads</a>
+          <a href="#habre" data-t="nav.habre">Habre</a>
+          <a href="#tools" data-t="nav.tools">Offline</a>
+        </nav>
+        <button class="tongue" id="tongue" type="button" lang="ne">नेपालीमा</button>
+        <a class="button small" href="#get" data-t="nav.get">Get Aangan</a>
+      </header>
+
+      <div class="panel lesson" id="lesson">
+        <h1 data-t="hero.title">Any page can speak</h1>
+        <p class="lead" data-t="hero.lead">Point a phone at a textbook. Aangan reads the page aloud, translates it, and explains any word you tap.</p>
+        <div class="line">
+          <p class="ne" id="line-ne" lang="ne">घामले तताएपछि खोला, पोखरी र समुद्रको पानी बाफ बन्छ।</p>
+          <p class="en" id="line-en" lang="en">The sun warms rivers, ponds and the sea, and the water turns to vapour.</p>
+        </div>
+        <div class="turn">
+          <button class="icon-button" id="back" type="button" aria-label="Previous sentence"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="icon-button" id="next" type="button" aria-label="Next sentence"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button class="hint" id="english" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10"/></svg><span data-t="hero.english">Hear it in English</span></button>
+          <span class="hint tip" id="tip" data-t="hero.tip">Tap any word for its meaning</span>
+        </div>
+      </div>
+      <div class="panel" id="evening">
+        <h2 data-t="evening.title">At seven in the evening, there is nobody to ask</h2>
+        <p class="lead" data-t="evening.lead">The book is on the mat. Its Nepali is hard for a child who speaks something else at home, and its English is hard for almost everyone.</p>
+        <p class="lead name"><b lang="ne">आँगन</b> <span data-t="evening.name">Aangan is the yard of a house, where people sit together and somebody explains.</span></p>
+      </div>
+      <div class="panel" id="night">
+        <h2 data-t="night.title">Then the internet goes, and the page keeps talking</h2>
+        <p class="lead" data-t="night.lead">The voice, the page reader and the dictionary are small enough to live on the phone. They download once.</p>
+        <p class="lead dare" id="dare" aria-live="polite" data-t="night.dare">See for yourself: turn on airplane mode, then press play.</p>
+        <button class="button lamp" id="lamp" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span data-t="night.play">Play a sentence</span></button>
+      </div>
     </div>
   </section>
 
-  <section class="yard">
-    <div>
-      <h2>Stuck on a word? Tap it.</h2>
-      <p class="lead">The dictionary holds Nepali and English in one place, so it works in both directions. Save a word and Aangan asks you about it again later, a little further apart each time you know it.</p>
+  <section class="bring" id="bring">
+    <h2 data-t="bring.title">Bring the page you are stuck on</h2>
+    <div class="picks" id="picks" role="radiogroup" aria-label="Kinds of pages">
+      <button type="button" role="radio" aria-checked="true" data-pick="scan" data-t="bring.scan">A printed page</button>
+      <button type="button" role="radio" aria-checked="false" data-pick="pdf" data-t="bring.pdf">A PDF in an old font</button>
+      <button type="button" role="radio" aria-checked="false" data-pick="link" data-t="bring.link">A web page</button>
+      <button type="button" role="radio" aria-checked="false" data-pick="type" data-t="bring.type">Your own words</button>
     </div>
-    <div class="cards" aria-hidden="true">
-      <div class="card-a"><strong lang="ne">बादल</strong><span>cloud</span></div><div class="card-b"><strong lang="ne">समुद्र</strong><span>sea</span></div><div class="card-c"><strong lang="ne">घाम</strong><span>sunlight; sun</span></div>
+    <div class="bench" id="bench" data-pick="scan">
+      <div class="raw" aria-hidden="true">
+        <div class="b-scan"><img src="art/sample.jpg" width="900" height="1070" alt="" loading="lazy"></div>
+        <div class="b-pdf sheet-of"><h3>kfgLsf] rqm</h3><p>3fdn] ttfPkl5 vf]nf, kf]v/L / ;d'b|sf] kfgL afkm aG5.</p></div>
+        <div class="b-link"><div class="tabs"><i></i><i></i><i></i><i></i></div><div class="ad" data-t="bring.ad">Advertisement</div><h3 lang="ne">सुदूरपश्चिम प्रदेश</h3><p lang="ne">महाकाली र सेती यहाँका मुख्य नदी हुन्।</p><div class="ad low" data-t="bring.ad">Advertisement</div><div class="tabs more"><i></i><i></i><i></i></div></div>
+        <div class="b-type"><p>hamro gaun</p></div>
+      </div>
+      <div class="clean">
+        <div class="b-scan b-pdf sheet-of"><h3 lang="ne">पानीको चक्र</h3><p lang="ne">घामले तताएपछि खोला, पोखरी र समुद्रको पानी बाफ बन्छ।</p><p class="tr" lang="en">The sun warms rivers, ponds and the sea, and the water turns to vapour.</p></div>
+        <div class="b-link sheet-of"><h3 lang="ne">सुदूरपश्चिम प्रदेश</h3><p lang="ne">महाकाली र सेती यहाँका मुख्य नदी हुन्।</p><p class="tr" lang="en">The Mahakali and Seti are the main rivers here.</p></div>
+        <div class="b-type"><p lang="ne">हाम्रो गाउँ</p></div>
+      </div>
+      <span class="beam" aria-hidden="true"><i></i></span>
+      <input id="beam" type="range" min="0" max="100" value="0" aria-label="Move the beam across the page">
+    </div>
+    <p class="note-line" id="bring-note" aria-live="polite" data-t="bring.scan.note">Lay the book flat and hold still. Aangan finds the page, straightens it and reads it.</p>
+  </section>
+
+  <section class="yours" id="yours">
+    <div class="say">
+      <h2 data-t="yours.title">Now you read it</h2>
+      <p class="lead" data-t="yours.lead">Read a sentence aloud and Aangan shows the words it heard. A word you missed is offered again. There is no grade.</p>
+    </div>
+    <div class="reading">
+      <p lang="ne" id="reading" class="spoken"></p>
+      <p class="fine" id="reading-note" aria-live="polite" data-t="yours.note">An example. Tap the word that was missed to hear it.</p>
+    </div>
+    <div class="keep">
+      <p class="lead" data-t="yours.keep">Keep a word, and it comes back to be asked again: after a day, then 3, 7, 16 and 35 days.</p>
+      <ol class="days" id="days" aria-hidden="true"></ol>
     </div>
   </section>
 
-  <section id="bring">
-    <h2>Bring anything you need to read</h2>
-    <div class="four">
-      <article class="recognition"><h3>Scan</h3><p>Lay the book flat and hold still. Pages are found, straightened and taken one after another.</p></article>
-      <article class="rose"><h3>PDF</h3><p>Government textbooks open as they are, also the ones typed in old Nepali fonts that other apps show as nonsense.</p></article>
-      <article class="indigo"><h3>Link</h3><p>Paste the address of a news story or a Wikipedia page. The menus and advertisements stay behind.</p></article>
-      <article class="translit"><h3>Write or speak</h3><p>Type <q>hamro gaun</q> and get <q lang="ne">हाम्रो गाउँ</q>, or say it and see it written.</p></article>
+  <section class="habre" id="habre" hidden>
+    <div class="who">
+      <div class="face" id="face"></div>
+      <button class="button call" id="call" type="button" data-t="habre.call">Wake Habre</button>
+    </div>
+    <div class="talk">
+      <h2 data-t="habre.title">Still stuck? Call Habre</h2>
+      <p class="lead" data-t="habre.lead">He talks with you in Nepali or English, opens your pages, points at the words and works things out on a board.</p>
+      <div class="slate" id="slate"><p class="ask" id="ask" lang="ne">बादल कसरी बन्छ?</p><div class="chalk" id="chalk"></div></div>
+      <p class="fine" data-t="habre.note">This is a small rehearsed scene. In the app he answers for real, and he is optional: he uses Google Gemini with an adult’s own free key, and during a call sound and pictures go to Google.</p>
     </div>
   </section>
 
-  <section id="offline" class="offline">
-    <div>
-      <h2>Made for places where the internet comes and goes</h2>
-      <p class="lead">The app starts small. Each tool downloads once, when you first need it, and then runs on the phone or computer itself.</p>
-    </div>
-    <table><caption class="hide">Tools and their download sizes</caption><tbody id="tools"></tbody></table>
+  <section class="tools" id="tools">
+    <h2 data-t="tools.title">Every tool is one drop</h2>
+    <p class="lead" data-t="tools.lead">Each downloads once, when you first need it, and then runs on the phone or computer itself. The drops are drawn to size.</p>
+    <div class="drops" id="drops" role="group" aria-label="Tools and their download sizes"></div>
+    <p class="note-line" id="drop-note" aria-live="polite"></p>
   </section>
 
-  <section id="teacher" class="teacher" hidden>
-    <div class="habre" id="habre"></div>
-    <div>
-      <h2>Call Habre when you are stuck</h2>
-      <p class="lead">Habre talks with you in Nepali or English, opens your pages, points at the words and works things out on a board. Keep talking while you read.</p>
-      <p class="lead">This part is optional. It uses Google Gemini with an adult's own free key, and Aangan shows how to get one. During a call, sound and pictures go to Google.</p>
+  <section class="get" id="get">
+    <div class="morning">
+      <h2 data-t="get.title">Open a page tonight</h2>
+      <p class="lead" data-t="get.lead">Free, with no account, no advertisements and no tracking.</p>
+      <div class="doors" id="doors">
+        <a class="door" href="app/#/demo/water-cycle" data-app="web"><strong data-t="get.web">Open it here</strong><span data-t="get.web.text">Any browser, nothing to install</span></a>
+        <a class="door" href="downloads/aangan.apk" data-app="android" download><strong>Android</strong><span data-t="get.android.text">Android 5 and newer</span></a>
+        <a class="door" href="downloads/aangan-x64.exe" data-app="windows" download><strong>Windows</strong><span data-t="get.windows.text">Windows 7 and newer, 64-bit</span></a>
+      </div>
+      <p class="fine"><a href="downloads/aangan-x86.exe" data-app="windows32" download data-t="get.windows32">Windows, 32-bit</a><span id="version"></span></p>
     </div>
+    <div class="half-sun" aria-hidden="true"></div>
   </section>
 
-  <section id="download" class="get">
-    <h2>Get Aangan</h2>
-    <div id="apps" class="three">
-      <a href="downloads/aangan.apk" data-app="android" download><strong>Android</strong><span>Android 5 and newer</span></a>
-      <a href="downloads/aangan-x64.exe" data-app="windows" download><strong>Windows</strong><span>Windows 7 and newer, 64-bit</span></a>
-      <a href="app/"><strong>Web</strong><span>Any browser, nothing to install</span></a>
-    </div>
-    <p class="fine"><a href="downloads/aangan-x86.exe" data-app="windows32" download>Windows, 32-bit</a>. <span id="sums"></span></p>
+  <section class="honest" id="honest">
+    <h2 data-t="honest.title">What it does not do yet</h2>
+    <p data-t="honest.lead">It knows Nepali and English. It does not cover Doteli, Tharu or the other languages of Sudurpashchim, because no model we have knows them and a wrong guess in a child’s own language does harm. It has not been used in a classroom yet. Reading, translation and speech make mistakes, so the original always stays in view.</p>
   </section>
 </main>
 
 <footer class="end">
-  <div><b class="mark">Aangan</b><p>Made in Nepal for the UDAAN Provincial Hackathon, Sudurpashchim.</p></div>
-  <p>Page reading by Glyph OCR. Speech recognition by Shrota ASR, Nikit Hamal. Voice by Sakhiya. Roman typing by TransliterationLM. Translation by IndicTrans2, AI4Bharat. Dictionary from Wiktionary, CC BY-SA.</p>
-  <p>No accounts, no advertisements, no tracking. Your pages stay on your device. Something leaves it only if you choose translation over the internet or talk with Habre.</p>
+  <div><b class="mark">Aangan</b><p data-t="end.made">Made in Nepal for the UDAAN Provincial Hackathon, Sudurpashchim.</p><p><a href="https://github.com/NikitHamal/aangan" data-t="end.code">See the code and the documents</a></p></div>
+  <p><span data-t="end.voice">Every voice on this page is synthetic.</span> <a href="https://github.com/NikitHamal/Sakhiya">Voice by Sakhiya</a>. <span data-t="end.credits">Page reading by Glyph OCR. Speech recognition by Shrota ASR, Nikit Hamal. Roman typing by TransliterationLM. Translation by IndicTrans2, AI4Bharat. Dictionary from Wiktionary, CC BY-SA.</span></p>
+  <p data-t="end.privacy">Your pages stay on your device. Something leaves it only if you choose translation over the internet or talk with Habre.</p>
 </footer>
+<div class="meaning" id="meaning" role="status" hidden></div>
 <script type="module" src="js/site.js"></script>
 </body>
 </html>
