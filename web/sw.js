@@ -1,13 +1,14 @@
 // Keeps the app's own files so that it opens without a network. Tool runtimes are saved when each tool is downloaded.
 importScripts('js/runtimes.js');
-const SHELL = 'shell-10';
+const SHELL = 'shell-21';
 const RUNTIMES = globalThis.TOOL_RUNTIME_CACHE;
 const RUNTIME_FILES = new Set(Object.values(globalThis.TOOL_RUNTIMES).flat());
-const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg', 'engine/shared/linguistic-rules.v1.json',
+const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'css/look.css', 'ink/worker.js', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg', 'engine/shared/linguistic-rules.v1.json',
   'engine/pdf/pdf.min.mjs', 'engine/pdf/pdf.worker.min.mjs',
-  ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'net', 'runtimes', 'samples', 'scan', 'sound', 'state', 'teacher', 'theme', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
-  ...['call', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words', 'write'].map(n => `js/screens/${n}.js`),
+  ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'look', 'net', 'runtimes', 'samples', 'scan', 'sound', 'state', 'teacher', 'theme', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
+  ...['call', 'chat', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words', 'write'].map(n => `js/screens/${n}.js`),
   ...['page', 'phrase', 'article', 'online', 'meaning', 'teacher', 'board', 'how', 'draw', 'chalk', 'hand', 'pictures', 'rough', 'dagre', 'freehand', 'avatar'].map(n => `engine/shared/${n}.js`),
+  ...['press', 'parts', 'flora', 'plate-steps', 'plate-tools', 'plate-app'].map(n => `ink/${n}.js`),
   ...['light', 'regular', 'medium', 'hand'].flatMap(w => ['nagari', 'latin'].map(s => `fonts/aangan-${w}-${s}.woff2`))];
 
 self.addEventListener('install', e => e.waitUntil((async () => {

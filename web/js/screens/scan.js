@@ -2,7 +2,8 @@
 import * as docs from '../docs.js';
 import { corners, flatten, jpeg } from '../scan.js';
 import { button, calm, el, icon, iconButton, move, say } from '../ui.js';
-import { number, t } from '../state.js';
+import '../look.js';
+import { t } from '../state.js';
 
 export default async function scan({ id, go, back }) {
   const doc = id && docs.find(id), taken = [], NS = 'http://www.w3.org/2000/svg';

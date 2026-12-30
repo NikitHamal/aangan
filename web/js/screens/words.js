@@ -1,16 +1,17 @@
 // Words: look one up, keep it, and meet it again when it is due.
 import * as dict from '../dict.js';
 import * as saved from '../words.js';
-import { button, choice, el, icon, iconButton, move, say, stagger } from '../ui.js';
+import { button, el, icon, iconButton, move, stagger } from '../ui.js';
 import { langOf } from '../../engine/shared/page.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { sayIt, meaning, wordCard } from '../word-card.js';
-import { t } from '../state.js';
+import { plate, sprout } from '../look.js';
+import { state, t } from '../state.js';
 
 export default async function words({ id, go }) {
   if (id === 'practise') return practise(go);
-  const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list' }), due = el('div');
+  const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list garden' }), due = el('div');
   let ticket = 0;
   const search = async q => {
     const me = ++ticket;
@@ -23,9 +24,9 @@ export default async function words({ id, go }) {
   };
   const draw = () => {
     const all = saved.list(), ready = saved.due().length;
-    due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due', onclick: () => go('words/practise') }, icon('again'), el('strong', {}, t('words.due', { n: ready }))) : '');
-    mine.replaceChildren(...all.map(w => el('div', { class: 'kept' }, iconButton('speaker', t('reader.listen'), () => sayIt(w.word)), el('button', { type: 'button', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, el('span', {}, el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))), iconButton('trash', t('word.remove'), async () => { await saved.remove(w.word); draw(); }))));
-    if (!all.length) mine.append(el('p', { class: 'lead' }, t('words.none')));
+    due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due fold', 'aria-label': t('words.due', { n: ready }), onclick: () => go('words/practise') }, el('strong', {}, t('words.practise', { n: ready })), el('span', { class: 'disc' }, icon('play')), plate('growing:' + state.app, 640 / 1200)) : '');
+    mine.replaceChildren(...all.map(w => el('button', { type: 'button', class: 'kept', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, sprout(w.step || 0), el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))));
+    mine.classList.toggle('none', !all.length); if (!all.length) mine.append(plate('t-dict', 760 / 960), el('p', { class: 'lead' }, t('words.none')));
   };
   const home = el('div', { class: 'stackd' }, due, el('section', {}, el('h2', {}, t('words.mine')), mine));
   const field = writing('', search, { line: true, label: t('words.search') });
@@ -38,7 +39,7 @@ function practise(go) {
   let at = 0;
   const show = () => {
     const w = round[at];
-    if (!w) { body.replaceChildren(el('h1', {}, t('words.over')), button(t('done'), () => go('words', true), { kind: 'gold' })); return; }
+    if (!w) { body.classList.add('over'); body.replaceChildren(plate('growing:' + state.app, 640 / 1200), el('h1', {}, t('words.over')), button(t('done'), () => go('words', true), { kind: 'gold' })); return; }
     dots.children[at].dataset.on = '';
     let answered = false;  // a quick second tap must not answer for the next word
     const answer = async right => { if (answered) return; answered = true; await saved.answer(w.word, right); dots.children[at].dataset.on = right ? 'yes' : 'later'; at++; show(); };

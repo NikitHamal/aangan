@@ -22,7 +22,7 @@ function jobRow(j) {
   return row;
 }
 function faceRow() {
-  const words = el('span', { class: 'said' }), pill = el('button', { type: 'button', class: 'open', onclick: () => go(teacher.call ? 'call' : 'teacher') }, avatar(56, teacher.mood, () => teacher.call?.audio?.level() || { mic: 0, voice: 0, bright: .5 }), words), buttons = el('div', { class: 'ends' });
+  const words = el('span', { class: 'said' }), pill = el('button', { type: 'button', class: 'open', onclick: () => go(teacher.call ? 'call' : 'chat') }, avatar(56, teacher.mood, () => teacher.call?.audio?.level() || { mic: 0, voice: 0, bright: .5 }), words), buttons = el('div', { class: 'ends' });
   const row = el('div', { class: 'talk' }, pill, buttons);
   let was = '';
   row.draw = () => {
@@ -41,7 +41,7 @@ export function drawDock(name, open) {
   draw();
 }
 function draw() {
-  const list = jobs.list(), talk = (teacher.call && screen !== 'call') || (teacher.answer && screen !== 'teacher' && !teacher.call);
+  const list = jobs.list(), talk = (teacher.call && screen !== 'call') || (teacher.answer && screen !== 'chat' && !teacher.call);
   for (const [j, row] of rows) if (!list.includes(j)) { row.remove(); rows.delete(j); }
   for (const j of list) { if (!rows.has(j)) { const r = jobRow(j); rows.set(j, r); dock.prepend(r); enter(r); } rows.get(j).draw(); }
   if (talk && !face) { dock.append(face = faceRow()); enter(face); } else if (!talk && face) { face.remove(); face = null; }

@@ -343,7 +343,7 @@
   function renderStillPixels({scene,dark=false,width=0,height=0,dot:cell=1}={}) {
     const spec=scenes[scene];if(!spec)throw new Error('Unknown plate: '+scene);
     const [W,H,night]=sheet(spec,{dark,width,height,dot:cell});dark=night;
-    const S=finish(exposing(stage(spec,W,H,dark,null))),n=W*H,pal=palette(spec,dark);
+    const make=typeof OffscreenCanvas==='undefined'?null:(w,h)=>new OffscreenCanvas(w,h),S=finish(exposing(stage(spec,W,H,dark,make))),n=W*H,pal=palette(spec,dark);
     const out=new Uint32Array(n),lut=new Float32Array(256),tone=S.tone,gloss=S.gloss,refl=S.refl,ink=S.ink;
     const t=spec.still??3.6,sw=((t*.13)%1.9)*1.5-.35;
     for(let j=0;j<256;j++){const d=(j/255-sw)*7;lut[j]=S.sweep*Math.exp(-d*d);}
