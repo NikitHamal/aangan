@@ -10,15 +10,17 @@ The curriculum already exists, on paper and in PDFs. Many students cannot use it
 
 | | |
 |---|---|
-| Web | https://aangan-app.pages.dev |
-| Android 5 or later | https://aangan-app.pages.dev/downloads/aangan.apk |
-| Windows 7 or later, 64 bit | https://aangan-app.pages.dev/downloads/aangan-x64.exe |
-| Windows, 32 bit | https://aangan-app.pages.dev/downloads/aangan-x86.exe |
+| Web (GitHub Pages) | https://nikithamal.github.io/aangan/ |
+| 1-tap sample page | https://nikithamal.github.io/aangan/app/#/demo/water-cycle |
+| Android 5 or later | https://nikithamal.github.io/aangan/downloads/aangan.apk |
+| Windows 7 or later, 64 bit | https://nikithamal.github.io/aangan/downloads/aangan-x64.exe |
+| Windows, 32 bit | https://nikithamal.github.io/aangan/downloads/aangan-x86.exe |
 
-[docs/demo.md](docs/demo.md) is a five-minute walk through everything.
+[docs/demo.md](docs/demo.md) is a five-minute walk through everything, starting with the offline 1-tap curriculum demo.
 
 ## What it does
 
+- **Instant 1-tap curriculum demo.** Open three preloaded Nepal curriculum sample pages (Grade 5 Science, Grade 6 Social Studies, Grade 6 Mathematics) directly from the home screen with offline word-by-word read-aloud highlighting, tap-to-explain meanings, and side-by-side Nepali/English translation—no camera or model download required.
 - **Brings any page in.** Scan a book page after page, or open a photo, a PDF, a web article, or text that you write, paste or speak.
 - **Reads it to you.** Each word lights as it is said, on the text and on the picture.
 - **Translates it.** Whole pages or whole books, under the original text. The apps send the text to a free service if you allow it; the web app can also translate on the device.
@@ -54,7 +56,7 @@ The Android and Windows apps need no server of ours. The list of tools and the s
 ## How it is made
 
 ```
-spec/       what all three apps share: strings, icons, the sample page, the tool list's settings
+spec/       what all three apps share: strings, icons, sample pages, the tool list's settings
 core/       the models' engines in C++, and the logic that all three run, in JavaScript
 web/        the site and the web app: plain HTML, CSS and JavaScript, no build step
 android/    Kotlin and Compose
@@ -66,19 +68,31 @@ docs/       design, architecture, plans
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit and why each was chosen.
 
-## Run it
+## Run and host
 
-The web app needs only a file server:
+The web app uses relative paths and has no build step. Any static file server works:
 
 ```bash
 python3 -m http.server 8000 -d web
 ```
 
-With the article function, as on Cloudflare:
+With the optional article proxy function:
 
 ```bash
 node tests/serve.cjs 8000
 ```
+
+### Hosting on GitHub Pages
+
+The repository includes `.github/workflows/pages.yml` and `web/.nojekyll` to publish `web/` automatically on every push to `main`:
+
+1. Fork or clone this repository on GitHub.
+2. Open **Settings -> Pages** and set **Source** to **GitHub Actions**.
+3. Push to `main` (or trigger **GitHub Pages** under **Actions**). The site publishes at `https://<owner>.github.io/<repo>/`.
+
+See [docs/release.md](docs/release.md) for full hosting and release details.
+
+### Native builds
 
 Android (JDK 17 or later, Android SDK 36, NDK 27.2):
 
@@ -92,7 +106,7 @@ Windows, from Linux (Rust 1.77.2, mingw-w64) or on Windows itself:
 cd windows && cargo build --release --target x86_64-pc-windows-gnu
 ```
 
-Tests are listed in [CONTRIBUTING.md](CONTRIBUTING.md), publishing in [docs/release.md](docs/release.md).
+Tests and contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits and licences
 

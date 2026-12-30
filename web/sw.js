@@ -1,9 +1,9 @@
 // Keeps the app's own files so that it opens without a network. Pages and tools are saved by the app itself, not here.
-const SHELL = 'shell-6';
-const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'art/sample.jpg',
-  ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'net', 'scan', 'sound', 'state', 'teacher', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
+const SHELL = 'shell-7';
+const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg',
+  ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'net', 'samples', 'scan', 'sound', 'state', 'teacher', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
   ...['call', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words'].map(n => `js/screens/${n}.js`),
-  ...['page', 'phrase', 'article', 'online', 'meaning', 'teacher', 'board', 'how', 'draw', 'chalk', 'hand', 'pictures', 'rough', 'dagre', 'freehand', 'avatar'].map(n => `engine/shared/${n}.js`),
+  ...['page', 'playback', 'phrase', 'article', 'online', 'meaning', 'teacher', 'board', 'how', 'draw', 'chalk', 'hand', 'pictures', 'rough', 'dagre', 'freehand', 'avatar'].map(n => `engine/shared/${n}.js`),
   ...['light', 'regular', 'medium', 'hand'].flatMap(w => ['nagari', 'latin'].map(s => `fonts/aangan-${w}-${s}.woff2`))];
 
 self.addEventListener('install', e => e.waitUntil((async () => {

@@ -44,7 +44,7 @@ impl Walk {
         Walk { app, c: Canvas::new((w * scale) as usize, (h * scale) as usize), scale, start: Instant::now(), tag: tag.into(), dir, told }
     }
     fn frame(&mut self) { let now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; self.app.work(now); self.app.frame(&mut self.c, self.scale, now); }
-    fn wait(&mut self, why: &str, ok: impl Fn(&mut App) -> bool) { let t = Instant::now(); loop { self.frame(); if ok(&mut self.app) { return } assert!(t.elapsed() < Duration::from_secs(25), "waited too long for {why}. It says {:?}. On the screen: {:?}", self.app.note(), self.app.ui.names().iter().map(|n| &n.0).collect::<Vec<_>>()); thread::sleep(Duration::from_millis(8)) } }
+    fn wait(&mut self, why: &str, mut ok: impl FnMut(&mut App) -> bool) { let t = Instant::now(); loop { self.frame(); if ok(&mut self.app) { return } assert!(t.elapsed() < Duration::from_secs(25), "waited too long for {why}. It says {:?}. On the screen: {:?}", self.app.note(), self.app.ui.names().iter().map(|n| &n.0).collect::<Vec<_>>()); thread::sleep(Duration::from_millis(8)) } }
     fn rest(&mut self, ms: u64) { let t = Instant::now(); while t.elapsed() < Duration::from_millis(ms) { self.frame(); thread::sleep(Duration::from_millis(10)) } }
     fn tap(&mut self, name: &str) { 
         // What is below the edge is scrolled to, as a person would
@@ -234,7 +234,7 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("board.pen")); k.tap(&t("board.ink.red")); k.rest(300);
     let spoken = k.app.teacher.call.as_ref().unwrap().board.spoken(); let r = k.app.ui.names().into_iter().find(|n| n.0 == spoken).unwrap().1;
     event(&mut k.app, Event::Down(r.x + 60.0, r.y + 60.0, false)); for n in 1..20 { event(&mut k.app, Event::Move(r.x + 60.0 + n as f32 * r.w / 40.0, r.y + 60.0 + 30.0 * (n as f32 / 3.0).sin())); k.frame() } event(&mut k.app, Event::Up(r.x + 60.0 + r.w / 2.0, r.y + 60.0));
-    k.wait("the stroke", |a| a.teacher.call.as_ref().unwrap().board.mine() == 1); k.shot("7-pen"); assert!(g.seen()["pictures"].as_u64().unwrap() > before);
+    k.wait("the stroke", |a| a.teacher.call.as_ref().unwrap().board.mine() == 1); k.shot("7-pen"); k.wait("he sees what was drawn", |_| g.seen()["pictures"].as_u64().unwrap() > before);
     k.tap(&t("board.undo")); k.wait("it is gone", |a| a.teacher.call.as_ref().unwrap().board.mine() == 0); k.tap(&t("board.done")); k.tap(&t("board.bigger")); k.shot("7-big"); k.tap(&t("board.smaller"));
     k.tap(&t("board.save")); k.rest(300); k.tap(&t("board.picture")); assert!(fs::read(k.dir.join("saved.png")).unwrap().len() > 9000);
     if let Some(to) = std::env::var_os("AANGAN_SHOTS") { let _ = fs::copy(k.dir.join("saved.png"), Path::new(&to).join(format!("{}-saved.png", k.tag))); }

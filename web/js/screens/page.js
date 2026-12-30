@@ -10,6 +10,7 @@ import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
+import { playWords } from '../samples.js';
 import * as jobs from '../jobs.js';
 import * as hands from '../hands.js';
 import { set, site, sizeText, state, t } from '../state.js';
@@ -34,7 +35,7 @@ export async function canTranslate(from, patient) {
 export default async function page({ id, extra, go, back }) {
   const doc = docs.find(id);
   if (!doc) throw new Error('no such document');
-  let n = Math.max(0, Math.min(doc.pages.length - 1, (extra ? +extra : (doc.page || 0) + 1) - 1)), blocks = [], playing = 0, url = '', over = false;
+  let n = Math.max(0, Math.min(doc.pages.length - 1, (extra ? +extra : (doc.page || 0) + 1) - 1)), blocks = [], playing = 0, url = '', over = false, stopWalk = null;
   const now = () => doc.pages[n];
   const picture = el('div', { class: 'picture' }), text = el('div', { class: 'text', tabIndex: -1 }), count = el('span', { class: 'count', 'aria-live': 'polite' }), title = el('strong', {}, bring.nameOf(doc));
   const act = (i, key, f) => el('button', { type: 'button', class: 'act', onclick: f }, el('span', {}, icon(i)), el('b', {}, t(key)));
@@ -43,7 +44,7 @@ export default async function page({ id, extra, go, back }) {
   let pb = idle(), cached = null, remain = Infinity;
   const syncListen = () => { const b = buttonOf(pb); listen.classList.toggle('on', b.active); listen.querySelector('span').replaceChildren(icon(b.icon)); listen.lastChild.textContent = t(b.label); };
   const clearMarks = () => { view.querySelectorAll('.now,.paused,.paused-sent').forEach(x => x.classList.remove('now', 'paused', 'paused-sent')); };
-  const stop = () => { playing++; sound.stop(); cached = null; remain = Infinity; pb = playback(pb, { type: 'reset' }); syncListen(); clearMarks(); };
+  const stop = () => { playing++; stopWalk?.(); stopWalk = null; sound.stop(); cached = null; remain = Infinity; pb = playback(pb, { type: 'reset' }); syncListen(); clearMarks(); };
   const mark = (b = null, span = null) => { clearMarks(); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
   const markPaused = (sentenceIndex, wordIndex) => {
     clearMarks();
@@ -55,7 +56,7 @@ export default async function page({ id, extra, go, back }) {
   };
   const pause = () => {
     if (pb.status !== 'playing') return;
-    playing++; sound.stop();
+    playing++; stopWalk?.(); stopWalk = null; sound.stop();
     pb = playback(pb, { type: 'pause' });
     syncListen();
     if (pb.cursor && pb.cursor.pageIndex === n) markPaused(pb.cursor.sentenceIndex, pb.cursor.wordIndex);
@@ -63,8 +64,9 @@ export default async function page({ id, extra, go, back }) {
   };
   /** Reads aloud from a sentence on. The next sentence is made while this one is heard. */
   async function hear(from = 0, only = false, startWord = 0) {
-    if (!await need('voice')) return false;
-    playing++; sound.stop();
+    const hasVoice = await tools.has('voice');
+    if (!hasVoice && !doc.demo && !await need('voice')) return false;
+    playing++; stopWalk?.(); stopWalk = null; sound.stop();
     const me = playing, bounded = !!only;
     let sentenceAt = from, wordAt = startWord;
     remain = only ? (+only || 1) : Infinity;
@@ -74,27 +76,52 @@ export default async function page({ id, extra, go, back }) {
       const all = blocks.flatMap(b => b.sents.map(s => ({ b, ...s })));
       const line = all.slice(sentenceAt, Number.isFinite(remain) ? sentenceAt + remain : undefined);
       if (line.length) {
-        const slow = !!state.slow;
-        const make = (s, idx) => s && (cached && cached.pageIndex === n && cached.sentenceIndex === idx && cached.slow === slow
-          ? Promise.resolve(cached.speech)
-          : tools.say(s.text, langOf(s.text), slow ? .8 : 1).catch(e => { console.error(e); return null; }));
-        let ready = make(line[0], sentenceAt);
-        for (let i = 0; i < line.length && me === playing; i++) {
-          const s = line[i], idx = sentenceAt + i, w0 = i === 0 ? wordAt : 0;
-          if (Number.isFinite(remain)) remain = line.length - i;
-          pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: w0 });
-          const speech = await ready;
-          if (me !== playing) return false;
-          cached = speech ? { pageIndex: n, sentenceIndex: idx, slow, speech } : null;
-          ready = make(line[i + 1], idx + 1);
-          mark(s.b, s.spans[Math.max(0, Math.min(w0, s.spans.length - 1))]);
-          if (speech) await sound.playSpeech(speech, w => {
-            if (me === playing) {
-              const k = Math.max(0, Math.min(w, s.spans.length - 1));
-              pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: k });
-              s.spans.forEach((x, j) => x.classList.toggle('now', j === k));
-            }
-          }, w0);
+        if (!hasVoice && doc.demo) {
+          for (let i = 0; i < line.length && me === playing; i++) {
+            const s = line[i], idx = sentenceAt + i, w0 = i === 0 ? wordAt : 0;
+            if (Number.isFinite(remain)) remain = line.length - i;
+            pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: w0 });
+            mark(s.b, s.spans[Math.max(0, Math.min(w0, s.spans.length - 1))]);
+            await new Promise(resolve => {
+              stopWalk = playWords(s.spans, s.text, {
+                lang: langOf(s.text),
+                slow: !!state.slow,
+                start: w0,
+                onWord: (w, span) => {
+                  if (me === playing) {
+                    const k = Math.max(0, Math.min(w, s.spans.length - 1));
+                    pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: k });
+                    mark(s.b, span);
+                  }
+                },
+                onEnd: resolve,
+              });
+            });
+            stopWalk = null;
+          }
+        } else {
+          const slow = !!state.slow;
+          const make = (s, idx) => s && (cached && cached.pageIndex === n && cached.sentenceIndex === idx && cached.slow === slow
+            ? Promise.resolve(cached.speech)
+            : tools.say(s.text, langOf(s.text), slow ? .8 : 1).catch(e => { console.error(e); return null; }));
+          let ready = make(line[0], sentenceAt);
+          for (let i = 0; i < line.length && me === playing; i++) {
+            const s = line[i], idx = sentenceAt + i, w0 = i === 0 ? wordAt : 0;
+            if (Number.isFinite(remain)) remain = line.length - i;
+            pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: w0 });
+            const speech = await ready;
+            if (me !== playing) return false;
+            cached = speech ? { pageIndex: n, sentenceIndex: idx, slow, speech } : null;
+            ready = make(line[i + 1], idx + 1);
+            mark(s.b, s.spans[Math.max(0, Math.min(w0, s.spans.length - 1))]);
+            if (speech) await sound.playSpeech(speech, w => {
+              if (me === playing) {
+                const k = Math.max(0, Math.min(w, s.spans.length - 1));
+                pb = playback(pb, { type: 'progress', pageIndex: n, sentenceIndex: idx, wordIndex: k });
+                s.spans.forEach((x, j) => x.classList.toggle('now', j === k));
+              }
+            }, w0);
+          }
         }
       }
       if (me !== playing) return false;
@@ -182,7 +209,7 @@ export default async function page({ id, extra, go, back }) {
       const b = { para, sents: [] }, node = el('p', { lang: langOf(para.t) });
       for (const s of sentences(para.t)) {
         const spans = words(s).map(w => el('span', { class: 'word' }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
-        spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
+        spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, demo: Boolean(doc.demo), onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
         node.append(...spans.flatMap(x => [x, ' ']));
         b.sents.push({ text: s, spans });
       }
