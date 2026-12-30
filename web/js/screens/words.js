@@ -1,16 +1,17 @@
 // Words: look one up, keep it, and meet it again when it is due.
 import * as dict from '../dict.js';
 import * as saved from '../words.js';
-import { button, choice, el, icon, iconButton, move, say, stagger } from '../ui.js';
+import { button, el, icon, iconButton, move, moveFocus, stagger } from '../ui.js';
 import { langOf } from '../../engine/shared/page.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { sayIt, meaning, wordCard } from '../word-card.js';
-import { t } from '../state.js';
+import { plate, sprout } from '../look.js';
+import { state, t } from '../state.js';
 
 export default async function words({ id, go }) {
   if (id === 'practise') return practise(go);
-  const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list' }), due = el('div');
+  const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list garden' }), due = el('div');
   let ticket = 0;
   const search = async q => {
     const me = ++ticket;
@@ -21,17 +22,15 @@ export default async function words({ id, go }) {
     home.hidden = true;
     results.replaceChildren(...rows.map(r => el('button', { type: 'button', onclick: () => wordCard({ word: r.word, onclose: draw }) }, el('span', {}, el('strong', { lang: langOf(r.word) }, r.word), el('small', {}, r.means.slice(0, 4).join('; '))), r.kind === 'm' && el('small', { class: 'by' }, t('dict.machine')))), ...(rows.length ? [] : [el('p', { class: 'lead' }, t('dict.none'))]));
   };
-  const draw = () => {
+  const draw = (focusAt = -1) => {
     const all = saved.list(), ready = saved.due().length;
-    due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due', onclick: () => go('words/practise') }, icon('again'), el('strong', {}, t('words.due', { n: ready }))) : '');
-    mine.replaceChildren(...all.map((w, i) => {
-      const wordId = `saved-word-${i}`, listenId = `saved-word-listen-${i}`, removeId = `saved-word-remove-${i}`;
-      return el('div', { class: 'kept' },
-        iconButton('speaker', t('reader.listen'), () => sayIt(w.word), { id: listenId, 'aria-labelledby': `${listenId} ${wordId}` }),
-        el('button', { type: 'button', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, el('span', {}, el('strong', { id: wordId, lang: w.lang }, w.word), el('small', {}, w.means))),
-        iconButton('trash', t('word.remove'), async () => { await saved.remove(w.word); draw(); }, { id: removeId, 'aria-labelledby': `${removeId} ${wordId}` }));
-    }));
-    if (!all.length) mine.append(el('p', { class: 'lead' }, t('words.none')));
+    due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due fold', 'aria-label': t('words.due', { n: ready }), onclick: () => go('words/practise') }, el('strong', {}, t('words.practise', { n: ready })), el('span', { class: 'disc' }, icon('play')), plate('growing:' + state.app, 640 / 1200)) : '');
+    mine.replaceChildren(...all.map(w => el('button', { type: 'button', class: 'kept', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, sprout(w.step || 0), el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))));
+    mine.classList.toggle('none', !all.length); if (!all.length) mine.append(plate('t-dict', 760 / 960), el('p', { class: 'lead' }, t('words.none')));
+    if (focusAt >= 0) {
+      const target = mine.children[focusAt] || field.box;
+      moveFocus(target);
+    }
   };
   const home = el('div', { class: 'stackd' }, due, el('section', {}, el('h2', {}, t('words.mine')), mine));
   const field = writing('', search, { line: true, label: t('words.search') });
@@ -42,16 +41,25 @@ export default async function words({ id, go }) {
 function practise(go) {
   const round = saved.due(), total = round.length, body = el('div', { class: 'card-of' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, round.map(() => el('i')));
   let at = 0;
-  const show = () => {
+  const show = (focus = false) => {
     const w = round[at];
-    if (!w) { body.replaceChildren(el('h1', {}, t('words.over')), button(t('done'), () => go('words', true), { kind: 'gold' })); return; }
+    if (!w) {
+      const finishBtn = button(t('done'), () => go('words', true), { kind: 'gold' });
+      body.classList.add('over');
+      body.replaceChildren(plate('growing:' + state.app, 640 / 1200), el('h1', {}, t('words.over')), finishBtn);
+      if (focus) moveFocus(finishBtn);
+      return;
+    }
     dots.children[at].dataset.on = '';
     let answered = false;  // a quick second tap must not answer for the next word
-    const answer = async right => { if (answered) return; answered = true; await saved.answer(w.word, right); dots.children[at].dataset.on = right ? 'yes' : 'later'; at++; show(); };
-    const back = el('div', { class: 'back', hidden: true }, el('p', { class: 'means' }, w.means), w.sentence && el('p', { class: 'lead', lang: w.lang }, w.sentence), el('div', { class: 'actions' }, button(t('words.no'), () => answer(false)), button(t('words.yes'), () => answer(true), { kind: 'gold' })));
-    const turn = button(t('words.show'), () => { back.hidden = false; turn.hidden = true; move(back, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 350); }, { kind: 'gold' });
-    body.replaceChildren(el('div', { class: 'big-word' }, el('h1', { lang: w.lang }, w.word), iconButton('speaker', t('reader.listen'), () => sayIt(w.word), { class: 'icon-button round' })), back, turn);
+    const answer = async right => { if (answered) return; answered = true; await saved.answer(w.word, right); dots.children[at].dataset.on = right ? 'yes' : 'later'; at++; show(true); };
+    const noBtn = button(t('words.no'), () => answer(false));
+    const yesBtn = button(t('words.yes'), () => answer(true), { kind: 'gold' });
+    const back = el('div', { class: 'back', hidden: true }, el('p', { class: 'means' }, w.means), w.sentence && el('p', { class: 'lead', lang: w.lang }, w.sentence), el('div', { class: 'actions' }, noBtn, yesBtn));
+    const turn = button(t('words.show'), () => { back.hidden = false; turn.hidden = true; move(back, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 350); moveFocus(yesBtn); }, { kind: 'gold' });
+    body.replaceChildren(el('div', { class: 'big-word' }, el('h1', { lang: w.lang }, w.word), iconButton('speaker', `${t('reader.listen')}: ${w.word}`, () => sayIt(w.word), { class: 'icon-button round' })), back, turn);
     move(body, [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }], 350);
+    if (focus) moveFocus(turn);
   };
   show();
   return { view: el('div', { class: 'practice' }, el('header', {}, iconButton('close', t('close'), () => go('words', true)), el('strong', {}), dots), body), full: true, title: t('nav.words') };

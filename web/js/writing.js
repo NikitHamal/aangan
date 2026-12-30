@@ -70,10 +70,10 @@ export function writing(value, onchange, { rows = 3, label = t('bring.text'), li
       }
     } else clearChoices();
   });
-  const toggle = el('button', { type: 'button', class: 'button small', 'aria-pressed': 'false', onclick: async () => {
+  const toggle = el('button', { type: 'button', class: 'button small roman', title: t('write.roman'), 'aria-pressed': 'false', onclick: async () => {
     if (!roman && !await need('keys')) return;
     roman = !roman; toggle.setAttribute('aria-pressed', roman); view.classList.toggle('roman-on', roman); clearChoices(); if (roman) tools.warm('keys'); box.focus();
-  } }, t('write.roman'));
+  } }, el('b', { 'aria-hidden': 'true', lang: 'ne' }, 'अ'), el('span', {}, t('write.roman')));
   const mic = dictation(text => { const at = box.selectionStart ?? box.value.length, gap = at && !/\s$/.test(box.value.slice(0, at)) ? ' ' : ''; line ? put(0, box.value.length, text) : put(at, at, gap + text + ' '); });
   const under = el('div', { class: 'under' }, choices, toggle, mic);
   const labeled = field(label, box);

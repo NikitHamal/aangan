@@ -1,5 +1,5 @@
 // Regression tests for incremental reply block patching, Set reconciliation,
-// direct field checks, and read-before-write scroll handling in web/js/screens/teacher.js.
+// direct field checks, and read-before-write scroll handling in web/js/screens/chat.js.
 // Run: node tests/teacher-screen.mjs
 import assert from 'node:assert/strict';
 
@@ -58,6 +58,7 @@ class Element {
   }
   setAttribute(k, v) { this.attrs.set(k, String(v)); if (counting) domMutatedInTick = true; }
   getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+  removeAttribute(k) { this.attrs.delete(k); if (counting) domMutatedInTick = true; }
   addEventListener(k, fn) { (this.listeners.get(k) || this.listeners.set(k, []).get(k)).push(fn); }
   removeEventListener() {}
   getContext() {
@@ -250,7 +251,7 @@ const teacher = await import('../web/js/teacher.js');
 await teacher.saveKey('AIza-test-key-0123456789abcdefghij');
 if (pendingFlush) { const f = pendingFlush; pendingFlush = null; f(); }
 
-const { default: screen, blocks } = await import('../web/js/screens/teacher.js');
+const { default: screen, blocks } = await import('../web/js/screens/chat.js');
 
 function countElements(el) {
   let n = 0;
@@ -280,21 +281,29 @@ function countElements(el) {
   reply.text = 'नमस्ते! **जलचक्र** बुझौं।\n\n1. **Evaporation** happens first.';
   flushTell();
   assert.strictEqual(said.childNodes[0], p0, 'paragraph 1 <p> node must be reused after blank line');
-  const li0 = said.childNodes[1];
+  const ol0 = said.childNodes[1];
+  assert.equal(ol0.tagName, 'OL');
+  const li0 = ol0.childNodes[0];
+  assert.equal(li0.tagName, 'LI');
   assert.equal(li0.className, 'li');
   assert.equal(li0.getAttribute('lang'), 'en');
 
   reply.text = 'नमस्ते! **जलचक्र** बुझौं।\n\n1. **Evaporation** happens first.\n2. **Condensation** forms clouds.\n- पानी पर्छ';
   flushTell();
   assert.strictEqual(said.childNodes[0], p0, 'paragraph 1 <p> node must remain untouched');
-  assert.strictEqual(said.childNodes[1], li0, 'list item 1 <p> node must remain untouched');
-  const li1 = said.childNodes[2];
+  assert.strictEqual(said.childNodes[1], ol0, 'ordered list <ol> node must be reused');
+  assert.strictEqual(ol0.childNodes[0], li0, 'list item 1 <li> node must remain untouched');
+  const li1 = ol0.childNodes[1];
+  const ul0 = said.childNodes[2];
+  assert.equal(ul0.tagName, 'UL');
 
   reply.text += ' र नदी बग्छ।';
   flushTell();
   assert.strictEqual(said.childNodes[0], p0);
-  assert.strictEqual(said.childNodes[1], li0);
-  assert.strictEqual(said.childNodes[2], li1);
+  assert.strictEqual(said.childNodes[1], ol0);
+  assert.strictEqual(ol0.childNodes[0], li0);
+  assert.strictEqual(ol0.childNodes[1], li1);
+  assert.strictEqual(said.childNodes[2], ul0);
   assert.equal(replaceChildrenCalls, 0, 'monotonic streaming must not call replaceChildren on .said');
 
   // Compare against one-shot blocks()
@@ -468,4 +477,25 @@ function countElements(el) {
 }
 
 globalThis.setTimeout = origSetTimeout;
+{ // Chats: a new one keeps the one before it, an old one can be opened again, and one can be taken away
+  teacher.thread.length = 0; await teacher.clear();
+  const base = teacher.chats().length;
+  teacher.thread.push({ who: 'me', text: 'First question' }, { who: 'teacher', text: 'First **answer**' });
+  await teacher.fresh();
+  assert.equal(teacher.thread.length, 0);
+  await teacher.fresh();  // an empty chat is not kept
+  teacher.thread.push({ who: 'me', text: 'Second question', spoken: true });
+  let all = teacher.chats();
+  assert.deepEqual(all.slice(0, 2).map(c => [c.title, c.last, c.spoken]), [['Second question', '', true], ['First question', 'First answer', false]]);
+  assert.equal(all.length, base + 2);
+  await teacher.openChat(all[1].id);
+  assert.equal(teacher.thread[0].text, 'First question');
+  all = teacher.chats();
+  assert.deepEqual(all.slice(0, 2).map(c => c.title), ['First question', 'Second question']);
+  assert.equal(new Set(all.map(c => c.id)).size, all.length);
+  await teacher.clear();
+  assert.equal(teacher.chats().length, base + 1);
+  assert.equal(JSON.parse(idbStore.get('teacher/chats.json') ? new TextDecoder().decode(idbStore.get('teacher/chats.json')) : '[]').length, base + 1);
+}
+
 console.log('ok teacher-screen');

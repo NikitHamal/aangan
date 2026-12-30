@@ -3,7 +3,7 @@ import * as dict from './dict.js';
 import * as saved from './words.js';
 import * as tools from './tools.js';
 import * as sound from './sound.js';
-import { translate, way } from './translate.js';
+import { translate, target, way } from './translate.js';
 import { langOf } from '../engine/shared/page.js';
 import { button, el, icon, iconButton, sheet } from './ui.js';
 import { need } from './tool-card.js';
@@ -17,15 +17,21 @@ export const meaning = row => el('li', {}, el('span', { lang: langOf(row.means[0
 export function wordCard({ word, sentence, onclose, hear, aloud, edit, demo = false }) {
   const plain = dict.clean(word), lang = langOf(plain || word), body = el('div', { class: 'meaning' }), keep = button(t('word.save'), () => {}, { icon: 'plus' });
   const box = sheet(plain || word, body, el('div', { class: 'menu' },
-    hear && el('button', { type: 'button', onclick: () => { box.close(); hear(); } }, icon('play'), t('word.from')),
-    aloud && el('button', { type: 'button', onclick: () => { box.close(); aloud(); } }, icon('mic'), t('word.aloud')),
-    site.teacher && sentence && el('button', { type: 'button', onclick: () => { box.close(); app.ask(t('ask.word', { word: plain || word, sentence })); } }, icon('teacher'), t('page.ask')),
-    edit && el('button', { type: 'button', onclick: () => { box.close(); edit(); } }, icon('write'), t('page.correct'))));
+    hear && el('button', { type: 'button', onclick: () => { box.close(); hear(); } }, icon('play'), el('span', {}, t('word.from'))),
+    aloud && el('button', { type: 'button', onclick: () => { box.close(); aloud(); } }, icon('mic'), el('span', {}, t('word.aloud'))),
+    site.teacher && sentence && el('button', { type: 'button', onclick: () => { box.close(); app.ask(t('ask.word', { word: plain || word, sentence })); } }, icon('teacher'), el('span', {}, t('page.ask'))),
+    edit && el('button', { type: 'button', onclick: () => { box.close(); edit(); } }, icon('write'), el('span', {}, t('page.correct')))));
   box.classList.add('word-sheet'); box.querySelector('h2').lang = lang;
   box.querySelector('header h2').after(iconButton('speaker', t('reader.listen'), () => sayIt(plain || word), { class: 'icon-button hear' }));
   box.done.then(() => onclose?.());
   const draw = async () => {
     const hasDict = await dict.here();
+    const mine = saved.list().find(w => w.word === (plain || word));
+    if (!hasDict && !demo && mine?.means) {  // a kept word brings its own meaning along
+      const mark = () => { const on = saved.has(mine.word); keep.setAttribute('aria-pressed', on); keep.replaceChildren(icon(on ? 'check' : 'plus'), el('span', {}, t(on ? 'word.saved' : 'word.save'))); };
+      keep.onclick = async () => { saved.has(mine.word) ? await saved.remove(mine.word) : await saved.add(mine); mark(); };
+      body.replaceChildren(el('ul', {}, el('li', {}, el('span', { lang: langOf(mine.means) }, mine.means))), keep); mark(); return;
+    }
     if (!hasDict && !demo) { body.replaceChildren(button(t('dict.get'), async () => { if (await need('dict')) draw(); }, { icon: 'download' })); return; }
     const found = (hasDict ? await dict.look(word) : null) || (demo ? await lookupSampleWord(word) : null);
     let line = found?.rows.flatMap(r => r.means).slice(0, 3).join('; ');
