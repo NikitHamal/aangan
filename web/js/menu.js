@@ -5,7 +5,7 @@ let open = null, touch = false, hadText = false, swallow = 0;
 
 /** Gives a part of the screen a menu. make(target, touch) returns the rows, or nothing for the browser's own menu.
  *  A row is { label, run } or { label, href } for a new tab, with icon (a node) and danger when it takes something away. */
-export function menu(node, make) { makers.set(node, make); node.dataset.menu = ''; return node; }
+export function menu(node, make) { makers.set(node, make); node.setAttribute('data-menu', ''); return node; }
 export const copy = text => navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
 
 export function closeMenu(back) { if (!open) return; const { box, from } = open; open = null; box.remove(); if (back && from?.isConnected) from.focus({ preventScroll: true }); }
