@@ -50,7 +50,7 @@ object Hand {
     private lateinit var app: android.content.Context
     fun load(context: android.content.Context) { app = context }
 
-    private val tools = listOf("eye", "voice", "ear", "keys", "ne-en", "en-ne", "dict")
+    private val tools = listOf("eye", "voice", "voice-hq", "ear", "keys", "ne-en", "en-ne", "dict")
     private fun screen() = when (val r = Nav.stack.lastOrNull()) { is Route.Read -> "page"; is Route.Scan -> "scan"; Route.Practise -> "practice"; Route.Start -> "start"; Route.Call -> "call"; else -> r?.tab ?: "pages" }
     private fun now0(): Pair<Doc, Int>? = page?.let { it.doc to it.n } ?: last?.let { (id, n) -> Docs.find(id)?.let { d -> d to minOf(n, d.pages.lastIndex) } }
     private fun cut(s: String, n: Int) = if (s.length > n) s.take(n) + "…" else s
@@ -145,7 +145,7 @@ object Hand {
         "show" -> { val p = onScreen(); if (p.show(para(p, o), o.optString("words"))) "Marked." else "Marked the paragraph. Those words are not in it." }
         "read_aloud" -> if (o.optBoolean("stop")) { page?.stop(); "Stopped." } else {
             val p = onScreen(); val from = para(p, o, "from")
-            own("voice"); if (hands.hold { p.hear(from, o.optBoolean("only")) }) "Done." else "It was stopped."
+            own(Tools.activeVoice()); if (hands.hold { p.hear(from, o.optBoolean("only")) }) "Done." else "It was stopped."
         }
         "translate_page" -> { val p = onScreen(); val on = o.optBoolean("on"); p.both(on); if (on) obj("translations" to JSONArray(p.doc.pages[p.n].paras.map { it.tr.orEmpty() })) else "Hidden." }
         "new_page" -> { val d = Bring.text(o.getString("title"), o.getString("text")); Nav.go(Route.Pages); Nav.go(Route.Read(d.id)); about(d, 0) }
@@ -176,7 +176,7 @@ object Hand {
             else about(d!!, 0).also { if (d!!.pages[0].read) it.put("paragraphs", numbered(d!!.pages[0], 4000)) else it.put("note", "It is open. read_page gives its text.") }
         }
         "say" -> {
-            own("voice")
+            own(Tools.activeVoice())
             val all = paras(cut(o.getString("text"), 3000)).flatMap { (Tools.ask("read", it) as JSONArray).objects() }
             if (all.isEmpty()) throw Sorry("There was nothing to say.")
             val rate = if (o.optBoolean("slow") || State.slow) .8f else 1f

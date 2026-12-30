@@ -200,7 +200,7 @@ fun Toggle(text: String, on: Boolean, fill: Color = palette.translit.fill, ink: 
 
 /** Says a word or a line, after asking for the voice when it is not here yet. */
 suspend fun sayIt(text: String) {
-    if (!need("voice")) return
+    if (!need(Tools.activeVoice())) return
     try { val s = Tools.say(text, Tools.ask("langOf", text) as String); Sound.play(s.pcm, 24000) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { }
 }
 

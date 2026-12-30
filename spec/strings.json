@@ -26,8 +26,13 @@
 "ear.all": "I heard every word!",
 "ear.none": "I could not hear that. Come closer and try again.",
 "mic.denied": "The microphone is off for this app.",
-"tool.voice": "Voice",
-"tool.voice.text": "Reads Nepali and English aloud.",
+"tool.voice": "Voice (Lite · 1 MB)",
+"tool.voice.text": "Fast 1 MB Sakhiya voice for Nepali and English.",
+"tool.voice-hq": "Voice (Sakhiya Laya Bi · 5 MB)",
+"tool.voice-hq.text": "Higher-quality 5 MB Sakhiya Laya Bi voice for Nepali and English.",
+"set.voice.model": "Voice model",
+"set.voice.lite": "Lite (1 MB)",
+"set.voice.hq": "Laya Bi (5 MB)",
 "tool.ear": "Speech to text",
 "tool.ear.text": "Writes the Nepali you speak, and follows along when you read aloud.",
 "tool.eye": "Page reader",
@@ -300,7 +305,12 @@
 "ask.choose": "Choose",
 "ask.camera": "Show Habre with the camera",
 "ask.camera.on": "Turn on the camera",
-"error.site": "Aangan's download site could not be reached. Check your internet, or try again later."
+"error.site": "Aangan's download site could not be reached. Check your internet, or try again later.",
+"demo.try": "Try sample textbook page",
+"demo.pick": "Sample textbook pages",
+"demo.note": "Ready offline with word highlighting, meanings and translation.",
+"demo.tap": "Tap any word for its meaning",
+"demo.open": "Open in Aangan"
 },
 "ne": {
 "app": "आँगन",
@@ -328,8 +338,13 @@
 "ear.all": "सबै शब्द सुनेँ!",
 "ear.none": "सुनिनँ। अलि नजिक आएर फेरि पढ।",
 "mic.denied": "यो एपलाई माइक्रोफोनको अनुमति छैन।",
-"tool.voice": "आवाज",
-"tool.voice.text": "नेपाली र अङ्ग्रेजी पढेर सुनाउँछ।",
+"tool.voice": "आवाज (लाइट · १ एमबी)",
+"tool.voice.text": "छिटो १ एमबी सखिया आवाज, नेपाली र अङ्ग्रेजीका लागि।",
+"tool.voice-hq": "आवाज (सखिया लय बि · ५ एमबी)",
+"tool.voice-hq.text": "उच्च गुणस्तरको ५ एमबी सखिया लय बि आवाज, नेपाली र अङ्ग्रेजीका लागि।",
+"set.voice.model": "आवाज मोडेल",
+"set.voice.lite": "लाइट (१ एमबी)",
+"set.voice.hq": "लय बि (५ एमबी)",
 "tool.ear": "बोलीबाट अक्षर",
 "tool.ear.text": "तपाईंले बोलेको नेपाली लेख्छ, र ठूलो स्वरले पढ्दा साथ दिन्छ।",
 "tool.eye": "पाना पढ्ने",
@@ -602,6 +617,11 @@
 "ask.choose": "छान्नुहोस्",
 "ask.camera": "क्यामेराबाट हाब्रेलाई देखाउने",
 "ask.camera.on": "क्यामेरा खोल्नुहोस्",
-"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।"
+"error.site": "आँगनको डाउनलोड साइटमा पुग्न सकिएन। इन्टरनेट हेर्नुहोस्, वा पछि फेरि प्रयास गर्नुहोस्।",
+"demo.try": "नमुना पाठ्यपुस्तक पाना हेर्नुहोस्",
+"demo.pick": "नमुना पाठ्यपुस्तक पाना",
+"demo.note": "अफलाइनमा शब्द चिनो, अर्थ र अनुवादसहित तयार छ।",
+"demo.tap": "अर्थ हेर्न जुनसुकै शब्द छुनुहोस्",
+"demo.open": "आँगनमा खोल्नुहोस्"
 }
 }

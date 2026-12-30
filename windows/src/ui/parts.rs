@@ -103,7 +103,7 @@ pub async fn play(s: Speech, word: &dyn Fn(usize)) {
     while let Some(at) = p.at() { let n = s.marks.iter().filter(|m| i64::from(**m) <= at).count().saturating_sub(1); if n != last { last = n; word(n) } sleep(16.0).await }
 }
 /// Says a word or a line, after asking for the voice when it is not here yet.
-pub async fn say_it(s: &str) { if !need("voice", false).await { return } let l = lang_of(s).await; if let Ok(s) = tools::say(s, &l, 1.0).await { play(s, &|_| {}).await } }
+pub async fn say_it(s: &str) { let v = on(tools::active_voice); if !need(v, false).await { return } let l = lang_of(s).await; if let Ok(s) = tools::say(s, &l, 1.0).await { play(s, &|_| {}).await } }
 
 /// The box in which text is written: Nepali with Roman letters, or by voice.
 #[derive(Default)] pub struct Writing { roman: Cell<bool>, choices: RefCell<Vec<String>>, /** where words that are being turned into Nepali begin */ waiting: RefCell<Vec<Rc<Cell<usize>>>>, mic: RefCell<Option<Mic>>, busy: Cell<bool>, turn: Cell<u64> }

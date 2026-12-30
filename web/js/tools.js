@@ -1,8 +1,9 @@
 // The models that run on the device. Each downloads when asked for, runs in its own worker, and answers with a promise.
 import { download, kept, place } from './net.js';
+import { state } from './state.js';
 
-const WORKERS = { voice: { type: 'classic' }, ear: { type: 'module' }, eye: { type: 'module' }, keys: { type: 'module' }, 'ne-en': { type: 'module' }, 'en-ne': { type: 'module' } };
-const FILE = { 'ne-en': 'translate', 'en-ne': 'translate' };
+const WORKERS = { voice: { type: 'classic' }, 'voice-hq': { type: 'classic' }, ear: { type: 'module' }, eye: { type: 'module' }, keys: { type: 'module' }, 'ne-en': { type: 'module' }, 'en-ne': { type: 'module' } };
+const FILE = { 'voice-hq': 'voice', 'ne-en': 'translate', 'en-ne': 'translate' };
 let manifest = null;
 const running = {};
 
@@ -80,7 +81,14 @@ function open(id, copy = '') {
 }
 
 export const warm = id => open(id, id === 'eye' ? '#0' : '').then(() => {}, () => {});
-export const say = async (text, lang, rate = 1) => (await open('voice')).ask({ text, lang, rate });
+export async function activeVoice() {
+  const pref = state.voiceModel === 'voice-hq' ? 'voice-hq' : 'voice';
+  const alt = pref === 'voice-hq' ? 'voice' : 'voice-hq';
+  if (await has(pref)) return pref;
+  if (await has(alt)) return alt;
+  return pref;
+}
+export const say = async (text, lang, rate = 1) => (await open(await activeVoice())).ask({ text, lang, rate });
 export const follow = async (wave, expected) => (await open('ear')).ask({ wave, expected }, [wave.buffer]);
 const READERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 let reading = Promise.resolve();

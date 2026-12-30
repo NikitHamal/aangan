@@ -112,6 +112,7 @@ an_handle* an_voice_open(const char* dir, char* err, int err_len) {
         JS_SetPropertyStr(ctx, session, "masterAudio", JS_NewCFunction(ctx, master, "masterAudio", 2));
         JS_SetPropertyStr(ctx, options, "session", session);
         JS_SetPropertyStr(ctx, options, "config", JS_ParseJSON(ctx, an_js_voice_config, std::strlen(an_js_voice_config), "voice.json"));
+        JS_SetPropertyStr(ctx, options, "rules", JS_ParseJSON(ctx, an_js_linguistic_rules, std::strlen(an_js_linguistic_rules), "linguistic-rules.v1.json"));
         JS_SetPropertyStr(ctx, options, "frontend", JS_NewString(ctx, "frontend.json"));
         JS_SetPropertyStr(ctx, options, "lexicon", JS_NewString(ctx, "en_lexicon.bin"));
         JSValue g = JS_GetGlobalObject(ctx);

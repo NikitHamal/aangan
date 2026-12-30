@@ -26,6 +26,7 @@ export default async function settings() {
     pick(t('set.app'), [['ne', 'नेपाली'], ['en', 'English']], 'app'),
     pick(t('set.theme'), [['auto', t('set.auto')], ['light', t('set.light')], ['dark', t('set.dark')]], 'theme'),
     pick(t('set.speed'), [[false, t('set.normal')], [true, t('set.slow')]], 'slow'),
+    pick(t('set.voice.model'), [['voice', t('set.voice.lite')], ['voice-hq', t('set.voice.hq')]], 'voiceModel'),
     'Notification' in self && pick(t('set.notify'), [[true, t('set.on')], [false, t('set.off')]], 'notify', v => { if (v && Notification.permission !== 'granted') Notification.requestPermission().then(r => { if (r !== 'granted') set({ notify: false }); }); return { notify: v }; }),
     pick(t('set.online'), [[true, t('set.on')], [false, t('set.off')]], 'online'),
     el('section', {}, el('h2', {}, t('set.tools')), rows, el('p', { class: 'fine' }, t('set.voice.note'))),
