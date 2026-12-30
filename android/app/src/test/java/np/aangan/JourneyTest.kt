@@ -72,6 +72,7 @@ class JourneyTest {
         wait("the text") { Nav.now is Route.Read && there("बिरालो सुत्यो।") }
         val line = hasText("घरमा पानी", true) and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)
         wait("the line alone") { rule.onAllNodes(line).fetchSemanticsNodes().size == 1 }; rule.waitForIdle()
+        repeat(20) { rule.waitForIdle(); org.robolectric.shadows.ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS) }; shot("$tag-7-written")
         rule.onNode(line).performTouchInput { click(Offset(20f, height / 2f)) }
         wait("the word") { Overlay.sheet != null }  // the dictionary came inside the app
         wait("the meaning") { there("house", true) || there("home", true) }; tap(t("word.save")); shot("$tag-8-word"); assertTrue(Words.has("घर"))
