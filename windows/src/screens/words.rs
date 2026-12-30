@@ -1,10 +1,19 @@
 //! Words: look one up, keep it, and meet it again when it is due.
 use super::*;
-use crate::{app::*, docs::Word, store::*, task::on, tools::ask, ui::{canvas::*, kit::*, parts::{meanings, need, say_it, word_card, Box1, Meaning}, text::*}};
+use crate::{app::*, docs::{answer_word, due_words, Word}, store::*, task::on, tools::ask, ui::{canvas::*, kit::*, parts::{meanings, need, say_it, word_card, Box1, Meaning}, text::*}};
 use serde_json::json;
 use std::{cell::{Cell, RefCell}, rc::Rc};
 
-#[derive(Default)] pub struct Find { asked: String, rows: Option<Rc<Vec<Meaning>>>, turn: u64, had: bool }
+#[derive(Default)] pub struct Find { asked: String, rows: Option<Rc<Vec<Meaning>>>, turn: u64, had: bool, due: Vec<Word>, due_ver: u64, due_serial: u64, due_turn: u64 }
+fn refresh_due(app: &mut App) {
+    let (ver, serial) = (app.words.version(), app.serial());
+    if app.find.due_ver == ver && app.find.due_serial == serial { return }
+    app.find.due_ver = ver;
+    app.find.due_serial = serial;
+    app.find.due_turn += 1;
+    let turn = app.find.due_turn;
+    app.go_on(async move { let r = due_words().await; on(|a| if a.find.due_turn == turn { a.find.due = r; a.ui.live = true }) });
+}
 fn search(app: &mut App, s: String) {
     app.find.turn += 1; app.find.had = app.tools.has("dict"); app.find.asked = s.trim().into();
     if app.find.asked.is_empty() || !app.find.had { app.find.rows = None; return }
@@ -33,7 +42,8 @@ pub fn view(app: &mut App) -> El {
             kids.push(col(0.0, l).full());
         }
     } else {
-        let due = app.words.due().len();
+        refresh_due(app);
+        let due = app.find.due.len();
         if due > 0 { let s = tf("words.due", &[("n", number(due))]); kids.push(col(10.0, vec![icon("again", p.translit.ink, 24.0), text(s.clone(), NAME.at(22.0, 1.4), p.translit.ink)]).justify(Side::Between).full().least(0.0, 104.0).pad(20.0, 20.0).fill(p.translit.fill, 26.0).named(s).on(&mut app.ui, id("due"), begin)) }
         kids.push(app.head(t("words.mine")));
         let all = app.words.list();
@@ -51,32 +61,47 @@ pub fn view(app: &mut App) -> El {
 }
 
 /// One round with the words that are due.
-pub struct Practice { round: Vec<Word>, at: Cell<usize>, answers: RefCell<Vec<Color>>, shown: Cell<bool> }
-pub fn begin(app: &mut App) { let round = app.words.due(); app.go(View::Words); app.go(View::Practise(Rc::new(Practice { round, at: Cell::new(0), answers: RefCell::default(), shown: Cell::new(false) }))) }
+pub struct Practice { round: RefCell<Option<Vec<Word>>>, at: Cell<usize>, answers: RefCell<Vec<Color>>, shown: Cell<bool>, busy: Cell<bool> }
+pub fn begin(app: &mut App) {
+    let p = Rc::new(Practice { round: RefCell::new(None), at: Cell::new(0), answers: RefCell::default(), shown: Cell::new(false), busy: Cell::new(false) });
+    let q = p.clone();
+    app.go(View::Words);
+    app.go(View::Practise(p));
+    app.go_on(async move { let r = due_words().await; *q.round.borrow_mut() = Some(r); on(|a| a.ui.live = true) });
+}
 
 pub fn practise(app: &mut App, r: &Rc<Practice>) -> El {
     let p = app.p;
     let (g, wide, n) = (app.ui.gutter(), app.ui.wide(), r.at.get());
+    let round = r.round.borrow();
+    let total = round.as_ref().map_or(0, Vec::len);
     let close = app.round(id("close"), "close", t("close"), 44.0, None, |a| a.back());
-    let dots = app.dots(id("practice dots"), r.round.len(), n, &r.answers.borrow());
+    let dots = app.dots(id("practice dots"), total, n, &r.answers.borrow());
     let head = row(0.0, vec![close, dots.pads([0.0, 0.0, 10.0, 0.0])]).justify(Side::Between).full().least(0.0, 64.0).pad(g - 10.0, 0.0);
     let mut kids = vec![];
-    if let Some(w) = r.round.get(n) {
-        let s = w.word.clone();
-        let speaker = app.round(id("speaker"), "speaker", t("reader.listen"), 56.0, Some(Btn::Plain), move |a| { let s = s.clone(); a.go_on(async move { say_it(&s).await }); });
-        kids.push(flow(18.0, 8.0, vec![text(w.word.clone(), if wide { TITLE.at(68.0, 84.0 / 68.0) } else { TITLE.at(48.0, 62.0 / 48.0) }, p.ink), speaker]).full());
-        if !r.shown.get() { let me = r.clone(); kids.push(app.button(id("show"), t("words.show"), Btn::Gold, None, move |a| { me.shown.set(true); a.ui.live = true })) }
-        else {
-            kids.push(text(w.means.clone(), BODY.at(22.0, 1.5), p.ink).arrive(&mut app.ui, id(("means", n)), 0));
-            if !w.sentence.is_empty() { kids.push(app.lead(w.sentence.clone()).arrive(&mut app.ui, id(("sentence", n)), 1)) }
-            let mut both = vec![];
-            for (right, key, look) in [(false, "words.no", Btn::Plain), (true, "words.yes", Btn::Gold)] {
-                let (me, w) = (r.clone(), w.word.clone());
-                both.push(app.button(id((key, n)), t(key), look, None, move |a| if me.at.get() == n { a.words.answer(&w, right); me.answers.borrow_mut().push(if right { HOME } else { SCHOOL }); me.at.set(n + 1); me.shown.set(false); a.ui.live = true }));
+    if let Some(list) = round.as_ref() {
+        if let Some(w) = list.get(n) {
+            let s = w.word.clone();
+            let speaker = app.round(id("speaker"), "speaker", t("reader.listen"), 56.0, Some(Btn::Plain), move |a| { let s = s.clone(); a.go_on(async move { say_it(&s).await }); });
+            kids.push(flow(18.0, 8.0, vec![text(w.word.clone(), if wide { TITLE.at(68.0, 84.0 / 68.0) } else { TITLE.at(48.0, 62.0 / 48.0) }, p.ink), speaker]).full());
+            if !r.shown.get() { let me = r.clone(); kids.push(app.button(id("show"), t("words.show"), Btn::Gold, None, move |a| { me.shown.set(true); a.ui.live = true })) }
+            else {
+                kids.push(text(w.means.clone(), BODY.at(22.0, 1.5), p.ink).arrive(&mut app.ui, id(("means", n)), 0));
+                if !w.sentence.is_empty() { kids.push(app.lead(w.sentence.clone()).arrive(&mut app.ui, id(("sentence", n)), 1)) }
+                let mut both = vec![];
+                for (right, key, look) in [(false, "words.no", Btn::Plain), (true, "words.yes", Btn::Gold)] {
+                    let (me, w) = (r.clone(), w.word.clone());
+                    both.push(app.button(id((key, n)), t(key), look, None, move |a| if me.at.get() == n && !me.busy.get() {
+                        me.busy.set(true);
+                        let (me, w) = (me.clone(), w.clone());
+                        a.go_on(async move { answer_word(w, right).await; me.answers.borrow_mut().push(if right { HOME } else { SCHOOL }); me.at.set(n + 1); me.shown.set(false); me.busy.set(false); on(|a| a.ui.live = true) });
+                    }));
+                }
+                kids.push(row(10.0, both).arrive(&mut app.ui, id(("answer", n)), 2));
             }
-            kids.push(row(10.0, both).arrive(&mut app.ui, id(("answer", n)), 2));
-        }
-    } else { kids.push(app.title(t("words.over"))); kids.push(app.button(id("done"), t("done"), Btn::Gold, None, |a| a.back())) }
+        } else { kids.push(app.title(t("words.over"))); kids.push(app.button(id("done"), t("done"), Btn::Gold, None, |a| a.back())) }
+    }
+    drop(round);
     let come = app.ui.enter(id(("word", n)), 0.0, 350.0);
     let bottom = 24.0 + dock::high(app);
     let mut body = scroll(id(("practice", n)), stack(vec![col(24.0, kids).full().most(640.0).fade(come).moved((1.0 - come) * 40.0, 0.0)]).mid().full().tall().pads([g, 24.0, g, bottom]));

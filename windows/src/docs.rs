@@ -83,27 +83,62 @@ fn read(o: &Value) -> Option<Rc<Doc>> {
 }
 
 #[derive(Clone, Default)] pub struct Word { pub word: String, pub means: String, pub sentence: String, pub lang: String, pub step: usize, pub due: u64, pub at: u64 }
-const DAY: u64 = 86_400_000;
-const STEPS: [u64; 6] = [0, 1, 3, 7, 16, 35];
+impl Word {
+    pub fn json(&self) -> Value { json!({"word": self.word, "means": self.means, "sentence": self.sentence, "lang": self.lang, "step": self.step, "due": self.due, "at": self.at}) }
+    pub fn of(o: &Value) -> Word {
+        let text = |k: &str| o[k].as_str().unwrap_or("").to_string();
+        Word { word: text("word"), means: text("means"), sentence: text("sentence"), lang: text("lang"), step: o["step"].as_u64().unwrap_or(0) as usize, due: o["due"].as_u64().unwrap_or(0), at: o["at"].as_u64().unwrap_or(0) }
+    }
+}
 /// Words a reader saved, and when to ask for them again. Right answers push a word further away; a miss brings it back.
-pub struct Words { file: PathBuf, all: Vec<Word> }
+pub struct Words { file: PathBuf, all: Vec<Word>, version: u64 }
 impl Words {
     pub fn load(dir: &Path) -> Words {
         let file = dir.join("words.json");
         let v: Value = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-        let text = |o: &Value, k: &str| o[k].as_str().unwrap_or("").to_string();
-        let all = v.as_array().map(|a| a.iter().map(|o| Word { word: text(o, "word"), means: text(o, "means"), sentence: text(o, "sentence"), lang: text(o, "lang"), step: (o["step"].as_u64().unwrap_or(0) as usize).min(STEPS.len() - 1), due: o["due"].as_u64().unwrap_or(0), at: o["at"].as_u64().unwrap_or(0) }).collect()).unwrap_or_default();
-        Words { file, all }
+        let all = v.as_array().map(|a| a.iter().map(Word::of).collect()).unwrap_or_default();
+        Words { file, all, version: 1 }
     }
-    fn save(&self) { let v: Vec<Value> = self.all.iter().map(|w| json!({"word": w.word, "means": w.means, "sentence": w.sentence, "lang": w.lang, "step": w.step, "due": w.due, "at": w.at})).collect(); let _ = write(&self.file, Value::from(v).to_string().as_bytes()); }
+    fn save(&self) { let v: Vec<Value> = self.all.iter().map(Word::json).collect(); let _ = write(&self.file, Value::from(v).to_string().as_bytes()); }
+    pub fn version(&self) -> u64 { self.version }
     pub fn list(&self) -> Vec<Word> { let mut l = self.all.clone(); l.sort_by_key(|w| std::cmp::Reverse(w.at)); l }
     pub fn has(&self, word: &str) -> bool { self.all.iter().any(|w| w.word == word) }
-    pub fn due(&self) -> Vec<Word> { let n = now(); let mut l: Vec<_> = self.all.iter().filter(|w| w.due <= n).cloned().collect(); l.sort_by_key(|w| (w.due, w.at)); l.truncate(12); l }
-    pub fn add(&mut self, w: Word) { if !self.has(&w.word) { self.all.push(Word { at: now(), ..w }); self.save() } }
-    pub fn remove(&mut self, word: &str) { self.all.retain(|w| w.word != word); self.save() }
-    pub fn answer(&mut self, word: &str, right: bool) {
-        for w in self.all.iter_mut().filter(|w| w.word == word) { w.step = if right { (w.step + 1).min(STEPS.len() - 1) } else { 0 }; w.due = now() + if right { STEPS[w.step] * DAY - DAY / 4 } else { 0 } }
+    pub fn snapshot(&self) -> Vec<Value> { self.all.iter().map(Word::json).collect() }
+    pub fn step_of(&self, word: &str) -> Option<usize> { self.all.iter().find(|w| w.word == word).map(|w| w.step) }
+    pub fn add(&mut self, w: Word) { if !self.has(&w.word) { self.all.push(Word { at: now(), ..w }); self.version += 1; self.save() } }
+    pub fn remove(&mut self, word: &str) { self.all.retain(|w| w.word != word); self.version += 1; self.save() }
+    pub fn set_review(&mut self, word: &str, step: usize, due: u64) {
+        for w in self.all.iter_mut().filter(|w| w.word == word) { w.step = step; w.due = due }
+        self.version += 1;
         self.save();
+    }
+    #[cfg(test)]
+    fn due_with(&self, m: &crate::tools::Model) -> Vec<Word> {
+        let raw = m.ask("dueWords", &json!([self.snapshot(), now()]).to_string()).unwrap();
+        serde_json::from_str::<Value>(&raw).unwrap().as_array().map(|a| a.iter().map(Word::of).collect()).unwrap_or_default()
+    }
+    #[cfg(test)]
+    fn answer_with(&mut self, m: &crate::tools::Model, word: &str, right: bool) {
+        let Some(step) = self.step_of(word) else { return };
+        let raw = m.ask("nextReview", &json!([step, right, now()]).to_string()).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        self.set_review(word, v["step"].as_u64().unwrap() as usize, v["due"].as_u64().unwrap());
+    }
+}
+
+/// Due words selected by core/js/words.js via QuickJS.
+pub async fn due_words() -> Vec<Word> {
+    let all = crate::task::on(|a| a.words.snapshot());
+    if all.is_empty() { return vec![] }
+    let v = crate::tools::ask("dueWords", json!([all, now()])).await;
+    v.as_array().map(|a| a.iter().map(Word::of).collect()).unwrap_or_default()
+}
+/// Records a practice answer using core/js/words.js via QuickJS.
+pub async fn answer_word(word: String, right: bool) {
+    let Some(step) = crate::task::on(|a| a.words.step_of(&word)) else { return };
+    let v = crate::tools::ask("nextReview", json!([step, right, now()])).await;
+    if let (Some(step), Some(due)) = (v["step"].as_u64(), v["due"].as_u64()) {
+        crate::task::on(|a| { a.words.set_review(&word, step as usize, due); a.ui.live = true });
     }
 }
 
@@ -126,13 +161,14 @@ mod tests {
         assert_eq!((x.name(), x.at(0).paras()[0].tr(), x.at(0).paras()[0].at), ("One".into(), Some("Hello".into()), Some([1.0, 2.0, 3.0, 4.0])));
         d.remove(&doc);
         assert_eq!(Docs::load(&dir).count(), 0);
+        let mind = crate::tools::Model::open("mind", &dir).unwrap();
         let mut w = Words::load(&dir);
         w.add(Word { word: "पानी".into(), means: "water".into(), ..Word::default() });
-        assert_eq!(w.due().len(), 1);
-        w.answer("पानी", true);
-        assert_eq!((w.due().len(), Words::load(&dir).list()[0].step), (0, 1));
-        w.answer("पानी", false);
-        assert_eq!(w.due().len(), 1);
+        assert_eq!(w.due_with(&mind).len(), 1);
+        w.answer_with(&mind, "पानी", true);
+        assert_eq!((w.due_with(&mind).len(), Words::load(&dir).list()[0].step), (0, 1));
+        w.answer_with(&mind, "पानी", false);
+        assert_eq!(w.due_with(&mind).len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

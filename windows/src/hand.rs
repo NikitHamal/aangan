@@ -127,12 +127,15 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
     let ok = |v: Value| Ok((v, String::new()));
     let said = |s: &str| Ok((json!(s), String::new()));
     match name {
-        "look" => ok(on(|a| {
-            let p = here(a).map(|(d, n)| { let g = d.at(n); with(about(&d, n), json!({"read": g.read.get(), "paragraphs": numbered(&g, 3500), "note": *g.note.borrow()})) });
-            let (has, not): (Vec<&str>, Vec<&str>) = TOOLS.iter().partition(|t| a.tools.has(t));
-            let v = json!({"screen": name_of(&a.view()), "work": running(a), "downloaded": has, "not_downloaded": not, "words_due": a.words.due().len(), "settings": {"language": if english() { "en" } else { "ne" }, "theme": a.state.theme.name(), "slow_voice": a.state.slow, "online_translation": a.state.online}});
-            match p { Some(p) => with(v, if a.page().is_some() { json!({"open_page": p}) } else { json!({"last_page": p}) }), None => v }
-        })),
+        "look" => {
+            let words_due = due_words().await.len();
+            ok(on(|a| {
+                let p = here(a).map(|(d, n)| { let g = d.at(n); with(about(&d, n), json!({"read": g.read.get(), "paragraphs": numbered(&g, 3500), "note": *g.note.borrow()})) });
+                let (has, not): (Vec<&str>, Vec<&str>) = TOOLS.iter().partition(|t| a.tools.has(t));
+                let v = json!({"screen": name_of(&a.view()), "work": running(a), "downloaded": has, "not_downloaded": not, "words_due": words_due, "settings": {"language": if english() { "en" } else { "ne" }, "theme": a.state.theme.name(), "slow_voice": a.state.slow, "online_translation": a.state.online}});
+                match p { Some(p) => with(v, if a.page().is_some() { json!({"open_page": p}) } else { json!({"last_page": p}) }), None => v }
+            }))
+        }
         "go" => { on(|a| match text(o, "screen") { "words" => a.go(View::Words), "practice" => words::begin(a), "settings" => a.go(View::Settings), "teacher" => a.go(View::Teacher), _ => a.go(View::Pages) }); said("Opened.") }
         "list_pages" => ok(on(|a| {
             let want: Vec<String> = text(o, "search").to_lowercase().split_whitespace().map(Into::into).collect();
@@ -249,7 +252,10 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
         }
         "save_word" => { let w = text(o, "word").to_string(); if w.is_empty() { return Err("Which word?".into()) } let lang = lang_of(&w).await; on(|a| a.words.add(Word { word: w, means: text(o, "meaning").into(), sentence: text(o, "sentence").into(), lang, ..Word::default() })); said("Saved.") }
         "forget_word" => { let w = text(o, "word"); if !on(|a| a.words.has(w)) { return Err("It is not among the saved words.".into()) } on(|a| a.words.remove(w)); said("Removed.") }
-        "list_words" => ok(on(|a| json!({"words": a.words.list().iter().take(80).map(|w| json!({"word": w.word, "meaning": w.means})).collect::<Vec<_>>(), "due": a.words.due().into_iter().map(|w| w.word).collect::<Vec<_>>()}))),
+        "list_words" => {
+            let due: Vec<String> = due_words().await.into_iter().map(|w| w.word).collect();
+            ok(on(|a| json!({"words": a.words.list().iter().take(80).map(|w| json!({"word": w.word, "meaning": w.means})).collect::<Vec<_>>(), "due": due})))
+        }
         "work" => match text(o, "do") {
             k @ ("read_all" | "translate_all") => { let (d, _) = on(|a| which(a, o))?; said(match whole(&d, k == "translate_all").await { None => "The reader did not download what this needs.", Some(true) => "Started. It goes on in the background.", Some(false) => "Nothing was left to do." }) }
             k => on(|a| { if a.works.list.is_empty() { return said("Nothing is running.") } for w in a.works.list.clone() { match k { "pause" => w.pause(true), "continue" => w.pause(false), "cancel" => w.cancel(a), _ => {} } } a.ui.live = true; ok(json!(running(a))) }),

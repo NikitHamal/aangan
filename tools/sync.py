@@ -4,7 +4,7 @@ import pathlib, sys
 ROOT = pathlib.Path(__file__).parent.parent
 COPIES = {
     "spec/strings.json": "web/data/strings.json", "spec/icons.json": "web/data/icons.json", "spec/site.json": "web/data/site.json", "spec/sample/sample.json": "web/data/sample.json", "spec/sample/samples.json": "web/data/samples.json",
-    **{f"core/js/{n}.js": f"web/engine/shared/{n}.js" for n in ("voice", "ear", "keys", "page", "phrase", "article", "online", "meaning", "teacher", "board", "draw", "how", "chalk", "hand", "pictures", "avatar")},
+    **{f"core/js/{n}.js": f"web/engine/shared/{n}.js" for n in ("voice", "ear", "keys", "page", "phrase", "article", "online", "meaning", "words", "teacher", "board", "draw", "how", "chalk", "hand", "pictures", "avatar")},
     **{f"core/data/{n}.json": f"web/engine/shared/{n}.json" for n in ("voice", "tokenizer", "cmvn", "charset")},
     **{f"core/third_party/sakhiya/{n}.js": f"web/engine/sakhiya/{n}.js" for n in ("g2p", "voca_frontend", "prosody", "mixed", "tts")},
     **{f"core/third_party/board/{n}.js": f"web/engine/shared/{n}.js" for n in ("rough", "dagre", "freehand")},
