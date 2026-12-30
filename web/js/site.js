@@ -61,7 +61,7 @@ async function speak(l, from, to, tick = () => {}) {
 
 // ---- The lesson
 const stage = $('stage'), sun = $('sun'), land = scene($('land'), calm);
-sun.querySelector('.rays').innerHTML = '<g>' + Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i * 30})" d="M0 -69V-${i % 2 ? 80 : 88}"/>`).join('') + '</g>';
+sun.querySelector('.rays').innerHTML = '<g class="wheel">' + Array.from({ length: 12 }, (_, i) => `<g transform="rotate(${i * 30})"><path d="M0 -69V-${i % 2 ? 80 : 88}"/></g>`).join('') + '</g>';
 /** What a word wakes in the drawing: the sentence, then the word in it. */
 const CUES = { '0.0': ['field', 'house', 'tree', 'soil', 'reader'], '0.2': ['river'], '0.3': ['pond'], '0.5': ['sea'], '0.7': ['vapour'], '1.6': ['drops'], '2.2': ['+gather'], '2.3': ['cloud'], '3.5': ['rain'], '4.0': ['far', 'hill'], '4.4': ['snow'], '6.2': ['under'] };
 /** Parts of the picture that say their own word when they are touched. */

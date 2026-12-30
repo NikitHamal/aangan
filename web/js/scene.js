@@ -5,18 +5,18 @@ const ORDER = ['far', 'snow', 'hill', 'river', 'field', 'tree', 'pond', 'sea', '
 
 const PLACE = {
   wide: {
-    box: [1440, 560], far: [1000, 432, 1], hill: [850, 440, 1], house: [330, 474, 1.08], tower: [600, 424, 1], cloud: [900, 118, 1], vapour: [1190, 440, 1], drops: [1050, 190, 1], rain: [900, 168, 1], snow: [1015, 250, 1], pond: [640, 478, 1], under: [860, 536, 1],
+    box: [1440, 560], far: [1000, 458, 1], hill: [850, 440, 1], house: [330, 474, 1.08], tower: [600, 424, 1], cloud: [900, 118, 1], vapour: [1190, 440, 1], drops: [1050, 190, 1], rain: [900, 168, 1], snow: [1015, 276, 1], pond: [640, 478, 1], under: [860, 536, 1],
     trees: [[92, 468, 1.25], [168, 478, .9], [770, 446, .7]], reader: [506, 482, 1.08],
-    field: 'M-10 426C120 404 260 412 400 418C560 425 700 432 860 436C960 439 1010 452 1064 500L1080 600L-10 600Z',
-    river: 'M905 330C893 352 934 364 921 390C908 414 958 424 984 446C1006 464 1030 470 1070 480L1078 500C1026 498 984 486 958 466C930 446 880 432 886 402C890 380 872 362 886 340Z',
-    sea: [1010, 452, 460], soil: 'M-10 512C200 502 420 520 640 510C840 502 960 516 1120 518C1260 520 1360 512 1450 516L1450 600L-10 600Z',
+    field: 'M-10 426C120 404 260 412 400 418C560 424 700 426 840 428C960 430 1086 436 1160 454C1124 464 1092 478 1112 500L1112 600L-10 600Z',
+    river: 'M970 326C962 346 1006 354 996 376C986 398 950 402 962 424C972 444 930 446 934 462C940 484 1030 472 1118 480L1118 502C1030 500 906 508 902 468C900 440 946 440 938 424C926 400 966 392 972 374C978 354 946 346 960 326Z',
+    sea: [960, 452, 520], soil: 'M-10 512C200 502 420 520 640 510C840 502 960 516 1120 518C1260 520 1360 512 1450 516L1450 600L-10 600Z',
   },
   tall: {
-    box: [480, 460], far: [236, 330, .72], hill: [150, 340, .66], house: [84, 384, .78], tower: [196, 330, .66], cloud: [176, 72, .78], vapour: [372, 344, .72], drops: [286, 128, .72], rain: [176, 112, .74], snow: [247, 196, .72], pond: [282, 392, .62], under: [170, 440, .8],
-    trees: [[14, 372, .8], [262, 344, .5]], reader: [206, 392, .86],
-    field: 'M-10 332C60 318 130 322 200 330C260 336 300 346 338 396L344 500L-10 500Z',
-    river: 'M186 262C178 276 206 286 198 304C190 320 224 328 246 342C270 356 296 362 336 370L340 386C300 384 266 374 240 358C214 344 176 330 180 310C183 294 168 282 174 266Z',
-    sea: [310, 354, 200], soil: 'M-10 412C60 404 150 418 230 410C320 404 400 416 490 410L490 520L-10 520Z',
+    box: [480, 460], far: [236, 360, .72], hill: [150, 340, .66], house: [84, 384, .78], tower: [196, 330, .66], cloud: [176, 72, .78], vapour: [372, 344, .72], drops: [286, 128, .72], rain: [176, 112, .74], snow: [247, 226, .72], pond: [300, 402, .46], under: [170, 440, .8],
+    trees: [[14, 372, .8], [262, 344, .5]], reader: [194, 392, .86],
+    field: 'M-10 332C60 318 130 322 200 330C270 334 330 342 376 356C354 366 342 380 354 398L354 500L-10 500Z',
+    river: 'M230 264C222 280 252 286 245 300C238 316 214 318 222 333C230 346 204 350 208 360C214 374 280 364 358 371L358 387C290 385 192 392 186 364C184 346 212 344 206 332C198 316 224 312 229 299C233 286 212 280 220 264Z',
+    sea: [280, 354, 240], soil: 'M-10 412C60 404 150 418 230 410C320 404 400 416 490 410L490 520L-10 520Z',
   },
 };
 
@@ -67,10 +67,10 @@ function draw(p) {
   ${part('snow', '', `<g ${at(p.far)}><path class="c-snow" d="${SNOW}"/></g>`, [p.snow[0], p.snow[1] - 30], `<g class="flakes" ${at(p.snow)}>${flakes}</g>`)}
   <g class="tower" ${at(p.tower)}>${tower}</g>
   ${part('hill', `<g ${at(p.hill)}><path d="${HILL}"/><path class="hatch" d="${HILL}"/></g>`, `<g ${at(p.hill)}><path class="c-hill" d="${HILL}"/></g>`, p.hill)}
+  ${part('sea', `<path d="${seaShape}"/><path class="water" d="${seaShape}"/>`, `<g class="drift"><path class="c-sea" d="${seaShape}"/></g><path class="crest" d="${waves(sx + 60, sy, sw, 20, 5)}"/><path class="crest slow" d="${waves(sx + 40, sy, sw, 38, 5)}"/>`, [sx + 120, sy + 20])}
   ${part('field', `<path d="${p.field}"/>`, `<path class="c-field" d="${p.field}"/>`, [p.house[0], p.house[1]])}
   ${part('river', `<path class="water" d="${p.river}"/>`, `<path class="c-river" d="${p.river}"/><path class="flow" d="${p.river.split('C').slice(0, 1)}C${p.river.split('C').slice(1, 4).join('C').replace(/L.*/, '')}"/>`, [p.hill[0] + 50 * p.hill[2], p.hill[1] - 100 * p.hill[2]])}
   ${part('tree', p.trees.map(t => `<g ${at(t)}>${tree}</g>`).join(''), p.trees.map(t => `<g class="c-tree" ${at(t)}>${tree}</g>`).join(''), p.trees[0])}
-  ${part('sea', `<path d="${seaShape}"/><path class="water" d="${seaShape}"/>`, `<g class="drift"><path class="c-sea" d="${seaShape}"/></g><path class="crest" d="${waves(sx + 60, sy, sw, 20, 5)}"/><path class="crest slow" d="${waves(sx + 40, sy, sw, 38, 5)}"/>`, [sx + 120, sy + 20])}
   ${part('house', `<g ${at(p.house)}>${house}</g>`, `<g class="c-house" ${at(p.house)}>${house}</g>`, [p.house[0], p.house[1] - 40])}
   ${part('pond', `<ellipse class="water" cx="${p.pond[0]}" cy="${p.pond[1]}" rx="${78 * p.pond[2]}" ry="${15 * p.pond[2]}"/>`, `<ellipse class="c-pond" cx="${p.pond[0]}" cy="${p.pond[1]}" rx="${78 * p.pond[2]}" ry="${15 * p.pond[2]}"/><g ${at(p.pond)}><ellipse class="ring" rx="22" ry="4"/><ellipse class="ring late" cx="26" cy="2" rx="18" ry="3.5"/></g>`, p.pond)}
   ${part('reader', `<g ${at(p.reader)}>${reader}</g>`, `<g class="c-reader" ${at(p.reader)}>${reader}</g>`, [p.reader[0], p.reader[1] - 40])}
