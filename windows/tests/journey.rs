@@ -44,7 +44,7 @@ impl Walk {
         Walk { app, c: Canvas::new((w * scale) as usize, (h * scale) as usize), scale, start: Instant::now(), tag: tag.into(), dir, told }
     }
     fn frame(&mut self) { let now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; self.app.work(now); self.app.frame(&mut self.c, self.scale, now); }
-    fn wait(&mut self, why: &str, ok: impl Fn(&mut App) -> bool) { let t = Instant::now(); loop { self.frame(); if ok(&mut self.app) { return } assert!(t.elapsed() < Duration::from_secs(25), "waited too long for {why}. It says {:?}. On the screen: {:?}", self.app.note(), self.app.ui.names().iter().map(|n| &n.0).collect::<Vec<_>>()); thread::sleep(Duration::from_millis(8)) } }
+    fn wait(&mut self, why: &str, mut ok: impl FnMut(&mut App) -> bool) { let t = Instant::now(); loop { self.frame(); if ok(&mut self.app) { return } assert!(t.elapsed() < Duration::from_secs(25), "waited too long for {why}. It says {:?}. On the screen: {:?}", self.app.note(), self.app.ui.names().iter().map(|n| &n.0).collect::<Vec<_>>()); thread::sleep(Duration::from_millis(8)) } }
     fn rest(&mut self, ms: u64) { let t = Instant::now(); while t.elapsed() < Duration::from_millis(ms) { self.frame(); thread::sleep(Duration::from_millis(10)) } }
     fn tap(&mut self, name: &str) { 
         // What is below the edge is scrolled to, as a person would
@@ -112,6 +112,9 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
 #[test] fn desktop_size() { journey("wide", 1280.0, 800.0, 1.0, false) }
 #[test] fn small_and_dark() { journey("small", 340.0, 600.0, 1.5, true) }
 
+/// The tests share one fake microphone (sound::VOICE), so serialize tests that speak specific phrases into it.
+static MIC: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The real models: a photo and a PDF are read, heard, read back and translated.
 #[test]
 fn engines() {
@@ -132,8 +135,12 @@ fn engines() {
     let first = r.doc.at(0).paras()[1].text.split_inclusive('।').next().unwrap().to_string();
     let m = aangan::tools::Model::open("voice", &k.app.tools.folder("voice")).unwrap();
     let s = m.say(&first, "ne", 0.9).unwrap();
-    *sound::VOICE.lock().unwrap() = Some(s.pcm.chunks_exact(3).flat_map(|c| [((c[0] as i32 + c[1] as i32) / 2) as i16, c[2]]).chain([0; 32000]).collect());
-    r.aloud(&mut k.app, 1); k.wait("the answer", |a| a.ui.act_of(&t("again")).is_some()); k.rest(1500); k.shot("aloud");
+    {
+        let _mic = MIC.lock().unwrap_or_else(|e| e.into_inner());
+        *sound::VOICE.lock().unwrap() = Some(s.pcm.chunks_exact(3).flat_map(|c| [((c[0] as i32 + c[1] as i32) / 2) as i16, c[2]]).chain([0; 32000]).collect());
+        r.aloud(&mut k.app, 1); k.wait("the answer", |a| a.ui.act_of(&t("again")).is_some());
+    }
+    k.rest(1500); k.shot("aloud");
     let marks = r.marks_len(); assert!(marks > 0);
     k.word(1); k.wait("inline word speech", |a| r.sounding(a));
     assert_eq!(k.app.sheet(), 0); assert!(k.app.ui.act_of(&t("again")).is_some()); assert_eq!(r.marks_len(), marks);
@@ -258,7 +265,7 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     g.say(&format!(r#"["use","open_link",{{"address":"{}front"}}]"#, k.app.mirror)); k.wait("the headlines", |a| a.sheet() != 0); k.rest(500); k.shot("9-found");
     g.say(r#"["use","open_link",{"result":3}]"#); k.wait("the article", |a| a.sheet() == 0 && a.page().is_some_and(|p| p.settled() && p.doc.from == "link"));
     // The tests share one microphone, so only one of them speaks into it
-    if night { g.say(r#"["use","listen",{"expected":"पानी पर्छ"}]"#); k.wait("our ear", |a| a.teacher.call.as_ref().unwrap().ear.borrow().is_some()); *sound::VOICE.lock().unwrap() = Some(speech("पानी पर्छ ।")); k.wait("the words", answers!("\"heard\"")); assert!(g.seen()["tools"].to_string().contains("\"clear\":\"पानी"), "{}", g.seen()["tools"]); }
+    if night { let _mic = MIC.lock().unwrap_or_else(|e| e.into_inner()); g.say(r#"["use","listen",{"expected":"पानी पर्छ"}]"#); k.wait("our ear", |a| a.teacher.call.as_ref().unwrap().ear.borrow().is_some()); *sound::VOICE.lock().unwrap() = Some(speech("पानी पर्छ ।")); k.wait("the words", answers!("\"heard\"")); assert!(g.seen()["tools"].to_string().contains("\"clear\":\"पानी"), "{}", g.seen()["tools"]); }
     g.say(r#"["use","camera",{"on":true}]"#); k.wait("the question", |a| a.sheet() != 0); k.rest(400); k.shot("9-camera"); k.tap(&t("ask.camera.on")); k.wait("the camera", answers!("The camera is on."));
     let n = k.app.docs.count(); g.say(r#"["use","scan",{}]"#); k.wait("an honest answer", answers!("No print could be read")); assert_eq!(k.app.docs.count(), n);
     g.say(r#"["use","camera",{"on":false}]"#); k.wait("the camera is off", |a| !a.teacher.call.as_ref().unwrap().camera.get());
