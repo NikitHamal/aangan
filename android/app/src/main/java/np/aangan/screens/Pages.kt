@@ -34,7 +34,7 @@ fun PagesScreen() {
             val others: @Composable RowScope.(Modifier) -> Unit = { m ->
                 Door("file", t("bring.file"), palette.recognition.fill, palette.recognition.ink, m.weight(1f)) { scope.launch { val files = Ask.files(); if (files.isNotEmpty()) opening { Bring.files(context, files) } } }
                 Door("link", t("bring.link"), palette.indigo.fill, palette.indigo.ink, m.weight(1f)) { askLink() }
-                Door("write", t("bring.text"), palette.translit.fill, palette.translit.ink, m.weight(1f)) { askText() }
+                Door("write", t("bring.text"), palette.translit.fill, palette.translit.ink, m.weight(1f)) { Nav.go(Route.Write) }
             }
             if (wide) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { scan(Modifier.weight(1.4f).heightIn(min = 148.dp).fillMaxHeight()); others(Modifier.heightIn(min = 148.dp).fillMaxHeight()) }
             else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { scan(Modifier.fillMaxWidth().heightIn(min = 120.dp)); Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(if (LocalSpace.current.width < 360) 8.dp else 12.dp)) { others(Modifier.heightIn(min = 112.dp).fillMaxHeight()) } }
@@ -65,11 +65,4 @@ private fun askLink() = Overlay.show(t("bring.link")) { close ->
     var address by remember { mutableStateOf("") }
     Field(null, address, options = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false), name = t("bring.link"), hint = "https://") { address = it }
     Button(t("bring.read"), Modifier.busy(opens), Look.gold, enabled = !opens) { if (address.isNotBlank()) scope.launch { if (opening { Bring.link(context, address) }) close() } }
-}
-
-private fun askText() = Overlay.show(t("bring.text")) { close ->
-    val scope = rememberCoroutineScope()
-    var body by remember { mutableStateOf("") }
-    Writing("", t("bring.text")) { body = it }
-    Button(t("bring.read"), look = Look.gold, enabled = !opens) { if (body.isNotBlank()) scope.launch { if (opening { Bring.text("", body) }) close() } }
 }

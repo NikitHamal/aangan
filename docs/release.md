@@ -2,13 +2,23 @@
 
 ## The site
 
-`web/` is the whole site. On Cloudflare: Workers & Pages, Create, Pages, connect this repository, project name `aangan-app`, no build command, output folder `web`. Every push to `main` then publishes.
+`web/` is the whole site and uses relative paths throughout so it works both at a root domain and under a repository subpath such as `https://<owner>.github.io/aangan/`.
 
-The *Backup site* workflow puts the same folder on GitHub Pages. Turn Pages on once in the repository settings (Source: GitHub Actions) and run it by hand.
+### GitHub Pages (primary)
 
-The native apps do not use the site: their tool list is built in, and `tools/models.py` says where each file comes from. If the site gets another address, change the `og:image` line in `web/index.html`.
+`.github/workflows/pages.yml` deploys `web/` automatically on every push to `main` (and on manual `workflow_dispatch`). `web/.nojekyll` disables Jekyll processing so all static assets serve as-is.
 
-Files must stay under 25 MB each, which is why the larger models are in parts.
+To enable on a fork or new repository:
+
+1. Open **Settings -> Pages** and set **Source** to **GitHub Actions**.
+2. Push to `main` or run the **GitHub Pages** workflow under **Actions**.
+3. If the repository owner or name changes, update the `og:image` URL in `web/index.html`.
+
+### Cloudflare Pages (optional, for `/api/page`)
+
+For server-side web article fetching (`/api/page` via `functions/`), Cloudflare Pages can also serve `web/`: Workers & Pages -> Create -> Pages -> connect this repository, no build command, output folder `web`. Files stay under 25 MB each, which is why the larger models are split into parts.
+
+The native apps do not depend on the site: their tool list is built in, and `tools/models.py` says where each file comes from.
 
 ## A new version
 

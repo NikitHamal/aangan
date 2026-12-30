@@ -82,14 +82,15 @@ impl Reading {
         self.stop(app); self.pointed.set(None);
         let me = self.clone();
         let task = app.tasks.start(async move {
-            if !need("voice", false).await { return }
+            let voice_id = on(tools::active_voice);
+            if !need(voice_id, false).await { return }
             me.clean(); me.hearing.set(true);
             let x = me.clone();
             let _end = Finally(move || { x.hearing.set(false); x.unmark(); ending(|a| a.ui.live = true) });
             let all = me.inside();
             let to = all.sents.len().min(from.saturating_add(count));
             // Asked for now, waited for later
-            let make = |i: usize| (i < to).then(|| { let (s, l) = (all.sents[i].text.clone(), all.sents[i].lang.clone()); on(|a| { let rate = if a.state.slow { 0.8 } else { 1.0 }; a.tools.call("voice", move |m| m.say(&s, &l, rate)) }) });
+            let make = |i: usize| (i < to).then(|| { let (s, l) = (all.sents[i].text.clone(), all.sents[i].lang.clone()); on(|a| { let rate = if a.state.slow { 0.8 } else { 1.0 }; let v = tools::active_voice(a); a.tools.call(v, move |m| m.say(&s, &l, rate)) }) });
             let mut ready = make(from);
             for i in from..to {
                 let speech = match ready.take() { Some(r) => r.await, None => None };

@@ -9,7 +9,10 @@ http.createServer(async (q, r) => {
   if (url.pathname === '/api/page') {
     const out = await (await page).onRequestGet({ request: new Request(`http://${q.headers.host}${q.url}`, { headers: q.headers }) });
     r.writeHead(out.status, Object.fromEntries(out.headers));
-    return out.body ? Readable.fromWeb(out.body).on('error', () => r.destroy()).pipe(r) : r.end();
+    if (!out.body) return r.end();
+    const stream = Readable.fromWeb(out.body);
+    stream.on('error', () => r.destroy());
+    return stream.pipe(r);
   }
   let file = path.join(web, path.normalize(decodeURIComponent(url.pathname)));
   if (!file.startsWith(web)) file = web;

@@ -1,6 +1,6 @@
 // The rules of a call and of a written answer, without a network. Run: node tests/teacher.mjs
 import assert from 'node:assert/strict';
-import { count, failure, makeAnswer, makeCall, marks, pacific, TOOLS } from '../core/js/teacher.js';
+import { count, failure, makeAnswer, makeCall, makeSample, marks, MODELS, pacific, TOOLS, VOICES } from '../core/js/teacher.js';
 import { makeAvatar } from '../core/js/avatar.js';
 const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find(x => k in x);
 
@@ -63,5 +63,31 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
 { // Marks and the face
   assert.deepEqual(marks('One **two**\n\n- a\n2. b'), [{ kind: 'p', runs: [{ t: 'One ' }, { t: 'two', b: true }] }, { kind: 'li', n: '', runs: [{ t: 'a' }] }, { kind: 'li', n: '2', runs: [{ t: 'b' }] }]);
   for (const mood of ['connecting', 'listening', 'thinking', 'speaking', 'working', 'happy', 'nothing']) { const f = makeAvatar(); for (let i = 0; i < 90; i++) for (const s of f(.033, { mood, loud: Math.random() })) { assert.equal((s.length - 5) % 6, 0); assert(s.slice(3).every(v => v > -40 && v < 260), mood); } }
+}
+{ // Shared voice and writing-model metadata, and receive-only voice preview
+  assert.deepEqual(VOICES.map(v => v.id), ['Leda', 'Kore', 'Aoede', 'Puck', 'Charon']);
+  for (const v of VOICES) { assert.match(v.label, /^teacher\.voice\./); assert.match(v.about, /^teacher\.voice\..*\.about$/); }
+  assert.deepEqual(MODELS.map(m => m.id), ['gemini-helium', 'gemini-4-hydrogen']);
+  for (const m of MODELS) { assert.match(m.label, /^teacher\.model\./); assert.match(m.about, /^teacher\.model\..*\.about$/); }
+  const s = makeSample({ voice: 'Kore', app: 'en' });
+  assert(has(s.start(), 'open'));
+  const setup = JSON.parse(has(s.opened(), 'send').send).setup;
+  assert.equal(setup.model, 'models/gemini-4-live');
+  assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
+  assert.equal(setup.tools, undefined, 'voice preview requests no tools');
+  assert.match(JSON.parse(has(msg(s, { setupComplete: {} }), 'send').send).realtimeInput.text, /Greet/);
+  assert.equal(has(msg(s, { serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] } } }), 'chunk').chunk, 'AAAA');
+  const done = msg(s, { serverContent: { turnComplete: true }, usageMetadata: { totalTokenCount: 42 } });
+  assert(has(done, 'close')); assert.equal(has(done, 'over').over, ''); assert.equal(s.view.tokens, 42);
+  // Quota limit and empty audio failures end cleanly with an error kind
+  const limited = makeSample({ voice: 'Puck', app: 'ne' });
+  limited.start(); limited.opened();
+  assert.equal(has(msg(limited, { error: { code: 429, message: 'quota exceeded' } }), 'over').over, 'limit');
+  const empty = makeSample({ voice: 'Aoede', app: 'en' });
+  empty.start(); empty.opened(); msg(empty, { setupComplete: {} });
+  assert.equal(has(msg(empty, { serverContent: { turnComplete: true } }), 'over').over, 'empty');
+  const dropped = makeSample({ voice: 'Charon', app: 'en' });
+  dropped.start();
+  assert.equal(has(dropped.closed({ close: 1006 }), 'over').over, 'net');
 }
 console.log('ok the teacher');

@@ -4,10 +4,16 @@ export const base64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 81
 
 /** Opens the microphone, or throws. onPiece gets base64 PCM; onSounding says when the voice starts and stops. */
 export async function openSound({ onPiece, onSounding }) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  }
   const c = new (self.AudioContext || self.webkitAudioContext)();
-  await c.resume();
-  const source = c.createMediaStreamSource(stream), node = c.createScriptProcessor(4096, 1, 1), voice = c.createAnalyser(), wave = new Uint8Array(voice.fftSize = 512);
+  if (c.state === 'suspended') await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 800))]);
+  const source = c.createMediaStreamSource(stream), node = c.createScriptProcessor(4096, 1, 1), mute = c.createGain(), voice = c.createAnalyser(), wave = new Uint8Array(voice.fftSize = 512);
+  mute.gain.value = 0;
   voice.connect(c.destination);
   let mic = 0, left = [], next = 0, playing = new Set(), sounding = false, timer = 0, muted = false;
   const step = c.sampleRate / 16000;
@@ -24,11 +30,12 @@ export async function openSound({ onPiece, onSounding }) {
     const used = Math.min(all.length, Math.floor(at)); rest = all.slice(used); at -= used;
     onPiece(base64(new Uint8Array(out.buffer)));
   };
-  source.connect(node); node.connect(c.destination);
+  source.connect(node); node.connect(mute); mute.connect(c.destination);
   const quiet = () => { clearTimeout(timer); timer = setTimeout(() => { if (!playing.size && sounding) { sounding = false; onSounding(false); } }, 180); };
   return {
     play(b64) {
       const x = bytes(b64); if (!x.length) return;
+      if (c.state === 'suspended') c.resume().catch(() => {});
       const b = c.createBuffer(1, x.length, 24000), d = b.getChannelData(0); for (let i = 0; i < x.length; i++) d[i] = x[i] / 32768;
       const s = c.createBufferSource(); s.buffer = b; s.connect(voice);
       next = Math.max(next, c.currentTime + (playing.size ? 0 : .06)); s.start(next); next += b.duration;
@@ -43,7 +50,7 @@ export async function openSound({ onPiece, onSounding }) {
       let sum = 0, cross = 0; for (let i = 1; i < wave.length; i++) { const v = wave[i] - 128; sum += v * v; if ((v >= 0) !== (wave[i - 1] >= 128)) cross++; }
       return { mic, voice: Math.min(1, Math.sqrt(sum / wave.length) / 26), bright: Math.min(1, cross / 60) };
     },
-    close() { node.onaudioprocess = null; node.disconnect(); source.disconnect(); this.hush(); clearTimeout(timer); stream.getTracks().forEach(t => t.stop()); c.close(); },
+    close() { node.onaudioprocess = null; node.disconnect(); mute.disconnect(); source.disconnect(); this.hush(); clearTimeout(timer); stream.getTracks().forEach(t => t.stop()); c.close(); },
   };
 }
 

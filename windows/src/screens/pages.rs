@@ -1,6 +1,6 @@
 //! Home: bring something in, or go on with what is here.
 use super::*;
-use crate::{app::*, bring::{self, Wrong}, docs::Doc, store::*, task::on, ui::{canvas::*, kit::*, parts::Box1, text::*}};
+use crate::{app::*, bring::{self, Wrong}, docs::Doc, store::*, task::on, ui::{canvas::*, kit::*, text::*}};
 use std::{cell::RefCell, future::Future, rc::Rc, sync::Arc};
 
 /// Opens a page of a document, the one it was left at when `n` is not given.
@@ -80,13 +80,8 @@ fn ask_link(app: &mut App) {
     app.ui.focus = Some(id("link"));
 }
 fn ask_text(app: &mut App) {
-    let body = Rc::new(RefCell::new(String::new()));
-    app.ui.edits.remove(&id("new text"));
-    app.show(t("bring.text"), |_| {}, move |a| {
-        let (b, c) = (body.clone(), body.clone());
-        let w = a.writing(id("new text"), t("bring.text"), Box1::default(), move |_, s| *b.borrow_mut() = s);
-        let g = a.button(id("text go"), t("bring.read"), Btn::Gold, None, move |a| { let s = c.borrow().clone(); if !s.trim().is_empty() { a.go_on(async move { opening(bring::text("", &s)).await; }); } });
-        vec![w, g.when(!a.opening)]
-    });
-    app.ui.focus = Some(id("new text"));
+    app.ui.edits.remove(&id("write title"));
+    app.ui.edits.remove(&id("write body"));
+    app.go(View::Write(Rc::new(write::Draft::default())));
+    app.ui.focus = Some(id("write body"));
 }

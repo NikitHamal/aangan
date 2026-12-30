@@ -8,7 +8,9 @@ import hashlib, json, pathlib, sys
 ROOT = pathlib.Path(__file__).parent.parent
 MODELS = ROOT / "web/models"
 TOOLS = [
-    {"id": "voice", "credit": "Voice by Sakhiya", "link": "https://github.com/NikitHamal/Sakhiya", "licence": "Sakhiya model licence, noncommercial",
+    {"id": "voice", "credit": "Voice by Sakhiya (1 MB Lite)", "link": "https://github.com/NikitHamal/Sakhiya", "licence": "Sakhiya model licence, noncommercial",
+     "files": ["model.q8_0.gguf", "frontend.json", "en_lexicon.bin"]},
+    {"id": "voice-hq", "credit": "Voice by Sakhiya Laya Bi (5 MB)", "link": "https://huggingface.co/NikitHamal/sakhiya-laya-bi", "licence": "Sakhiya model licence, noncommercial",
      "files": ["model.q8_0.gguf", "frontend.json", "en_lexicon.bin"]},
     {"id": "ear", "credit": "Powered by Shrota ASR by Nikit Hamal", "link": "https://huggingface.co/NikitHamal/shrota-swara", "licence": "CC BY 4.0",
      "files": ["model.q8_0.gguf"]},
@@ -32,6 +34,7 @@ WINDOWS = [
 HF = "https://huggingface.co/NikitHamal/"
 PUBLIC = {
     "voice/model.q8_0.gguf": "sakhiya-2-lite-bi/resolve/d71e0408b7cae9a1b3ed8f49666a989c15b72766/model.q8_0.gguf",
+    "voice-hq/model.q8_0.gguf": "sakhiya-laya-bi/resolve/f7e59dd2a4b1c0fc4c55a6b00ff082c064cde2c5/model.q8_0.gguf",
     "ear/model.q8_0.gguf": "shrota-swara/resolve/6bdb077a5cf2586e59779b977f714cfacedc865a/model.q8_0.gguf",
     "eye/det.f16.gguf": "glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/det.f16.gguf",
     "eye/glyph-core.q8_0.gguf": "glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/glyph-core.q8_0.gguf",
@@ -39,7 +42,7 @@ PUBLIC = {
 }
 # The translators have no public copy yet: they are fetched from here, one file for one part of web/models
 # The rest is small and goes inside the apps
-BUNDLED = {"voice", "keys", "dict", "pdf"}
+BUNDLED = {"voice", "voice-hq", "keys", "dict", "pdf"}
 
 
 def source(tool, name):
@@ -63,7 +66,11 @@ def parts(tool, name):
     if name.endswith(".wasm"):
         return [ROOT / "web/engine/onnx" / name]
     whole = MODELS / tool / name
-    return [whole] if whole.exists() else sorted((MODELS / tool).glob(name + ".[0-9]"))
+    if whole.exists():
+        return [whole]
+    if tool == "voice-hq" and (MODELS / "voice" / name).exists():
+        return [MODELS / "voice" / name]
+    return sorted((MODELS / tool).glob(name + ".[0-9]"))
 
 
 if len(sys.argv) > 1:

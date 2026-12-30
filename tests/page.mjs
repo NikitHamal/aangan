@@ -185,31 +185,45 @@ assert.equal(isBlockedIp('2606:2800:220:1:248:1893:25c8:1946'), false);
   assert.equal(count, 6); // initial request + 5 followed redirects, 6th redirect rejected
 }
 
-// 5. Response size cap (Content-Length and chunked streaming without Content-Length)
+// 5. Response size cap (Content-Length, chunked streaming, forged Content-Length, exact boundary, null body)
+const MOST = 20e6;
+const chunkedBody = (total, chunkSize = 1e6) => {
+  let sent = 0, cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (sent >= total) { controller.close(); return; }
+      const n = Math.min(chunkSize, total - sent);
+      sent += n;
+      controller.enqueue(new Uint8Array(n));
+    },
+    cancel() { cancelled = true; },
+  });
+  return { body, isCancelled: () => cancelled };
+};
+
+// Declared Content-Length > MOST is rejected immediately with 502 and upstream body is cancelled
 {
+  const { body, isCancelled } = chunkedBody(1024);
   const res = await ask('https://public.example/big-cl', SAME_ORIGIN, {
     lookup: PUBLIC_DNS,
-    fetch: async () => new Response('x', { status: 200, headers: { 'Content-Type': 'text/html', 'Content-Length': String(20e6 + 1) } }),
+    fetch: async () => new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(MOST + 1) },
+    }),
   });
   assert.equal(res.status, 502);
+  assert.equal(isCancelled(), true, 'declared oversized upstream body should be cancelled');
 }
 
+// Chunked response without Content-Length exceeding MOST aborts before delivering > MOST bytes
 {
-  const chunk = new Uint8Array(1024 * 1024); // 1 MiB reused
-  let emitted = 0;
-  const stream = new ReadableStream({
-    pull(controller) {
-      if (emitted < 25) {
-        emitted++;
-        controller.enqueue(chunk);
-      } else {
-        controller.close();
-      }
-    },
-  });
+  const { body, isCancelled } = chunkedBody(25e6, 1e6);
   const res = await ask('https://public.example/big-chunked', SAME_ORIGIN, {
     lookup: PUBLIC_DNS,
-    fetch: async () => new Response(stream, { status: 200, headers: { 'Content-Type': 'text/html' } }),
+    fetch: async () => new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    }),
   });
   assert.equal(res.status, 200);
   const reader = res.body.getReader();
@@ -221,8 +235,70 @@ assert.equal(isBlockedIp('2606:2800:220:1:248:1893:25c8:1946'), false);
       received += value.byteLength;
     }
   }, /Too large/);
-  assert(received <= 20e6, `received ${received} bytes (> 20 MB)`);
-  assert(emitted < 25, `stopped reading early after ${emitted} chunks`);
+  assert.ok(received <= MOST, `received ${received} bytes, expected <= ${MOST}`);
+  assert.equal(isCancelled(), true, 'oversized chunked upstream body should be cancelled');
+}
+
+// Forged small Content-Length with oversized actual body still aborts at MOST
+{
+  const { body, isCancelled } = chunkedBody(25e6, 1e6);
+  const res = await ask('https://public.example/forged', SAME_ORIGIN, {
+    lookup: PUBLIC_DNS,
+    fetch: async () => new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': '100' },
+    }),
+  });
+  assert.equal(res.status, 200);
+  const reader = res.body.getReader();
+  let received = 0;
+  await assert.rejects(async () => {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+    }
+  }, /Too large/);
+  assert.ok(received <= MOST, `received ${received} bytes, expected <= ${MOST}`);
+  assert.equal(isCancelled(), true, 'forged Content-Length upstream body should be cancelled');
+}
+
+// Response at exact MOST boundary streams completely with expected security headers
+{
+  const { body } = chunkedBody(MOST, 1e6);
+  const res = await ask('https://public.example/exact', SAME_ORIGIN, {
+    lookup: PUBLIC_DNS,
+    fetch: async () => new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Content-Disposition'), 'attachment');
+  assert.equal(res.headers.get('Content-Security-Policy'), "default-src 'none'; sandbox");
+  assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(res.headers.get('Cache-Control'), 'no-store');
+  const reader = res.body.getReader();
+  let received = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+  }
+  assert.equal(received, MOST);
+}
+
+// Null body returns empty 200 response safely
+{
+  const res = await ask('https://public.example/empty', SAME_ORIGIN, {
+    lookup: PUBLIC_DNS,
+    fetch: async () => new Response(null, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '');
 }
 
 console.log('ok page');

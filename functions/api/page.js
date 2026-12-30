@@ -172,18 +172,22 @@ function limitBody(body, max) {
   let total = 0;
   return new ReadableStream({
     async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) { controller.close(); return; }
-      total += value.byteLength;
-      if (total > max) {
-        await reader.cancel().catch(() => {});
-        controller.error(new Error('Too large'));
-        return;
+      try {
+        const { done, value } = await reader.read();
+        if (done) { controller.close(); return; }
+        total += value.byteLength;
+        if (total > max) {
+          await reader.cancel().catch(() => {});
+          controller.error(new Error('Too large'));
+          return;
+        }
+        controller.enqueue(value);
+      } catch (err) {
+        controller.error(err);
       }
-      controller.enqueue(value);
     },
     cancel(reason) {
-      return reader.cancel(reason);
+      return reader.cancel(reason).catch(() => {});
     },
   });
 }

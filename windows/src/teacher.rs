@@ -1,16 +1,23 @@
 //! Habre: the key, the conversation, the call and the written answers. All of it lives here and not in a screen, so a call goes
 //! on while the reader looks around. core/js/teacher.js decides what is said and when; it runs in the native core.
-use crate::{app::*, hand::{self, Hands}, net::{self, request, Ask}, socket::{self, Socket}, sound::{CallSound, Ending}, store::*, task::*, tools::{list, own}, ui::board::Board};
+use crate::{app::*, hand::{self, Hands}, net::{self, request, Ask}, socket::{self, Socket}, sound::{self, CallSound, Ending, Playing}, store::*, task::*, tools::{list, own}, ui::board::Board};
 use serde_json::{json, Value};
-use std::{cell::{Cell, RefCell}, fs, path::{Path, PathBuf}, rc::Rc};
+use std::{cell::{Cell, RefCell}, collections::HashMap, fs, path::{Path, PathBuf}, rc::Rc};
 
 /// One message of the conversation. who is me or teacher.
 #[derive(Default)] pub struct Message { pub who: &'static str, pub text: RefCell<String>, pub photo: bool, pub error: RefCell<String>, pub board: RefCell<Option<Rc<Board>>>, /** what was found on the internet, to choose from */ pub found: RefCell<Vec<Value>>, /** the text cut into blocks, and which text that was */ pub blocks: RefCell<(String, Value)> }
 impl Message { fn of(who: &str, text: impl Into<String>) -> Rc<Message> { Rc::new(Message { who: if who == "me" { "me" } else { "teacher" }, text: RefCell::new(text.into()), ..Message::default() }) } }
 
-pub const VOICES: [&str; 5] = ["Leda", "Kore", "Aoede", "Puck", "Charon"];
+/// One voice or writing-model choice from `core/js/teacher.js`.
+#[derive(Clone)] pub struct Choice { pub id: String, pub label: String, pub about: String }
+
+pub struct Preview {
+    pub voice: String, pub status: RefCell<String>, socket: RefCell<Option<(u64, Socket)>>, sockets: Cell<u64>,
+    talk: Talk, parts: RefCell<Vec<i16>>, tokens: Cell<u64>, playing: RefCell<Option<Playing>>, task: RefCell<Task>,
+}
+
 pub struct Teach {
-    folder: PathBuf, key: String, about: Value, pub offered: bool, pub thread: Vec<Rc<Message>>, pub used: Value, pub call: Option<Rc<Call>>, pub answer: Option<Rc<Answer>>, away: Task, /** the photo that was sent last, so that it can still be read a question later */ pub shown: String, /** what Habre found last, and the sheet that shows it */ pub results: Vec<Value>, pub offer: u64,
+    folder: PathBuf, key: String, about: Value, pub offered: bool, pub thread: Vec<Rc<Message>>, pub used: Value, pub call: Option<Rc<Call>>, pub answer: Option<Rc<Answer>>, pub preview: Option<Rc<Preview>>, pub preview_error: String, samples: HashMap<String, Vec<i16>>, away: Task, /** the photo that was sent last, so that it can still be read a question later */ pub shown: String, /** what Habre found last, and the sheet that shows it */ pub results: Vec<Value>, pub offer: u64,
     /// Other addresses, for the tests.
     pub live: Option<String>, pub chat: Option<String>,
 }
@@ -23,15 +30,24 @@ impl Teach {
         let key = fs::read(folder.join("key.bin")).ok().and_then(|b| locked(&b, false)).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
         let thread = read(&folder, "thread.json")["all"].as_array().into_iter().flatten().map(|m| Rc::new(Message { who: if m["who"] == "me" { "me" } else { "teacher" }, text: RefCell::new(m["text"].as_str().unwrap_or("").into()), photo: m["photo"] == true, error: RefCell::new(m["error"].as_str().unwrap_or("").into()), board: RefCell::new((!m["board"].is_null()).then(|| Board::of(m["board"].clone()))), ..Message::default() })).collect();
         let used = match read(&folder, "used.json") { Value::Null => json!({}), v => v };
-        Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, thread, used, call: None, answer: None, away: Task::default(), shown: String::new(), results: vec![], offer: 0, live: None, chat: None, folder }
+        Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, thread, used, call: None, answer: None, preview: None, preview_error: String::new(), samples: HashMap::new(), away: Task::default(), shown: String::new(), results: vec![], offer: 0, live: None, chat: None, folder }
     }
     pub fn begin(app: &mut App) {
         if !app.teacher.offered { return }
         app.tasks.start(async { let v = own("talk", "about", json!([])).await; on(|a| a.teacher.about = v); count(Value::Null).await });
     }
     pub fn ready(&self) -> bool { !self.key.is_empty() }
-    /// The models for writing: id and name.
-    pub fn models(&self) -> Vec<(String, String)> { self.about["models"].as_array().into_iter().flatten().map(|m| (m["id"].as_str().unwrap_or("").into(), m["name"].as_str().unwrap_or("").into())).collect() }
+    fn choices(&self, key: &str) -> Vec<Choice> {
+        self.about[key].as_array().into_iter().flatten().map(|m| Choice {
+            id: m["id"].as_str().unwrap_or("").into(),
+            label: m["label"].as_str().unwrap_or("").into(),
+            about: m["about"].as_str().unwrap_or("").into(),
+        }).collect()
+    }
+    /// The voices for calls, from `core/js/teacher.js`.
+    pub fn voices(&self) -> Vec<Choice> { self.choices("voices") }
+    /// The models for writing, from `core/js/teacher.js`.
+    pub fn models(&self) -> Vec<Choice> { self.choices("models") }
     fn live_model(&self) -> String { self.about["live"].as_str().unwrap_or("").into() }
     fn keep(&self) {
         let all: Vec<Value> = self.thread.iter().skip(self.thread.len().saturating_sub(120)).map(|m| json!({"who": m.who, "text": *m.text.borrow(), "photo": m.photo, "error": *m.error.borrow(), "board": m.board.borrow().as_ref().map(|b| b.raw())})).collect();
@@ -69,7 +85,7 @@ fn locked(d: &[u8], lock: bool) -> Option<Vec<u8>> {
 #[cfg(not(windows))]
 fn locked(d: &[u8], _: bool) -> Option<Vec<u8>> { Some(d.to_vec()) }
 
-pub fn forget(a: &mut App) { hang_up(a); if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.key.clear(); let _ = fs::remove_file(a.teacher.folder.join("key.bin")); }
+pub fn forget(a: &mut App) { stop_preview(a); hang_up(a); if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.key.clear(); a.teacher.samples.clear(); let _ = fs::remove_file(a.teacher.folder.join("key.bin")); }
 pub fn clear(a: &mut App) { if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.shown.clear(); a.teacher.thread.clear(); a.teacher.keep() }
 pub async fn count(add: Value) {
     let was = on(|a| a.teacher.used.clone());
@@ -133,10 +149,116 @@ impl Call {
 }
 fn smile(a: &mut App, me: &Rc<Call>, ms: f64) { me.glad.set(true); let me = me.clone(); a.tasks.start(async move { sleep(ms).await; me.glad.set(false) }); }
 
+/// Receive-only voice preview with session-level in-memory cache; never opens the microphone.
+fn preview_current(a: &App, me: &Rc<Preview>) -> bool { a.teacher.preview.as_ref().is_some_and(|p| Rc::ptr_eq(p, me)) }
+
+pub fn stop_preview(a: &mut App) {
+    if let Some(p) = a.teacher.preview.take() {
+        p.talk.end();
+        *p.socket.borrow_mut() = None;
+        *p.playing.borrow_mut() = None;
+        p.task.borrow().cancel(a);
+        a.ui.live = true;
+    }
+}
+
+pub fn clear_preview_error(a: &mut App) {
+    if !a.teacher.preview_error.is_empty() { a.teacher.preview_error.clear(); a.ui.live = true; }
+}
+
+fn play_preview(a: &mut App, me: Rc<Preview>, pcm: Vec<i16>) {
+    if !preview_current(a, &me) { return }
+    *me.status.borrow_mut() = "playing".into();
+    *me.playing.borrow_mut() = Some(sound::play(pcm, 24000));
+    a.ui.live = true;
+    let me2 = me.clone();
+    let task = a.tasks.start(async move {
+        loop {
+            sleep(50.0).await;
+            let going = on(|a| preview_current(a, &me2) && me2.playing.borrow().as_ref().is_some_and(|p| p.at().is_some()));
+            if !going { break }
+        }
+        on(|a| if preview_current(a, &me2) { stop_preview(a) });
+    });
+    *me.task.borrow_mut() = task;
+}
+
+pub fn preview_voice(a: &mut App, voice: String) {
+    if a.teacher.preview.as_ref().is_some_and(|p| p.voice == voice) { stop_preview(a); return }
+    stop_preview(a);
+    if !a.teacher.ready() { a.teacher.preview_error = "key".into(); a.ui.live = true; return }
+    a.teacher.preview_error.clear();
+    let lang = if english() { "en" } else { "ne" };
+    let cache_key = format!("{voice}:{lang}");
+    let me = Rc::new(Preview { voice: voice.clone(), status: RefCell::new("loading".into()), socket: RefCell::default(), sockets: Cell::new(0), talk: Talk { n: Cell::new(0), steps: RefCell::default() }, parts: RefCell::default(), tokens: Cell::new(0), playing: RefCell::default(), task: RefCell::default() });
+    a.teacher.preview = Some(me.clone());
+    a.ui.live = true;
+    if let Some(pcm) = a.teacher.samples.get(&cache_key).cloned() { play_preview(a, me, pcm); return }
+    let me_t = me.clone();
+    let timeout = a.tasks.start(async move {
+        sleep(15000.0).await;
+        on(|a| if preview_current(a, &me_t) && *me_t.status.borrow() == "loading" { stop_preview(a); a.teacher.preview_error = "net".into(); a.ui.live = true });
+    });
+    *me.task.borrow_mut() = timeout;
+    let given = json!({"voice": voice, "app": lang});
+    a.tasks.start(async move {
+        let mut steps = begin(&me.talk, "sample", given).await;
+        while let Some(r) = next(&mut steps).await {
+            on(|a| {
+                if !preview_current(a, &me) { return }
+                let n = r["view"]["tokens"].as_u64().unwrap_or(0);
+                if n > me.tokens.get() { me.tokens.set(n) }
+                for d in r["do"].as_array().into_iter().flatten() { preview_act(a, &me, d, &cache_key) }
+            });
+        }
+    });
+}
+
+fn preview_act(a: &mut App, me: &Rc<Preview>, d: &Value, cache_key: &str) {
+    if d["open"] == true {
+        let url = format!("{}?key={}", a.teacher.live.clone().unwrap_or_else(|| a.teacher.about["socket"].as_str().unwrap_or("").into()), net::quoted(&a.teacher.key));
+        let n = me.sockets.get() + 1;
+        me.sockets.set(n);
+        let (send, mut take) = queue();
+        *me.socket.borrow_mut() = Some((n, Socket::open(url, move |h| { send.send(h); })));
+        let me = me.clone();
+        a.tasks.start(async move {
+            while let Some(h) = take.next().await {
+                if me.socket.borrow().as_ref().map(|s| s.0) != Some(n) { return }
+                on(|a| if preview_current(a, &me) {
+                    match h {
+                        socket::Heard::Opened => me.talk.step(a, "opened", vec![]),
+                        socket::Heard::Text(s) => me.talk.step(a, "message", vec![json!(s)]),
+                        socket::Heard::Closed { http, close, why } => { *me.socket.borrow_mut() = None; me.talk.step(a, "closed", vec![json!({"http": http, "close": close, "message": why})]) }
+                    }
+                });
+            }
+        });
+    }
+    if d["close"] == true { *me.socket.borrow_mut() = None }
+    if let Some(s) = d["send"].as_str() { if let Some((_, x)) = &*me.socket.borrow() { x.send(s.into()) } }
+    if let Some(b64) = d["chunk"].as_str() {
+        let raw = net::from_base64(b64);
+        me.parts.borrow_mut().extend(raw.chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]])));
+    }
+    if let Some(why) = d["over"].as_str() {
+        me.talk.end();
+        *me.socket.borrow_mut() = None;
+        me.task.borrow().cancel(a);
+        let tokens = me.tokens.get();
+        if tokens > 0 { let model = a.teacher.live_model(); spend(a, json!({"model": model, "requests": 1, "tokens": tokens, "full": why == "limit"})) }
+        if !why.is_empty() { a.teacher.preview = None; a.teacher.preview_error = why.into(); a.ui.live = true; return }
+        let pcm = std::mem::take(&mut *me.parts.borrow_mut());
+        if pcm.is_empty() { a.teacher.preview = None; a.teacher.preview_error = "empty".into(); a.ui.live = true; return }
+        a.teacher.samples.insert(cache_key.into(), pcm.clone());
+        play_preview(a, me.clone(), pcm);
+    }
+}
+
 /// Starts a call.
 pub async fn start_call() -> bool {
     if on(|a| a.teacher.call.is_some() || !a.teacher.ready()) { return on(|a| a.teacher.call.is_some()) }
-    on(|a| if let Some(x) = a.teacher.answer.clone() { x.stop(a) });
+    on(|a| { stop_preview(a); if let Some(x) = a.teacher.answer.clone() { x.stop(a) } });
     let (pieces, mut heard) = queue::<String>();
     let (tell, mut told) = queue::<bool>();
     let Some(sound) = away(move || CallSound::open(move |p| pieces.send(p), move |s| { tell.send(s); })).await else { on(|a| a.say(t("call.nomic"))); return false };
