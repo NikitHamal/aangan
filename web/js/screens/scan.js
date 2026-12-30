@@ -2,7 +2,8 @@
 import * as docs from '../docs.js';
 import { corners, flatten, jpeg } from '../scan.js';
 import { button, calm, el, icon, iconButton, move, say } from '../ui.js';
-import { number, t } from '../state.js';
+import '../look.js';
+import { t } from '../state.js';
 
 export default async function scan({ id, go, back }) {
   const doc = id && docs.find(id), taken = [], NS = 'http://www.w3.org/2000/svg';
@@ -53,7 +54,7 @@ export default async function scan({ id, go, back }) {
     }
     setTimeout(watch, 130);
   };
-  const view = el('div', { class: 'scanner' }, el('header', {}, iconButton('close', t('close'), () => back('pages')), toggle), frame, stack, el('footer', {}, el('span', {}), shutter, done));
+  const view = el('div', { class: 'scanner' }, el('header', {}, iconButton('close', t('close'), () => back('pages')), el('h1', { class: 'sr-only' }, t('bring.scan')), toggle), frame, stack, el('footer', {}, el('span', {}), shutter, done));
   count();
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1920 } } });

@@ -1,16 +1,17 @@
 // Words: look one up, keep it, and meet it again when it is due.
 import * as dict from '../dict.js';
 import * as saved from '../words.js';
-import { button, choice, el, icon, iconButton, move, moveFocus, say, stagger } from '../ui.js';
+import { button, el, icon, iconButton, move, moveFocus, stagger } from '../ui.js';
 import { langOf } from '../../engine/shared/page.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { sayIt, meaning, wordCard } from '../word-card.js';
-import { t } from '../state.js';
+import { plate, sprout } from '../look.js';
+import { state, t } from '../state.js';
 
 export default async function words({ id, go }) {
   if (id === 'practise') return practise(go);
-  const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list' }), due = el('div');
+  const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list garden' }), due = el('div');
   let ticket = 0;
   const search = async q => {
     const me = ++ticket;
@@ -23,15 +24,15 @@ export default async function words({ id, go }) {
   };
   const draw = (focusAt = -1) => {
     const all = saved.list(), ready = saved.due().length;
-    due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due', onclick: () => go('words/practise') }, icon('again'), el('strong', {}, t('words.due', { n: ready }))) : '');
-    mine.replaceChildren(...all.map((w, i) => el('div', { class: 'kept' }, iconButton('speaker', t('reader.listen'), () => sayIt(w.word)), el('button', { type: 'button', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: () => draw() }) }, el('span', {}, el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))), iconButton('trash', t('word.remove'), async () => { await saved.remove(w.word); draw(i); }))));
+    due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due fold', 'aria-label': t('words.due', { n: ready }), onclick: () => go('words/practise') }, el('strong', {}, t('words.practise', { n: ready })), el('span', { class: 'disc' }, icon('play')), plate('growing:' + state.app, 640 / 1200)) : '');
+    mine.replaceChildren(...all.map((w, i) => el('button', { type: 'button', class: 'kept', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: () => draw(i) }) }, sprout(w.step || 0), el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))));
+    mine.classList.toggle('none', !all.length);
     if (!all.length) {
       const empty = el('p', { class: 'lead' }, t('words.none'));
-      mine.append(empty);
+      mine.append(plate('t-dict', 760 / 960), empty);
       if (focusAt >= 0) moveFocus(empty);
     } else if (focusAt >= 0) {
-      const row = mine.children[Math.min(focusAt, all.length - 1)];
-      moveFocus(row?.children[1] || row?.querySelector('button'));
+      moveFocus(mine.children[Math.min(focusAt, all.length - 1)]);
     }
   };
   const home = el('div', { class: 'stackd' }, due, el('section', {}, el('h2', {}, t('words.mine')), mine));
@@ -47,7 +48,8 @@ function practise(go) {
     const w = round[at];
     if (!w) {
       const heading = el('h1', {}, t('words.over'));
-      body.replaceChildren(heading, button(t('done'), () => go('words', true), { kind: 'gold' }));
+      body.classList.add('over');
+      body.replaceChildren(plate('growing:' + state.app, 640 / 1200), heading, button(t('done'), () => go('words', true), { kind: 'gold' }));
       if (focus) moveFocus(heading);
       return;
     }
@@ -59,7 +61,7 @@ function practise(go) {
     const back = el('div', { class: 'back', hidden: true }, el('p', { class: 'means' }, w.means), w.sentence && el('p', { class: 'lead', lang: w.lang }, w.sentence), el('div', { class: 'actions' }, no, yes));
     const turn = button(t('words.show'), () => { back.hidden = false; turn.hidden = true; moveFocus(no); move(back, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 350); }, { kind: 'gold' });
     const heading = el('h1', { lang: w.lang }, w.word);
-    body.replaceChildren(el('div', { class: 'big-word' }, heading, iconButton('speaker', t('reader.listen'), () => sayIt(w.word), { class: 'icon-button round' })), back, turn);
+    body.replaceChildren(el('div', { class: 'big-word' }, heading, iconButton('speaker', `${t('reader.listen')}: ${w.word}`, () => sayIt(w.word), { class: 'icon-button round' })), back, turn);
     move(body, [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }], 350);
     if (focus) moveFocus(heading);
   };

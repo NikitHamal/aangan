@@ -1,6 +1,7 @@
 // Getting started: one printed page, and what Aangan does with it.
 import * as docs from '../docs.js';
 import { button, calm, choice, ease, el, icon, iconButton, moveFocus, stagger } from '../ui.js';
+import { brand, plate } from '../look.js';
 import { set, state, t } from '../state.js';
 let at = 0;
 
@@ -21,13 +22,13 @@ export default async function start({ go }) {
   const paper = el('div', { class: 'paper' }, el('img', { src: '../art/sample.jpg', alt: '', width: s.w, height: s.h }), lines, beam);
   const spoken = el('p', { lang: 'ne', class: 'spoken' }, first.t.split(' ').map((w, i) => [el('span', { class: 'word', style: { '--n': i } }, w), ' ']));
   const english = el('p', { lang: 'en', class: 'english' }, first.en);
-  const stage = el('div', { class: 'stage' }, paper, el('div', { class: 'beside' }, spoken, english)), body = el('div', { class: 'step' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: 3 }, () => el('i')));
+  const stage = el('div', { class: 'stage' }, paper, plate('b-scan', 2 / 3), el('div', { class: 'beside' }, spoken, english)), body = el('div', { class: 'step' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: 3 }, () => el('i')));
   const status = el('p', { class: 'sr-only', role: 'status', 'aria-atomic': 'true' });
   const nextButton = button('', () => (at < 2 ? show(at + 1, true) : own()), { kind: 'gold' }), backButton = iconButton('back', t('back'), () => show(at - 1, true));
-  const language = choice([{ value: 'ne', label: 'नेपाली', name: 'नेपाली' }, { value: 'en', label: 'English', name: 'English' }], state.app, app => set({ app }), { label: t('set.app'), kind: 'segments small' });
+  const language = choice([{ value: 'ne', label: 'नेपाली', name: 'नेपाली', lang: 'ne' }, { value: 'en', label: 'English', name: 'English', lang: 'en' }], state.app, app => set({ app }), { label: t('set.app'), kind: 'segments small' });
   const own = () => { at = 0; history.replaceState(history.state, '', '#/pages'); set({ ready: true }); };
   const names = ['hello', 'two', 'four'];
-  function show(n, announce = false) {
+  function show(n, changed = false) {
     at = Math.max(0, n);
     stage.dataset.at = at;
     const heading = el('h1', {}, t(names[at] + '.title'));
@@ -38,8 +39,8 @@ export default async function start({ go }) {
     nextButton.lastChild.textContent = t(at === 0 ? 'hello.start' : at === 2 ? 'four.own' : 'next');
     nextButton.className = 'button ' + (at === 2 ? 'plain' : 'gold');
     backButton.style.visibility = at ? 'visible' : 'hidden';
-    if (announce) moveFocus(heading);
+    if (changed) moveFocus(heading);
   }
   show(at);
-  return { view: el('div', { class: 'start' }, el('header', {}, el('b', { class: 'mark' }, t('app')), language), stage, body, el('footer', {}, backButton, dots, nextButton, status)), full: true, title: '' };
+  return { view: el('div', { class: 'start' }, el('header', {}, el('b', { class: 'mark' }, brand(), t('app')), language), stage, body, el('footer', {}, backButton, dots, nextButton, status)), full: true, title: '' };
 }
