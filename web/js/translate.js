@@ -1,6 +1,6 @@
 // Nepali and English, both ways. On the device with IndicTrans2, or through MyMemory when the reader allows the network.
 import * as tools from './tools.js';
-import { digits, phrases, plain } from '../engine/shared/phrase.js';
+import { digits, fits, onlineRead, onlineUrl, phrases, plain } from '../engine/shared/phrase.js';
 import { state } from './state.js';
 
 const known = new Map(), other = { ne: 'en', en: 'ne' };
@@ -10,14 +10,11 @@ export const tool = from => `${from}-${other[from]}`;
 export async function way(from) { return (await tools.has(tool(from))) ? 'device' : state.online ? 'net' : null; }
 
 async function online(text, from) {
-  const url = new URL('https://api.mymemory.translated.net/get');
-  url.search = new URLSearchParams({ q: text, langpair: `${from}|${other[from]}` });
-  const r = await fetch(url, { referrerPolicy: 'no-referrer' }), d = await r.json().catch(() => ({}));
-  if (!r.ok || +d.responseStatus !== 200 || !d.responseData?.translatedText) throw new Error(+d.responseStatus === 429 ? 'limit' : 'net');
-  return new DOMParser().parseFromString(d.responseData.translatedText, 'text/html').body.textContent;
+  const r = await fetch(onlineUrl(text, from), { referrerPolicy: 'no-referrer' });
+  const got = onlineRead(r.status, await r.text().catch(() => ''));
+  if (got.error) throw new Error(got.error);
+  return got.text;
 }
-// The service takes 500 bytes at a time and Nepali letters are three bytes each
-const fits = text => { const out = []; let line = ''; for (const w of text.split(' ')) { if (new TextEncoder().encode(line + ' ' + w).length > 480) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } return line ? [...out, line] : out; };
 
 /** Translates one paragraph, sentence by sentence. A number in front such as (क) or 3. stays as it is. onPart gets what there is so far. */
 export async function translate(text, from, onPart = () => {}) {
