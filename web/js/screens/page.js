@@ -5,7 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
-import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
+import { button, calm, el, icon, iconButton, move, say, setPressed, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
@@ -111,12 +111,12 @@ export default async function page({ id, extra, go, back }) {
   let transAbort = null;
   async function drawTranslation() {
     transAbort?.abort(); transAbort = null;
-    trans.setAttribute('aria-pressed', !!(state.both && blocks.length));
+    setPressed(trans, !!(state.both && blocks.length));
     text.classList.toggle('both', !!state.both);
     if (!state.both || !blocks.length) return;
     const ac = transAbort = new AbortController();
     const mine = n, p = now(), from = langOf(docs.textOf(p));
-    if (p.paras.some(x => !x.tr) && !await canTranslate(from)) { set({ both: false }); trans.setAttribute('aria-pressed', false); text.classList.remove('both'); return; }
+    if (p.paras.some(x => !x.tr) && !await canTranslate(from)) { set({ both: false }); setPressed(trans, false); text.classList.remove('both'); return; }
     for (const b of blocks) {
       if (over || mine !== n || !state.both || ac.signal.aborted) return;
       if (!b.para.tr) {
@@ -148,7 +148,7 @@ export default async function page({ id, extra, go, back }) {
       b.show = x => { words2.textContent = x; };
       b.view = el('div', { class: 'para' + (para.t.length < 34 && !/[।?.]$/.test(para.t) && i < 2 ? ' head' : '') }, node, b.tr);
       if (para.tr) b.show(para.tr);
-      if (para.b) picture.firstChild?.append(b.box = el('i', { style: { left: para.b[0] / p.w * 100 + '%', top: para.b[1] / p.h * 100 + '%', width: para.b[2] / p.w * 100 + '%', height: para.b[3] / p.h * 100 + '%' }, onclick: () => { stop(); mark(b, b.sents[0]?.spans[0]); view.classList.remove('photo-first'); } }));
+      if (para.b) picture.firstChild?.append(b.box = el('i', { style: { left: para.b[0] / p.w * 100 + '%', top: para.b[1] / p.h * 100 + '%', width: para.b[2] / p.w * 100 + '%', height: para.b[3] / p.h * 100 + '%' }, onclick: () => { stop(); mark(b, b.sents[0]?.spans[0]); setPhotoFirst(false); } }));
       blocks.push(b);
       return b.view;
     });
@@ -177,12 +177,12 @@ export default async function page({ id, extra, go, back }) {
     await photo();
     if (p.state !== 'read') {
       view.classList.add('reading');
-      const status = el('p', { class: 'lead' }, t('page.opening')), sofar = el('div');
+      const status = el('p', { class: 'lead', role: 'status', 'aria-live': 'polite' }, t('page.opening')), sofar = el('div');
       text.replaceChildren(status, sofar);
       if (doc.from !== 'pdf' && !await need('eye')) return waiting();
       let done = null;
       const begin = () => bring.read(doc, mine, photo, (lines, total, at) => { if (mine === n) { status.textContent = t('page.reading', { n: at, total }); sofar.replaceChildren(...lines.map(l => el('p', { class: 'raw' }, l.t))); } });
-      try { done = await begin(); if (!done && await need('eye')) done = await begin(); } catch (e) { console.error(e); if (mine === n) { view.classList.remove('reading'); text.replaceChildren(el('p', { class: 'lead' }, t('page.failed')), button(t('again'), draw, { icon: 'again' })); } return; }
+      try { done = await begin(); if (!done && await need('eye')) done = await begin(); } catch (e) { console.error(e); if (mine === n) { view.classList.remove('reading'); text.replaceChildren(el('p', { class: 'lead', role: 'alert' }, t('page.failed')), button(t('again'), draw, { icon: 'again' })); } return; }
       if (mine !== n || over) return;
       if (!done) return waiting();
       title.textContent = bring.nameOf(doc);
@@ -233,10 +233,11 @@ export default async function page({ id, extra, go, back }) {
     listen.disabled = !hasText;
     read.disabled = !hasText;
     trans.disabled = !hasText;
-    if (!hasText) trans.setAttribute('aria-pressed', false);
+    if (!hasText) setPressed(trans, false);
   };
   syncActs();
-  const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), onclick: () => { view.classList.toggle('photo-first'); swap.replaceChildren(icon(view.classList.contains('photo-first') ? 'text' : 'image')); } }, icon('image')) : null;
+  const setPhotoFirst = on => { view.classList.toggle('photo-first', !!on); if (swap) { setPressed(swap, !!on); swap.replaceChildren(icon(on ? 'text' : 'image')); } };
+  const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), 'aria-pressed': 'false', onclick: () => setPhotoFirst(!view.classList.contains('photo-first')) }, icon('image')) : null;
   const view = el('div', { class: 'doc-view' + (swap ? '' : ' no-picture') },
     el('header', {}, iconButton('close', t('close'), () => back('pages')), title, swap, doc.pages.length > 1 && el('div', { class: 'turn' }, before, count, after), iconButton('more', t('page.menu'), more)),
     picture, el('div', { class: 'words' }, text, back2), el('footer', {}, trans, read, listen, notes));
@@ -247,7 +248,7 @@ export default async function page({ id, extra, go, back }) {
   const api = {
     doc, get n() { return n; }, get ready() { return ready; }, stop, redraw: () => { title.textContent = bring.nameOf(doc); if (now().state === 'read') drawText2(); },
     show(i, some) {
-      stop(); view.classList.remove('photo-first'); view.querySelectorAll('.pointed').forEach(x => x.classList.remove('pointed'));
+      stop(); setPhotoFirst(false); view.querySelectorAll('.pointed').forEach(x => x.classList.remove('pointed'));
       const b = blocks[i], spans = b.sents.flatMap(s => s.spans), bare = s => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase(), want = (some || '').split(/\s+/).map(bare).filter(Boolean), have = spans.map(x => bare(x.textContent));
       const at = want.length ? have.findIndex((_, k) => want.every((w, j) => have[k + j] === w)) : -1;
       mark(b, spans[Math.max(0, at)]);

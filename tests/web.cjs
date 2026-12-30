@@ -494,12 +494,274 @@ const tests = {
       await c.close();
     });
   },
+  async a11y(b) {
+    const g = await gemini.start({ answer: ask => {
+      const last = ask.contents[ask.contents.length - 1].parts;
+      if (last[0].text === 'fail') return { status: 429, message: 'quota' };
+      return [{ text: 'Hello from Habre.' }];
+    } });
+    try {
+      for (const [app, theme] of [['en', 'light'], ['en', 'dark'], ['ne', 'light'], ['ne', 'dark']]) {
+        await step(`ARIA primitives and live regions (${app}, ${theme})`, async () => {
+          const p = await open(b, `a11y-${app}-${theme}`, { ready: true, app, theme, online: true }, { viewport: { width: 390, height: 780 } });
+          await p.addInitScript(([live, chat]) => { self.AANGAN_LIVE = live; self.AANGAN_CHAT = chat; }, [g.live, g.chat]);
+          await p.reload();
+          try {
+            await p.waitForSelector('.bring');
+            assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), theme);
+            assert.equal(await p.evaluate(() => document.documentElement.lang), app);
+
+            // 1. Persistent live regions & repeat say() announcements
+            const live = await p.evaluate(async () => {
+              const { say } = await import('/js/ui.js');
+              const politeNodes = document.querySelectorAll('[data-live="polite"][role="status"][aria-live="polite"]');
+              const assertiveNodes = document.querySelectorAll('[data-live="assertive"][role="alert"][aria-live="assertive"]');
+              const polite = politeNodes[0], assertive = assertiveNodes[0];
+              const seen = [];
+              const obs = new MutationObserver(() => seen.push(polite.textContent));
+              obs.observe(polite, { childList: true, characterData: true, subtree: true });
+              const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              say('Repeat check');
+              await frame();
+              const afterFirst = polite.textContent;
+              const noteInfo = { ariaHidden: document.querySelector('.note')?.getAttribute('aria-hidden'), role: document.querySelector('.note')?.getAttribute('role') };
+              say('Repeat check');
+              await frame();
+              const afterSecond = polite.textContent;
+              obs.disconnect();
+              say('Urgent check', { urgent: true });
+              await frame();
+              return {
+                politeCount: politeNodes.length,
+                assertiveCount: assertiveNodes.length,
+                afterFirst,
+                afterSecond,
+                seen,
+                urgentText: assertive.textContent,
+                noteInfo,
+              };
+            });
+            assert.equal(live.politeCount, 1, 'exactly one persistent polite live region');
+            assert.equal(live.assertiveCount, 1, 'exactly one persistent assertive live region');
+            assert.equal(live.afterFirst, 'Repeat check');
+            assert.equal(live.afterSecond, 'Repeat check');
+            assert(live.seen.filter(x => x === 'Repeat check').length >= 2, 'repeat say() clears and re-inserts text: ' + JSON.stringify(live.seen));
+            assert.equal(live.urgentText, 'Urgent check');
+            assert.equal(live.noteInfo.ariaHidden, 'true');
+            assert.equal(live.noteInfo.role, null);
+
+            // 2. #dock localized region landmark
+            const dockInfo = await p.evaluate(() => {
+              const d = document.getElementById('dock');
+              return { role: d?.getAttribute('role'), label: d?.getAttribute('aria-label') };
+            });
+            assert.equal(dockInfo.role, 'region');
+            assert.equal(dockInfo.label, app === 'ne' ? 'चलिरहेका काम' : 'Background work');
+
+            // 3. Progressbar semantics in settings.js, dock.js, and tool-card.js + dock pause announcement
+            await p.route('**/models/keys/**', async r => { await wait(500); await r.continue().catch(() => {}); });
+            await p.goto(at + 'app/#/settings');
+            await p.waitForSelector('.tool');
+            const keysRow = p.locator('.tool', { hasText: app === 'ne' ? 'रोमन टाइपिङ' : 'Roman typing' });
+            await keysRow.locator('.button').click();
+            await p.waitForSelector('#dock .job');
+            const progSettings = await keysRow.evaluate(el => ({
+              role: el.getAttribute('role'),
+              min: el.getAttribute('aria-valuemin'),
+              max: el.getAttribute('aria-valuemax'),
+              now: el.getAttribute('aria-valuenow'),
+              label: el.getAttribute('aria-label'),
+            }));
+            assert.equal(progSettings.role, 'progressbar');
+            assert.equal(progSettings.min, '0');
+            assert.equal(progSettings.max, '100');
+            assert(/^\d+$/.test(progSettings.now || ''), 'valid settings aria-valuenow');
+            assert(progSettings.label && progSettings.label.length > 0, 'settings progressbar has label');
+
+            const progDock = await p.locator('#dock .job').first().evaluate(el => ({
+              role: el.getAttribute('role'),
+              min: el.getAttribute('aria-valuemin'),
+              max: el.getAttribute('aria-valuemax'),
+              now: el.getAttribute('aria-valuenow'),
+              label: el.getAttribute('aria-label'),
+            }));
+            assert.equal(progDock.role, 'progressbar');
+            assert.equal(progDock.min, '0');
+            assert.equal(progDock.max, '100');
+            assert(/^\d+$/.test(progDock.now || ''), 'valid dock aria-valuenow');
+            assert(progDock.label && progDock.label.length > 0, 'dock progressbar has label');
+
+            await p.click('#dock .job .icon-button >> nth=0');
+            await p.waitForFunction(want => (document.querySelector('[data-live="polite"]')?.textContent || '').includes(want), app === 'ne' ? 'रोकिएको' : 'Paused');
+            await p.click('#dock .job .icon-button >> nth=1');
+            await p.waitForSelector('#dock .job', { state: 'detached' });
+
+            await p.evaluate(async () => { const { need } = await import('/js/tool-card.js'); window.__card = need('keys'); });
+            await p.waitForSelector('.sheet .gold');
+            await p.click('.sheet .gold');
+            const progCard = await p.locator('.sheet .meter').evaluate(el => ({
+              role: el.getAttribute('role'),
+              min: el.getAttribute('aria-valuemin'),
+              max: el.getAttribute('aria-valuemax'),
+              now: el.getAttribute('aria-valuenow'),
+              label: el.getAttribute('aria-label'),
+            }));
+            assert.equal(progCard.role, 'progressbar');
+            assert.equal(progCard.min, '0');
+            assert.equal(progCard.max, '100');
+            assert(/^\d+$/.test(progCard.now || ''), 'valid tool-card aria-valuenow');
+            assert(progCard.label && progCard.label.length > 0, 'tool-card progressbar has label');
+            await p.keyboard.press('Escape');
+            await p.waitForSelector('.sheet', { state: 'detached' });
+            await p.click('#dock .job .icon-button >> nth=1');
+            await p.waitForSelector('#dock .job', { state: 'detached' });
+            await p.unroute('**/models/keys/**');
+
+            // 4. Dictation aria-pressed in writing.js & swap aria-pressed + OCR role="status"/role="alert" in page.js
+            await p.goto(at + 'app/#/write');
+            await p.waitForSelector('.write-view .speak');
+            assert.equal(await p.getAttribute('.write-view .speak', 'aria-pressed'), 'false');
+
+            await p.route('**/engine/glyph/glyph_wasm.wasm', r => r.fulfill({ status: 500 }));
+            const scanId = await p.evaluate(async () => {
+              const docs = await import('/js/docs.js');
+              const d = await docs.add({ from: 'scan', title: 'Scan', pages: [{ state: 'raw', w: 100, h: 100, paras: [] }] });
+              return d.id;
+            });
+            await p.goto(at + 'app/#/page/' + scanId);
+            await p.waitForSelector('.swap');
+            // OCR progress status node
+            assert.equal(await p.getAttribute('.text .lead[role="status"]', 'aria-live'), 'polite');
+            // Dismiss eye download sheet if open so .swap is clickable
+            if (await p.isVisible('.sheet')) { await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' }); }
+            assert.equal(await p.getAttribute('.swap', 'aria-pressed'), 'false');
+            await p.click('.swap');
+            assert.equal(await p.getAttribute('.swap', 'aria-pressed'), 'true');
+            await p.click('.swap');
+            assert.equal(await p.getAttribute('.swap', 'aria-pressed'), 'false');
+            await p.unroute('**/engine/glyph/glyph_wasm.wasm');
+
+            await p.route('**/engine/pdf/pdf.min.mjs', r => r.fulfill({ status: 400 }));
+            const badPdfId = await p.evaluate(async () => {
+              const docs = await import('/js/docs.js');
+              const d = await docs.add({ from: 'pdf', title: 'Broken PDF', pages: [{ state: 'raw', w: 100, h: 100, paras: [] }], file: new Uint8Array([1, 2, 3]) });
+              return d.id;
+            });
+            await p.goto(at + 'app/#/page/' + badPdfId);
+            await p.waitForSelector('.text .lead[role="alert"]');
+            await p.unroute('**/engine/pdf/pdf.min.mjs');
+
+            // 5. aria-busy in pages.js, found.js, and word-card.js
+            await p.route('**/api/page?*', async r => { await wait(300); await r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<title>Test</title><article><h1>Test</h1><p>Water flows to the sea and feeds the hills and valleys.</p><p>Water flows to the sea and feeds the hills and valleys.</p></article>' }); });
+            await p.goto(at + 'app/#/pages');
+            await p.waitForSelector('.bring');
+            await p.click('.bring button >> nth=2');
+            await p.fill('.sheet input', 'example.com/a11y');
+            const submitPromise = p.click('.sheet .gold');
+            await p.waitForFunction(() => document.querySelector('.sheet .gold')?.getAttribute('aria-busy') === 'true');
+            await submitPromise;
+            await p.waitForSelector('.para');
+
+            const foundBusy = await p.evaluate(async () => {
+              const { rows } = await import('/js/found.js');
+              const box = rows([{ title: 'Result', address: 'https://example.com/found' }], () => {});
+              document.body.append(box);
+              const btn = box.querySelector('button');
+              btn.click();
+              const during = { busy: btn.getAttribute('aria-busy'), disabled: btn.disabled };
+              await new Promise(r => setTimeout(r, 450));
+              const after = { busy: btn.getAttribute('aria-busy'), disabled: btn.disabled };
+              box.remove();
+              return { during, after };
+            });
+            assert.equal(foundBusy.during.busy, 'true');
+            assert.equal(foundBusy.during.disabled, true);
+            assert.equal(foundBusy.after.busy, 'false');
+            assert.equal(foundBusy.after.disabled, false);
+            await p.unroute('**/api/page?*');
+
+            await p.route('https://api.mymemory.translated.net/**', async r => { await wait(300); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'पानी' } }) }); });
+            const wordBusy = await p.evaluate(async () => {
+              const { wordCard } = await import('/js/word-card.js');
+              const box = wordCard({ word: 'water', sentence: 'Water flows.', demo: true });
+              const meaning = box.querySelector('.meaning');
+              const liveAttr = meaning.getAttribute('aria-live');
+              const during = meaning.getAttribute('aria-busy');
+              await new Promise(r => setTimeout(r, 500));
+              const after = meaning.getAttribute('aria-busy');
+              box.close();
+              return { liveAttr, during, after };
+            });
+            assert.equal(wordBusy.liveAttr, 'polite');
+            assert.equal(wordBusy.during, 'true');
+            assert.equal(wordBusy.after, 'false');
+            await p.unroute('https://api.mymemory.translated.net/**');
+
+            // 6. teacher.js API key error linkage, chat .wrong role="alert", thinking .sr-only, and call.js .captions role="log"
+            let goodKey = false;
+            await p.route('https://generativelanguage.googleapis.com/**', r => r.fulfill({ status: r.request().method() === 'OPTIONS' ? 204 : goodKey ? 200 : 400, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: goodKey ? '{}' : '{"error":{"message":"API key not valid"}}' }));
+            await p.goto(at + 'app/#/teacher');
+            await p.waitForSelector('.meet .gold');
+            await p.click('.meet .gold');
+            await p.fill('.sheet input[type=password]', 'AIza-invalid-key-000000');
+            await p.check('.sheet input[type=checkbox]');
+            await p.click('.sheet .gold');
+            await p.waitForSelector('.wrong:not(:empty)');
+            const keyErr = await p.evaluate(() => {
+              const input = document.querySelector('.sheet input[type=password]');
+              const err = document.querySelector('.sheet .wrong');
+              return {
+                invalid: input?.getAttribute('aria-invalid'),
+                describedBy: input?.getAttribute('aria-describedby'),
+                errId: err?.id,
+                errRole: err?.getAttribute('role'),
+              };
+            });
+            assert.equal(keyErr.invalid, 'true');
+            assert.equal(keyErr.describedBy, keyErr.errId);
+            assert(keyErr.errId && keyErr.errId.length > 0);
+            assert.equal(keyErr.errRole, 'alert');
+
+            goodKey = true;
+            await p.fill('.sheet input[type=password]', 'AIza-valid-key-000000');
+            assert.equal(await p.getAttribute('.sheet input[type=password]', 'aria-invalid'), null);
+            await p.click('.sheet .gold');
+            await p.waitForSelector('.composer textarea');
+
+            await p.route(g.chat + '**', async r => { await wait(350); await r.continue().catch(() => {}); });
+            await p.fill('.composer textarea', 'fail');
+            await p.click('.composer .send');
+            await p.waitForSelector('.msg.teacher .sr-only', { state: 'attached' });
+            assert.equal(await p.locator('.msg.teacher .sr-only').textContent(), app === 'ne' ? 'हाब्रे सोच्दै छ' : 'Habre is thinking');
+            await p.waitForSelector('.msg .wrong[role="alert"]');
+            await p.unroute(g.chat + '**');
+
+            // Check call.js .captions role="log" and aria-live="polite"
+            const callCaps = await p.evaluate(async () => {
+              const screen = (await import('/js/screens/call.js')).default;
+              const s = await screen({ go() {}, back() {} });
+              const c = s.view.querySelector('.captions');
+              const info = { role: c?.getAttribute('role'), live: c?.getAttribute('aria-live') };
+              s.close();
+              return info;
+            });
+            assert.equal(callCaps.role, 'log');
+            assert.equal(callCaps.live, 'polite');
+          } finally {
+            await p.context().close().catch(() => {});
+          }
+        });
+      }
+    } finally {
+      g.close();
+    }
+  },
 };
 
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp', 'a11y']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));

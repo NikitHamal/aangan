@@ -2,14 +2,14 @@
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
 
-import { button, choice, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { button, choice, el, icon, iconButton, say, setBusy, sheet, stagger } from '../ui.js';
 import { filterDocs } from '../../engine/shared/page.js';
 import { set, state, t } from '../state.js';
 import { loadSamples, openSample } from '../samples.js';
 import { writing } from '../writing.js';
 
 const pick = (accept, multiple) => new Promise(done => el('input', { type: 'file', accept, multiple, onchange: e => done([...e.target.files]) }).click());
-const busy = async (work, node) => { node?.classList.add('busy'); try { return await work(); } catch (e) { console.error(e); say(t('bring.' + (['nolink', 'empty'].includes(e.message) ? e.message : 'bad'))); } finally { node?.classList.remove('busy'); } };
+const busy = async (work, node) => { setBusy(node, true); try { return await work(); } catch (e) { console.error(e); say(t('bring.' + (['nolink', 'empty'].includes(e.message) ? e.message : 'bad')), { urgent: true }); } finally { setBusy(node, false); } };
 
 export async function openFile(file, go) {
   const doc = await bring.files([file]);
@@ -28,7 +28,7 @@ export default async function pages({ go }) {
   const link = () => {
     const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off', 'aria-label': t('bring.link') });
     const ok = el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('bring.read')));
-    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
+    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim()), ok); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
     const box = sheet(t('bring.link'), form); input.focus();
   };
   const write = () => go('write');

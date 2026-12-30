@@ -2,10 +2,10 @@
 import * as jobs from './jobs.js';
 import * as teacher from './teacher.js';
 import { avatar } from './avatar-view.js';
-import { el, icon, iconButton, move } from './ui.js';
+import { announce, el, icon, iconButton, move, setProgress } from './ui.js';
 import { t } from './state.js';
 
-const dock = el('div', { id: 'dock' });
+const dock = el('div', { id: 'dock', role: 'region' });
 let screen = '', go = () => {}, face = null;
 const rows = new Map();
 
@@ -14,10 +14,17 @@ function jobRow(j) {
   const row = el('div', { class: 'job' }, icon({ read: 'text', translate: 'translate', download: 'download' }[j.kind]), el('div', { class: 'what' }, name, note), pause, iconButton('close', t('job.cancel'), j.cancel));
   let was = '';
   row.draw = () => {
-    name.textContent = j.name();
+    const label = j.name();
+    name.textContent = label;
     note.textContent = j.state === 'paused' ? t('job.paused') : j.state === 'waiting' ? t('job.waiting') : j.kind === 'download' ? t('downloading', { p: Math.round(j.done * 100) }) : `${t('job.' + j.kind)} · ${t('job.of', { n: Math.min(j.total, Math.floor(j.done) + 1), total: j.total })}`;
-    row.style.setProperty('--part', j.done / j.total);
-    if (was !== j.state) { was = j.state; pause.replaceChildren(icon(j.state === 'paused' ? 'play' : 'pause')); const label = t(j.state === 'paused' ? 'job.continue' : 'job.pause'); pause.setAttribute('aria-label', label); pause.title = label; }
+    setProgress(row, j.total ? j.done / j.total : 0, `${t('job.' + j.kind)} · ${label}`);
+    if (was !== j.state) {
+      if (was) {
+        if (j.state === 'paused') announce(`${label}: ${t('job.paused')}`);
+        else if (was === 'paused') announce(`${label}: ${t('job.' + j.kind)}`);
+      }
+      was = j.state; pause.replaceChildren(icon(j.state === 'paused' ? 'play' : 'pause')); const pauseLabel = t(j.state === 'paused' ? 'job.continue' : 'job.pause'); pause.setAttribute('aria-label', pauseLabel); pause.title = pauseLabel;
+    }
   };
   return row;
 }
@@ -37,12 +44,17 @@ function faceRow() {
 }
 export function drawDock(name, open) {
   if (name) { screen = name; go = open; }
+  dock.setAttribute('aria-label', t('dock.label'));
   if (!dock.isConnected) { document.body.append(dock); jobs.watch(draw); teacher.watch(draw); if (self.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--dock', dock.offsetHeight ? dock.offsetHeight + 12 + 'px' : '0px')).observe(dock); }
   draw();
 }
 function draw() {
+  dock.setAttribute('aria-label', t('dock.label'));
   const list = jobs.list(), talk = (teacher.call && screen !== 'call') || (teacher.answer && screen !== 'teacher' && !teacher.call);
-  for (const [j, row] of rows) if (!list.includes(j)) { row.remove(); rows.delete(j); }
+  for (const [j, row] of rows) if (!list.includes(j)) {
+    if (j.state === 'done' && j.quiet) announce(t('job.done.' + j.kind, { name: j.name() }));
+    row.remove(); rows.delete(j);
+  }
   for (const j of list) { if (!rows.has(j)) { const r = jobRow(j); rows.set(j, r); dock.prepend(r); enter(r); } rows.get(j).draw(); }
   if (talk && !face) { dock.append(face = faceRow()); enter(face); } else if (!talk && face) { face.remove(); face = null; }
   face?.draw();

@@ -1,7 +1,7 @@
 // The text box used everywhere: type Nepali with Roman letters, or say it.
 import * as tools from './tools.js';
 import * as sound from './sound.js';
-import { el, iconButton, say } from './ui.js';
+import { el, iconButton, say, setPressed } from './ui.js';
 import { need } from './tool-card.js';
 import { t } from './state.js';
 
@@ -9,7 +9,7 @@ import { t } from './state.js';
 export function dictation(onText) {
   let recorder = null;
   const end = async () => {
-    const r = recorder; recorder = null; b.classList.remove('on');
+    const r = recorder; recorder = null; setPressed(b, false, 'on');
     const wave = r.stop();
     if (wave.length < 5000) return;
     b.disabled = true;
@@ -21,9 +21,9 @@ export function dictation(onText) {
     sound.unlock();
     if (!await need('ear')) return;
     tools.warm('ear');
-    try { recorder = await sound.record({ onLevel: v => b.style.setProperty('--loud', v), onQuiet: () => recorder && end(), most: 20 }); b.classList.add('on'); } catch { say(t('mic.denied')); }
-  }, { class: 'icon-button speak' });
-  b.quiet = () => { recorder?.stop(); recorder = null; b.classList.remove('on'); };
+    try { recorder = await sound.record({ onLevel: v => b.style.setProperty('--loud', v), onQuiet: () => recorder && end(), most: 20 }); setPressed(b, true, 'on'); } catch { say(t('mic.denied'), { urgent: true }); }
+  }, { class: 'icon-button speak', 'aria-pressed': 'false' });
+  b.quiet = () => { recorder?.stop(); recorder = null; setPressed(b, false, 'on'); };
   return b;
 }
 
@@ -72,7 +72,7 @@ export function writing(value, onchange, { rows = 3, label = t('bring.text'), li
   });
   const toggle = el('button', { type: 'button', class: 'button small', 'aria-pressed': 'false', onclick: async () => {
     if (!roman && !await need('keys')) return;
-    roman = !roman; toggle.setAttribute('aria-pressed', roman); view.classList.toggle('roman-on', roman); clearChoices(); if (roman) tools.warm('keys'); box.focus();
+    roman = !roman; setPressed(toggle, roman); view.classList.toggle('roman-on', roman); clearChoices(); if (roman) tools.warm('keys'); box.focus();
   } }, t('write.roman'));
   const mic = dictation(text => { const at = box.selectionStart ?? box.value.length, gap = at && !/\s$/.test(box.value.slice(0, at)) ? ' ' : ''; line ? put(0, box.value.length, text) : put(at, at, gap + text + ' '); });
   const under = el('div', { class: 'under' }, choices, toggle, mic);

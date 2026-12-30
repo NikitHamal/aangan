@@ -1,6 +1,6 @@
 // Starts the app, keeps the address and the screen in step, and draws the navigation.
 import { apply, loadTexts, set, site, state, t, watch } from './state.js';
-import { calm, ease, el, icon, loadIcons, move, say } from './ui.js';
+import { calm, ease, el, icon, loadIcons, mountLiveRegions, move, say } from './ui.js';
 import * as docs from './docs.js';
 import * as words from './words.js';
 import { openSample } from './samples.js';
@@ -70,6 +70,7 @@ hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('tea
 
 (async () => {
   apply();
+  mountLiveRegions();
   const root = new URL('../data/', import.meta.url);
   await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
   addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });

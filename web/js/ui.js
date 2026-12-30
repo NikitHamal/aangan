@@ -62,11 +62,77 @@ export const move = (node, frames, ms = 450, options = {}) => (calm() || !node.a
 /** Lets children come in one after the other. */
 export const stagger = (nodes, ms = 40) => [...nodes].forEach((n, i) => move(n, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 500, { delay: Math.min(i, 12) * ms, fill: 'backwards' }));
 
-let note;
+let note, livePolite, liveAssertive;
+const liveFrame = { polite: 0, assertive: 0 };
+
+/** Mounts persistent polite and assertive live regions once on app boot. */
+export function mountLiveRegions() {
+  if (!livePolite || !livePolite.isConnected) {
+    livePolite = document.querySelector('[data-live="polite"]') || el('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-live': 'polite' });
+    if (!livePolite.isConnected && document.body) document.body.append(livePolite);
+  }
+  if (!liveAssertive || !liveAssertive.isConnected) {
+    liveAssertive = document.querySelector('[data-live="assertive"]') || el('div', { class: 'sr-only', role: 'alert', 'aria-live': 'assertive', 'aria-atomic': 'true', 'data-live': 'assertive' });
+    if (!liveAssertive.isConnected && document.body) document.body.append(liveAssertive);
+  }
+  return { polite: livePolite, assertive: liveAssertive };
+}
+
+/** Announces a status message through a persistent live region, clearing first so identical repeat messages announce. */
+export function announce(text, { urgent = false } = {}) {
+  const msg = text == null ? '' : String(text).trim();
+  if (!msg) return;
+  const { polite, assertive } = mountLiveRegions();
+  const key = urgent ? 'assertive' : 'polite', region = urgent ? assertive : polite;
+  if (liveFrame[key]) cancelAnimationFrame(liveFrame[key]);
+  region.textContent = '';
+  liveFrame[key] = requestAnimationFrame(() => { liveFrame[key] = 0; region.textContent = msg; });
+}
+
+/** Sets progressbar ARIA attributes and CSS --part together on a node. */
+export function setProgress(node, fraction, label) {
+  if (!node) return node;
+  const clamped = Math.max(0, Math.min(1, Number(fraction) || 0));
+  node.setAttribute('role', 'progressbar');
+  node.setAttribute('aria-valuemin', '0');
+  node.setAttribute('aria-valuemax', '100');
+  node.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
+  if (label) node.setAttribute('aria-label', label);
+  node.style.setProperty('--part', clamped);
+  return node;
+}
+
+/** Removes progressbar ARIA attributes and CSS --part from a node. */
+export function clearProgress(node) {
+  if (!node) return node;
+  for (const attr of ['role', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-label']) node.removeAttribute(attr);
+  node.style.removeProperty('--part');
+  return node;
+}
+
+/** Keeps visual .busy class synced with aria-busy state. */
+export function setBusy(node, on) {
+  if (!node) return node;
+  const busy = !!on;
+  node.classList.toggle('busy', busy);
+  node.setAttribute('aria-busy', String(busy));
+  return node;
+}
+
+/** Keeps toggle button aria-pressed synced with an optional visual class. */
+export function setPressed(btn, on, cls) {
+  if (!btn) return btn;
+  const pressed = !!on;
+  btn.setAttribute('aria-pressed', String(pressed));
+  if (cls) btn.classList.toggle(cls, pressed);
+  return btn;
+}
+
 /** A short message at the bottom of the screen. */
-export function say(text) {
+export function say(text, { urgent = false } = {}) {
+  announce(text, { urgent });
   note?.remove();
-  const me = note = el('div', { class: 'note', role: 'status' }, text);
+  const me = note = el('div', { class: 'note', 'aria-hidden': 'true' }, text);
   document.body.append(me);
   move(me, [{ opacity: 0, transform: 'translate(-50%,20px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], 350);
   setTimeout(() => me.remove(), 5000);

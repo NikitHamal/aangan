@@ -14,15 +14,18 @@ import { number, set, state, t } from '../state.js';
 const KEYS = 'https://aistudio.google.com/apikey', LIMITS = 'https://aistudio.google.com/usage';
 
 function setup(done) {
-  const field = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': t('teacher.key'), placeholder: t('teacher.key') }), adult = el('input', { type: 'checkbox' }), wrong = el('p', { class: 'wrong', role: 'alert' });
+  const field = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': t('teacher.key'), placeholder: t('teacher.key') }), adult = el('input', { type: 'checkbox' }), wrong = el('p', { id: 'teacher-key-error', class: 'wrong', role: 'alert' });
   const save = el('button', { type: 'submit', class: 'button gold', disabled: true }, el('span', {}, t('teacher.save')));
+  const clearErr = () => { wrong.textContent = ''; field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); };
   const can = () => { save.disabled = !(adult.checked && field.value.trim()); };
-  field.oninput = adult.onchange = can;
+  field.oninput = () => { clearErr(); can(); };
+  adult.onchange = can;
   const form = el('form', { class: 'form', onsubmit: async e => {
-    e.preventDefault(); save.disabled = true; wrong.textContent = ''; save.firstChild.textContent = t('teacher.checking');
+    e.preventDefault(); save.disabled = true; clearErr(); save.firstChild.textContent = t('teacher.checking');
     const bad = await teacher.saveKey(field.value);
     save.firstChild.textContent = t('teacher.save'); can();
-    if (bad) wrong.textContent = t('teacher.error.' + bad); else { box.close(); say(t('teacher.ready')); done(); }
+    if (bad) { wrong.textContent = t('teacher.error.' + bad); field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', wrong.id); }
+    else { box.close(); say(t('teacher.ready')); done(); }
   } }, field, wrong, el('label', { class: 'tick' }, adult, el('span', {}, t('teacher.adult'))), el('p', { class: 'fine' }, t('teacher.privacy')), save);
   const box = sheet(t('teacher.setup.start'), el('ol', { class: 'guide' },
     el('li', {}, el('div', {}, el('p', {}, t('teacher.step1')), el('a', { class: 'button', href: KEYS, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), el('span', {}, t('teacher.step1.open'))))),
@@ -150,14 +153,14 @@ export default async function screen({ go }) {
       if (m.found && node.found !== m.found) { node.querySelector('.found')?.remove(); extra.before(rows(node.found = m.found, go)); }
       const did = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : '';
       if (used.textContent !== did) used.textContent = did; used.hidden = !did;
-      if (errorChanged) { wrong?.remove(); wrong = m.error ? el('p', { class: 'wrong' }, t('teacher.error.' + m.error)) : null; if (wrong) words.after(wrong); }
+      if (errorChanged) { wrong?.remove(); wrong = m.error ? el('p', { class: 'wrong', role: 'alert' }, t('teacher.error.' + m.error)) : null; if (wrong) words.after(wrong); }
       if (m.who === 'teacher' && !busy && m.text && !tools) { tools = true; node.append(el('div', { class: 'tools' },
         iconButton('speaker', t('reader.listen'), () => sayIt(m.text.replace(/\*\*/g, ''))), iconButton('copy', t('page.copy'), () => navigator.clipboard?.writeText(m.text).then(() => say(t('page.copied')), () => {})),
         iconButton('plus', t('page.keep'), async () => { const d = await bring.text('', m.text.replace(/\*\*/g, '')); go('page/' + d.id); }))); }
     };
     return node;
   };
-  const thinking = el('div', { class: 'msg teacher' }, avatar(72, teacher.mood));
+  const thinking = el('div', { class: 'msg teacher', role: 'status' }, avatar(72, teacher.mood), el('span', { class: 'sr-only' }, t('teacher.thinking')));
   const hello = el('div', { class: 'hello' }, avatar(190, () => 'idle'), el('h2', {}, t('teacher.hello')), el('p', { class: 'lead' }, t('teacher.hello.text')), el('div', { class: 'chips wrap' }, [1, 2, 3].map(n => el('button', { type: 'button', onclick: () => teacher.ask(t('teacher.ask' + n)) }, t('teacher.ask' + n)))));
   let count = -1, wasBusy = null, lastTail = null, scrollFrame = 0;
   const pin = () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; scrollTo(0, 1e7); }); };

@@ -340,7 +340,9 @@
 "demo.pick": "Sample textbook pages",
 "demo.note": "Ready offline with word highlighting, meanings and translation.",
 "demo.tap": "Tap any word for its meaning",
-"demo.open": "Open in Aangan"
+"demo.open": "Open in Aangan",
+"dock.label": "Background work",
+"teacher.thinking": "Habre is thinking"
 },
 "ne": {
 "app": "आँगन",
@@ -682,6 +684,8 @@
 "demo.pick": "नमुना पाठ्यपुस्तक पाना",
 "demo.note": "अफलाइनमा शब्द चिनो, अर्थ र अनुवादसहित तयार छ।",
 "demo.tap": "अर्थ हेर्न जुनसुकै शब्द छुनुहोस्",
-"demo.open": "आँगनमा खोल्नुहोस्"
+"demo.open": "आँगनमा खोल्नुहोस्",
+"dock.label": "चलिरहेका काम",
+"teacher.thinking": "हाब्रे सोच्दै छ"
 }
 }
