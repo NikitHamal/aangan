@@ -1,11 +1,11 @@
 // Keeps the app's own files so that it opens without a network. Tool runtimes are saved when each tool is downloaded.
 importScripts('js/runtimes.js');
-const SHELL = 'shell-7';
+const SHELL = 'shell-8';
 const RUNTIMES = globalThis.TOOL_RUNTIME_CACHE;
 const RUNTIME_FILES = new Set(Object.values(globalThis.TOOL_RUNTIMES).flat());
-const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'art/sample.jpg',
+const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg',
   'engine/pdf/pdf.min.mjs', 'engine/pdf/pdf.worker.min.mjs',
-  ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'net', 'runtimes', 'scan', 'sound', 'state', 'teacher', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
+  ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'dock', 'docs', 'found', 'hands', 'jobs', 'net', 'runtimes', 'samples', 'scan', 'sound', 'state', 'teacher', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
   ...['call', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words'].map(n => `js/screens/${n}.js`),
   ...['page', 'phrase', 'article', 'online', 'meaning', 'teacher', 'board', 'how', 'draw', 'chalk', 'hand', 'pictures', 'rough', 'dagre', 'freehand', 'avatar'].map(n => `engine/shared/${n}.js`),
   ...['light', 'regular', 'medium', 'hand'].flatMap(w => ['nagari', 'latin'].map(s => `fonts/aangan-${w}-${s}.woff2`))];
