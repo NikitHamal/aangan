@@ -25,12 +25,12 @@ The idea of calling an assistant that can use the app comes from an earlier, pri
 
 ## AI tools
 
-- **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Its commits carry a `Co-Authored-By: Claude` line.
+- **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Most of its commits carry a `Co-Authored-By: Claude` line. Those of the front page (`web/index.html`, its drawing and its texts) do not, and Claude Code wrote that page too.
 - **The models in [MODELS.md](MODELS.md)** run inside the product, on the user's device.
 - **Google Gemini** answers as Habre, only when a user has added their own key.
 - **MyMemory** translates over the internet, only when a user has chosen it.
 
-The meanings in the dictionary that Wiktionary did not have were written by IndicTrans2 and are marked in the app. The sample page about the water cycle was written for Aangan with Claude Code.
+The meanings in the dictionary that Wiktionary did not have were written by IndicTrans2 and are marked in the app. The sample page about the water cycle was written for Aangan with Claude Code. The voice on the front page is Sakhiya's, a synthetic voice, recorded with the engine in this repository.
 
 ## Sources
 
