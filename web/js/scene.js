@@ -12,8 +12,8 @@ const PLACE = {
     sea: [960, 452, 520], soil: 'M-10 512C200 502 420 520 640 510C840 502 960 516 1120 518C1260 520 1360 512 1450 516L1450 600L-10 600Z',
   },
   tall: {
-    box: [480, 460], far: [236, 360, .72], hill: [150, 340, .66], house: [84, 384, .78], tower: [196, 330, .66], cloud: [176, 72, .78], vapour: [372, 344, .72], drops: [286, 128, .72], rain: [176, 112, .74], snow: [247, 226, .72], pond: [300, 402, .46], under: [170, 440, .8],
-    trees: [[14, 372, .8], [262, 344, .5]], reader: [194, 392, .86],
+    box: [480, 460], far: [236, 360, .72], hill: [150, 340, .66], house: [84, 384, .78], tower: [30, 330, .62], cloud: [176, 72, .78], vapour: [372, 344, .72], drops: [286, 128, .72], rain: [176, 112, .74], snow: [247, 226, .72], pond: [300, 402, .46], under: [170, 440, .8],
+    trees: [[262, 350, .46]], reader: [194, 392, .86],
     field: 'M-10 332C60 318 130 322 200 330C270 334 330 342 376 356C354 366 342 380 354 398L354 500L-10 500Z',
     river: 'M230 264C222 280 252 286 245 300C238 316 214 318 222 333C230 346 204 350 208 360C214 374 280 364 358 371L358 387C290 385 192 392 186 364C184 346 212 344 206 332C198 316 224 312 229 299C233 286 212 280 220 264Z',
     sea: [280, 354, 240], soil: 'M-10 412C60 404 150 418 230 410C320 404 400 416 490 410L490 520L-10 520Z',
@@ -25,7 +25,7 @@ const at = ([x, y, s = 1]) => `transform="translate(${x} ${y}) scale(${s})"`;
 const part = (id, print, colour, [x, y], extra = '') => `<g class="part ${id}" data-part="${id}"><g class="print">${print}</g><g clip-path="url(#flood-${id})"><g class="paint">${colour}</g></g>${extra}</g><clipPath id="flood-${id}"><circle cx="${x}" cy="${y}" r="0"/></clipPath>`;
 
 const FAR = 'M-250 0C-226 -52 -196 -70 -168 -108C-140 -146 -92 -214 -22 -216C40 -218 66 -160 104 -128C146 -92 176 -60 226 0Z';
-const SNOW = 'M-96 -168C-72 -198 -48 -215 -22 -216C8 -217 32 -200 54 -176C42 -164 34 -178 22 -166C10 -154 2 -176 -14 -162C-30 -148 -36 -172 -54 -160C-70 -150 -82 -156 -96 -168Z';
+const DUST = [[-22, -204, 26, 6], [-58, -184, 17, 5], [18, -188, 20, 5], [52, -170, 15, 4.5], [-26, -170, 15, 4.5], [-88, -160, 13, 4], [6, -154, 11, 3.5], [78, -146, 10, 3.5]];
 const HILL = 'M-250 10C-214 -30 -186 -46 -150 -78C-108 -116 -66 -128 -26 -112C8 -98 22 -78 52 -74C96 -68 142 -40 190 10Z';
 const CLOUD = 'M-112 26C-140 24 -150 -10 -122 -20C-118 -52 -76 -62 -58 -40C-42 -78 22 -82 36 -44C58 -60 92 -46 92 -18C122 -18 126 24 96 26Z';
 const DROP = 'M0 -9C3.4 -4 6 -1 6 2.6A6 6 0 0 1 -6 2.6C-6 -1 -3.4 -4 0 -9Z';
@@ -64,7 +64,7 @@ function draw(p) {
     <pattern id="p-dots" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><circle class="dot" cx="2" cy="2" r="1.1"/></pattern>
     <pattern id="p-water" width="40" height="9" patternUnits="userSpaceOnUse"><path class="tint" d="M0 5q10 -5 20 0t20 0"/></pattern></defs>
   ${part('far', `<g ${at(p.far)}><path d="${FAR}"/><path class="dots" d="${FAR}"/></g>`, `<g ${at(p.far)}><path class="c-far" d="${FAR}"/></g>`, p.far)}
-  ${part('snow', '', `<g ${at(p.far)}><path class="c-snow" d="${SNOW}"/></g>`, [p.snow[0], p.snow[1] - 30], `<g class="flakes" ${at(p.snow)}>${flakes}</g>`)}
+  ${part('snow', '', `<g ${at(p.far)}>${DUST.map(([x, y, a, b]) => `<ellipse class="c-snow" cx="${x}" cy="${y}" rx="${a}" ry="${b}"/>`).join('')}</g>`, [p.snow[0], p.snow[1] - 30], `<g class="flakes" ${at(p.snow)}>${flakes}</g>`)}
   <g class="tower" ${at(p.tower)}>${tower}</g>
   ${part('hill', `<g ${at(p.hill)}><path d="${HILL}"/><path class="hatch" d="${HILL}"/></g>`, `<g ${at(p.hill)}><path class="c-hill" d="${HILL}"/></g>`, p.hill)}
   ${part('sea', `<path d="${seaShape}"/><path class="water" d="${seaShape}"/>`, `<g class="drift"><path class="c-sea" d="${seaShape}"/></g><path class="crest" d="${waves(sx + 60, sy, sw, 20, 5)}"/><path class="crest slow" d="${waves(sx + 40, sy, sw, 38, 5)}"/>`, [sx + 120, sy + 20])}

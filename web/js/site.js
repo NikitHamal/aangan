@@ -41,8 +41,10 @@ async function speak(l, from, to, tick = () => {}) {
   audio.resume();  // in the same moment as the tap, or iPhones stay silent
   let sound;
   try { sound = await decoded(l); } catch (e) { console.warn(e); }
+  if (sound && audio.state !== 'running') { await Promise.race([audio.resume(), wait(600)]); if (audio.state !== 'running') sound = null; }
   if (playing !== me) return over;
-  const waves = new Uint8Array(512), start = audio.currentTime + .02;
+  const clock = sound ? () => audio.currentTime : () => performance.now() / 1000;
+  const waves = new Uint8Array(512), start = clock() + .02;
   if (sound) {
     const s = (me.source = audio.createBufferSource());
     s.buffer = sound; s.connect(meter); s.start(start, from, to - from);
@@ -52,7 +54,7 @@ async function speak(l, from, to, tick = () => {}) {
     if (playing !== me) return;
     meter.getByteTimeDomainData(waves);
     let sum = 0; for (const v of waves) sum += (v - 128) ** 2;
-    tick(from + Math.max(0, audio.currentTime - start), Math.min(1, Math.sqrt(sum / waves.length) / 26));
+    tick(from + Math.max(0, clock() - start), Math.min(1, Math.sqrt(sum / waves.length) / 26));
     requestAnimationFrame(follow);
   };
   follow();
