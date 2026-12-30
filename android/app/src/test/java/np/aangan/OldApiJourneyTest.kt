@@ -1,8 +1,8 @@
 package np.aangan
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import np.aangan.core.State
 import np.aangan.core.Tools
 import np.aangan.core.Words
