@@ -19,12 +19,8 @@ import kotlin.math.sqrt
 
 /** Hears when somebody has finished: true after a pause that follows speech, or when nobody says anything. */
 class Ending {
-    private var spoke = 0f; private var quiet = 0f; private var floor = .01f
-    fun over(loud: Float, seconds: Float): Boolean {
-        floor = min(floor * (1 + seconds * .08f), max(.002f, loud))
-        if (loud > max(.012f, floor * 3)) { spoke += seconds; quiet = 0f } else quiet += seconds
-        return spoke > .5f && quiet > 1.4f || spoke < .2f && quiet > 12f
-    }
+    private val state = FloatArray(3).also(Native::endingInit)
+    fun over(loud: Float, seconds: Float): Boolean = Native.endingOver(state, loud, seconds)
 }
 
 /** Playing and recording. Playing stops when its coroutine is cancelled; the microphone is only open inside [record]. */

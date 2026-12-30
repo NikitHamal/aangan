@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(aangan_core STATIC
-  src/core.cpp src/voice.cpp src/ear.cpp src/eye.cpp src/keys.cpp src/translate.cpp src/paper.cpp src/mind.cpp src/scripts.S
+  src/core.cpp src/voice.cpp src/ear.cpp src/eye.cpp src/keys.cpp src/translate.cpp src/paper.cpp src/ending.cpp src/mind.cpp src/scripts.S
   third_party/quickjs/quickjs.c third_party/quickjs/libregexp.c third_party/quickjs/libunicode.c
   third_party/quickjs/cutils.c third_party/quickjs/libbf.c)
 target_include_directories(aangan_core PUBLIC include PRIVATE src third_party third_party/quickjs ${CMAKE_CURRENT_SOURCE_DIR})
@@ -25,4 +25,6 @@ if(AANGAN_CLI)
   add_executable(aangan-core tests/core_cli.cpp)
   target_link_libraries(aangan-core aangan_core m)
   add_executable(aangan-words tests/words.cpp)
+  add_executable(aangan-ending tests/ending.cpp)
+  target_link_libraries(aangan-ending aangan_core)
 endif()

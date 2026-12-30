@@ -25,14 +25,13 @@ impl Mic {
 }
 
 /// Hears when somebody has finished: true after a pause that follows speech, or when nobody says anything.
-pub struct Ending { spoke: f32, quiet: f32, floor: f32 }
-impl Default for Ending { fn default() -> Ending { Ending { spoke: 0.0, quiet: 0.0, floor: 0.01 } } }
+pub struct Ending(crate::tools::AnEnding);
+impl Default for Ending { fn default() -> Ending { Ending(crate::tools::ending_init()) } }
 impl Ending {
+    pub fn over_step(&mut self, loud: f32, seconds: f32) -> bool { crate::tools::ending_over(&mut self.0, loud, seconds) }
     pub fn over(&mut self, part: &[f32]) -> bool {
         let (loud, step) = ((part.iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt(), part.len() as f32 / 16000.0);
-        self.floor = (self.floor * (1.0 + step * 0.08)).min(loud.max(0.002));
-        if loud > (self.floor * 3.0).max(0.012) { self.spoke += step; self.quiet = 0.0 } else { self.quiet += step }
-        self.spoke > 0.5 && self.quiet > 1.4 || self.spoke < 0.2 && self.quiet > 12.0
+        self.over_step(loud, step)
     }
 }
 
@@ -282,5 +281,56 @@ mod tests {
         assert!(!e.lets(0.22, 0.5) && e.lets(0.6, 0.5));
         for _ in 0..60 { e.lets(0.005, 0.5); }         // headphones: it does not come back
         assert!(e.lets(0.15, 0.5));
+    }
+
+    #[test]
+    fn ending_matches_shared_parity_traces() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/ending_parity.txt");
+        let text = std::fs::read_to_string(&path).expect("ending_parity.txt");
+        let mut cases: Vec<(String, i32, i32, i32, Vec<(usize, f32)>)> = Vec::new();
+        let mut cur: Option<(String, i32, i32, i32, Vec<(usize, f32)>)> = None;
+        for raw in text.lines() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') { continue }
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            match parts[0] {
+                "case" => cur = Some((parts[1].into(), parts[2].parse().unwrap(), parts[3].parse().unwrap(), parts[4].parse().unwrap(), Vec::new())),
+                "run" => if let Some(c) = cur.as_mut() { c.4.push((parts[1].parse().unwrap(), parts[2].parse().unwrap())); },
+                "end" => if let Some(c) = cur.take() { cases.push(c); },
+                _ => {}
+            }
+        }
+        assert!(!cases.is_empty());
+        for (name, rate, chunk, expected, runs) in cases {
+            let mut ending = Ending::default();
+            let step = chunk as f32 / rate as f32;
+            let mut idx = 0i32;
+            let mut stopped = -1i32;
+            for (count, loud) in &runs {
+                for _ in 0..*count {
+                    let over = ending.over_step(*loud, step);
+                    if over && stopped < 0 { stopped = idx; }
+                    if expected < 0 { assert!(!over, "{name} stopped unexpectedly at {idx}"); }
+                    else if idx < expected { assert!(!over, "{name} stopped early at {idx} (expected {expected})"); }
+                    idx += 1;
+                }
+            }
+            assert_eq!(stopped, expected, "{name}");
+
+            if rate == 16000 {
+                let mut pcm_ending = Ending::default();
+                let mut pcm_idx = 0i32;
+                let mut pcm_stopped = -1i32;
+                for (count, loud) in &runs {
+                    let buf = vec![*loud; chunk as usize];
+                    for _ in 0..*count {
+                        let over = pcm_ending.over(&buf);
+                        if over && pcm_stopped < 0 { pcm_stopped = pcm_idx; }
+                        pcm_idx += 1;
+                    }
+                }
+                assert_eq!(pcm_stopped, expected, "{name} (pcm)");
+            }
+        }
     }
 }

@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::{cell::Cell, collections::HashMap, ffi::{c_char, c_int, CStr, CString}, fs, future::Future, path::{Path, PathBuf}, sync::{mpsc::{self, Sender}, Arc}, task::Poll, thread};
 
 #[repr(C)] struct Raw { _none: [u8; 0] }
+#[repr(C)] pub struct AnEnding { spoke: f32, quiet: f32, floor: f32 }
 type Open = unsafe extern "C" fn(*const c_char, *mut c_char, c_int) -> *mut Raw;
 extern "C" {
     fn an_voice_open(dir: *const c_char, err: *mut c_char, len: c_int) -> *mut Raw;
@@ -28,7 +29,16 @@ extern "C" {
     fn an_paper_corners(rgba: *const u8, w: c_int, h: c_int, corners: *mut f32) -> c_int;
     fn an_paper_size(w: c_int, h: c_int, corners: *const f32, most: c_int, out_w: *mut c_int, out_h: *mut c_int);
     fn an_paper_flatten(rgba: *const u8, w: c_int, h: c_int, corners: *const f32, out: *mut u8, out_w: c_int, out_h: c_int);
+    fn an_ending_init(e: *mut AnEnding);
+    fn an_ending_over(e: *mut AnEnding, loud: f32, seconds: f32) -> c_int;
 }
+
+pub fn ending_init() -> AnEnding {
+    let mut e = AnEnding { spoke: 0.0, quiet: 0.0, floor: 0.0 };
+    unsafe { an_ending_init(&mut e) };
+    e
+}
+pub fn ending_over(e: &mut AnEnding, loud: f32, seconds: f32) -> bool { unsafe { an_ending_over(e, loud, seconds) != 0 } }
 
 pub struct Speech { pub pcm: Vec<i16>, pub marks: Vec<i32> }
 pub struct Heard { pub words: Vec<u8>, pub text: String }

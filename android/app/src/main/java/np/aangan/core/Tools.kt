@@ -41,6 +41,8 @@ internal object Native {
     @JvmStatic external fun ask(h: Long, name: ByteArray, given: ByteArray): ByteArray?
     @JvmStatic external fun convert(h: Long, text: ByteArray): ByteArray?
     @JvmStatic external fun choices(h: Long, word: ByteArray): ByteArray?
+    @JvmStatic external fun endingInit(state: FloatArray)
+    @JvmStatic external fun endingOver(state: FloatArray, loud: Float, seconds: Float): Boolean
 }
 
 class Speech(val pcm: ShortArray, val marks: IntArray)

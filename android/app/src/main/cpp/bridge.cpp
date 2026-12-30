@@ -126,3 +126,20 @@ JAVA(jbyteArray, translate)(JNIEnv *env, jclass, jlong h, jbyteArray t) { return
 JAVA(jbyteArray, ask)(JNIEnv *env, jclass, jlong h, jbyteArray name, jbyteArray given) { return bytes(env, an_mind_ask(H(h), text(env, name).c_str(), text(env, given).c_str())); }
 JAVA(jbyteArray, convert)(JNIEnv *env, jclass, jlong h, jbyteArray t) { return bytes(env, an_keys_convert(H(h), text(env, t).c_str())); }
 JAVA(jbyteArray, choices)(JNIEnv *env, jclass, jlong h, jbyteArray t) { return bytes(env, an_keys_choices(H(h), text(env, t).c_str())); }
+JAVA(void, endingInit)(JNIEnv *env, jclass, jfloatArray state) {
+    if (!state || env->GetArrayLength(state) < 3) return;
+    an_ending e;
+    an_ending_init(&e);
+    const jfloat out[3] = {e.spoke, e.quiet, e.floor};
+    env->SetFloatArrayRegion(state, 0, 3, out);
+}
+JAVA(jboolean, endingOver)(JNIEnv *env, jclass, jfloatArray state, jfloat loud, jfloat seconds) {
+    if (!state || env->GetArrayLength(state) < 3) return JNI_FALSE;
+    jfloat s[3];
+    env->GetFloatArrayRegion(state, 0, 3, s);
+    an_ending e{s[0], s[1], s[2]};
+    const int over = an_ending_over(&e, loud, seconds);
+    const jfloat out[3] = {e.spoke, e.quiet, e.floor};
+    env->SetFloatArrayRegion(state, 0, 3, out);
+    return over ? JNI_TRUE : JNI_FALSE;
+}

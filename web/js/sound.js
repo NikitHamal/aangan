@@ -35,7 +35,7 @@ export const playFile = async bytes => start(await new Promise((ok, no) => conte
 export function ending() {
   let spoke = 0, quiet = 0, floor = .01;
   return (loud, step) => {
-    floor = Math.min(floor * 1.02, Math.max(.002, loud));
+    floor = Math.min(floor * (1 + step * .08), Math.max(.002, loud));
     if (loud > Math.max(.012, floor * 3)) { spoke += step; quiet = 0; } else quiet += step;
     return (spoke > .5 && quiet > 1.4) || (spoke < .2 && quiet > 12);
   };

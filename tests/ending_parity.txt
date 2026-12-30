@@ -1,0 +1,117 @@
+# Shared silence-detector parity traces across C++, Android, Windows, and Web.
+# Format:
+#   case <name> <sample_rate> <chunk_samples> <expected_stop_step>
+#   run <count> <loud>
+#   end
+# expected_stop_step is the 0-based index of the first step returning true, or -1 if never.
+
+case speech_pause_16k_1024 16000 1024 33
+run 12 0.08
+run 47 0.004
+end
+
+case pure_silence_16k_1024 16000 1024 187
+run 219 0.003
+end
+
+case short_burst_silence_16k_1024 16000 1024 188
+run 1 0.06
+run 219 0.003
+end
+
+case adaptive_floor_16k_1024 16000 1024 65
+run 1 0.004
+run 125 0.015
+end
+
+case noisy_room_16k_1024 16000 1024 64
+run 31 0.02
+run 12 0.08
+run 47 0.02
+end
+
+case continuous_speech_16k_1024 16000 1024 -1
+run 47 0.08
+end
+
+case speech_pause_16k_4096 16000 4096 8
+run 3 0.08
+run 12 0.004
+end
+
+case pure_silence_16k_4096 16000 4096 46
+run 55 0.003
+end
+
+case adaptive_floor_16k_4096 16000 4096 17
+run 1 0.004
+run 31 0.015
+end
+
+case noisy_room_16k_4096 16000 4096 16
+run 8 0.02
+run 3 0.08
+run 12 0.02
+end
+
+case continuous_speech_16k_4096 16000 4096 -1
+run 12 0.08
+end
+
+case speech_pause_44k1_4096 44100 4096 24
+run 9 0.08
+run 32 0.004
+end
+
+case pure_silence_44k1_4096 44100 4096 129
+run 151 0.003
+end
+
+case short_burst_silence_44k1_4096 44100 4096 130
+run 1 0.06
+run 151 0.003
+end
+
+case adaptive_floor_44k1_4096 44100 4096 46
+run 1 0.004
+run 86 0.015
+end
+
+case noisy_room_44k1_4096 44100 4096 46
+run 22 0.02
+run 9 0.08
+run 32 0.02
+end
+
+case continuous_speech_44k1_4096 44100 4096 -1
+run 32 0.08
+end
+
+case speech_pause_48k_4096 48000 4096 25
+run 9 0.08
+run 35 0.004
+end
+
+case pure_silence_48k_4096 48000 4096 140
+run 164 0.003
+end
+
+case short_burst_silence_48k_4096 48000 4096 141
+run 1 0.06
+run 164 0.003
+end
+
+case adaptive_floor_48k_4096 48000 4096 49
+run 1 0.004
+run 94 0.015
+end
+
+case noisy_room_48k_4096 48000 4096 48
+run 23 0.02
+run 9 0.08
+run 35 0.02
+end
+
+case continuous_speech_48k_4096 48000 4096 -1
+run 35 0.08
+end

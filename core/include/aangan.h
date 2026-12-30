@@ -65,6 +65,15 @@ int an_paper_corners(const uint8_t *rgba, int w, int h, float corners[8]);
 void an_paper_size(int w, int h, const float *corners, int most, int *out_w, int *out_h);
 void an_paper_flatten(const uint8_t *rgba, int w, int h, const float *corners, uint8_t *out, int out_w, int out_h);
 
+/* Hears when somebody has finished: returns 1 after a pause that follows speech, or when nobody says anything. */
+typedef struct an_ending {
+    float spoke;
+    float quiet;
+    float floor;
+} an_ending;
+void an_ending_init(an_ending *e);
+int an_ending_over(an_ending *e, float loud, float seconds);
+
 #ifdef __cplusplus
 }
 #endif

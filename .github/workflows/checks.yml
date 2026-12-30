@@ -17,6 +17,7 @@ jobs:
       - run: node tests/page.mjs
       - run: node tests/teacher.mjs
       - run: node tests/board.mjs
+      - run: node tests/ending.mjs
   core:
     runs-on: ubuntu-24.04
     steps:
@@ -25,6 +26,7 @@ jobs:
       - run: python3 tools/models.py build/models
       - run: python3 core/tests/run.py build/core/aangan-core build/models
       - run: node core/tests/words.mjs build/core/aangan-words build/models/keys/lex_ne.tsv
+      - run: ./build/core/aangan-ending tests/ending_parity.txt
   android:
     runs-on: ubuntu-24.04
     steps:
