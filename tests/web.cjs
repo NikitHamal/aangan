@@ -28,6 +28,49 @@ async function spoken(p, wav) {
 }
 const tests = {
   async start(b) {
+    await step('getting started fits 340x600 in Nepali and English', async () => {
+      for (const app of ['ne', 'en']) {
+        const q = await open(b, 'start-' + app, { ready: false, app }, { viewport: { width: 340, height: 600 } });
+        await q.waitForSelector('.start footer .gold');
+        await q.click('.start footer .gold');
+        await q.waitForSelector('.stage[data-at="1"]');
+        await wait(700);
+        const step1 = await q.evaluate(() => {
+          const st = document.querySelector('.stage'), s = st.getBoundingClientRect();
+          const sp = document.querySelector('.spoken').getBoundingClientRect();
+          const en = document.querySelector('.english').getBoundingClientRect();
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            topClip: Math.round(s.top - sp.top),
+            bottomClip: Math.round(en.bottom - s.bottom),
+            scrollDiff: st.scrollHeight - st.clientHeight,
+          };
+        });
+        assert(step1.wide <= 0, `onboarding step 1 (${app}) overflows horizontally by ${step1.wide}px`);
+        assert(step1.topClip <= 1, `onboarding step 1 (${app}) .spoken clips top by ${step1.topClip}px`);
+        assert(step1.bottomClip <= 1, `onboarding step 1 (${app}) .english clips bottom by ${step1.bottomClip}px`);
+        assert(step1.scrollDiff <= 1, `onboarding step 1 (${app}) .stage overflows vertically by ${step1.scrollDiff}px`);
+        await q.click('.start footer .gold');
+        await q.waitForSelector('.stage[data-at="2"]');
+        await wait(400);
+        const step2 = await q.evaluate(() => {
+          const btn = document.querySelector('.start > footer .button'), back = document.querySelector('.start > footer .icon-button');
+          const cs = getComputedStyle(btn), lh = parseFloat(cs.lineHeight);
+          const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            btnH: btn.getBoundingClientRect().height,
+            maxTwoLines: Math.ceil(lh * 2 + chrome + 2),
+            backW: back.getBoundingClientRect().width,
+            backH: back.getBoundingClientRect().height,
+          };
+        });
+        assert(step2.wide <= 0, `onboarding step 2 (${app}) overflows horizontally by ${step2.wide}px`);
+        assert(step2.btnH <= step2.maxTwoLines, `onboarding step 2 (${app}) footer button height ${step2.btnH}px exceeds two lines (${step2.maxTwoLines}px)`);
+        assert(step2.backW >= 44 && step2.backH >= 44, `onboarding step 2 (${app}) back button is smaller than 44px`);
+        await q.context().close();
+      }
+    });
     const p = await open(b, 'start', null);
     try {
       await step('getting started, then the sample page', async () => {
