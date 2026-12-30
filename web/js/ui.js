@@ -5,7 +5,9 @@ export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const k in props) {
     const v = props[k];
-    if (v == null || v === false) continue;
+    if (v == null) continue;
+    if (k.startsWith('aria-') && typeof v === 'boolean') { node.setAttribute(k, String(v)); continue; }
+    if (v === false) continue;
     if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (k === 'class' || k === 'role' || k.includes('-') || k === 'for' || k === 'lang') node.setAttribute(k, v === true ? '' : v);
     else if (k === 'style') Object.entries(v).forEach(([a, b]) => node.style.setProperty(a, b));

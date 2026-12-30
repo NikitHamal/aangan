@@ -452,6 +452,171 @@ const tests = {
       }
     });
   },
+  async board(b) {
+    await step('ARIA booleans, board SVG labels, zoom buttons, and keyboard zoom at 340px', async () => {
+      for (const [app, want] of [
+        ['en', { empty: 'Empty board', drawing: 'Board drawing', zoomIn: 'Zoom in', zoomOut: 'Zoom out', pen: 'Draw', rub: 'Rubber' }],
+        ['ne', { empty: 'खाली बोर्ड', drawing: 'बोर्डको चित्र', zoomIn: 'जूम बढाउनुहोस्', zoomOut: 'जूम घटाउनुहोस्', pen: 'कोर्नुहोस्', rub: 'इरेजर' }],
+      ]) {
+        const p = await open(b, 'board-' + app, { ready: true, app }, { viewport: { width: 340, height: 600 } });
+        try {
+          await p.waitForSelector('.bring');
+          const elCheck = await p.evaluate(async () => {
+            const { el } = await import('/js/ui.js');
+            const on = el('button', { 'aria-pressed': true, 'aria-expanded': false, disabled: false, hidden: false, 'data-flag': true });
+            const off = el('button', { 'aria-pressed': false, 'aria-label': undefined, disabled: true, hidden: true, 'data-flag': false });
+            return {
+              onPressed: on.getAttribute('aria-pressed'),
+              onExpanded: on.getAttribute('aria-expanded'),
+              onDisabled: on.hasAttribute('disabled'),
+              onHidden: on.hasAttribute('hidden'),
+              onFlag: on.getAttribute('data-flag'),
+              offPressed: off.getAttribute('aria-pressed'),
+              offHasLabel: off.hasAttribute('aria-label'),
+              offDisabled: off.disabled,
+              offHidden: off.hidden,
+              offHasFlag: off.hasAttribute('data-flag'),
+            };
+          });
+          assert.equal(elCheck.onPressed, 'true');
+          assert.equal(elCheck.onExpanded, 'false');
+          assert.equal(elCheck.onDisabled, false);
+          assert.equal(elCheck.onHidden, false);
+          assert.equal(elCheck.onFlag, '');
+          assert.equal(elCheck.offPressed, 'false');
+          assert.equal(elCheck.offHasLabel, false);
+          assert.equal(elCheck.offDisabled, true);
+          assert.equal(elCheck.offHidden, true);
+          assert.equal(elCheck.offHasFlag, false);
+
+          // Mount both interactive and read-only boards at 340px width
+          await p.evaluate(async () => {
+            const { makeBoard } = await import('/js/board.js');
+            const { boardView } = await import('/js/board-view.js');
+            const main = document.querySelector('main');
+            main.replaceChildren();
+            const liveBoard = makeBoard(null, 300);
+            const liveView = boardView(liveBoard, { drawn() {}, look() {}, big() {} });
+            liveView.id = 'live-board';
+            liveView.style.height = '280px';
+            const roBoard = makeBoard(null, 300);
+            const roView = boardView(roBoard, null);
+            roView.id = 'ro-board';
+            roView.style.height = '220px';
+            const input = document.createElement('input');
+            input.id = 'probe-input';
+            main.append(liveView, roView, input);
+            window.__boards = { liveBoard, roBoard };
+          });
+
+          // Empty board has localized non-empty SVG aria-label
+          assert.equal(await p.getAttribute('#live-board .b-art', 'aria-label'), want.empty);
+          assert.equal(await p.getAttribute('#ro-board .b-art', 'aria-label'), want.empty);
+
+          // Pen tool aria-pressed states and active highlight styling
+          await p.click(`#live-board .b-bar button[aria-label="${want.pen}"]`);
+          const penStates = await p.evaluate(rubLabel => {
+            const dots = [...document.querySelectorAll('#live-board .b-bar .b-dot')];
+            const rub = document.querySelector(`#live-board .b-bar button[aria-label="${rubLabel}"]`);
+            return {
+              dots: dots.map(d => d.getAttribute('aria-pressed')),
+              activeBg: getComputedStyle(dots[0]).backgroundColor,
+              inactiveBg: getComputedStyle(dots[1]).backgroundColor,
+              rubPressed: rub.getAttribute('aria-pressed'),
+            };
+          }, want.rub);
+          assert.deepEqual(penStates.dots, ['true', 'false', 'false', 'false']);
+          assert.equal(penStates.rubPressed, 'false');
+          assert.notEqual(penStates.activeBg, penStates.inactiveBg, 'active tool highlight matches .b-bar [aria-pressed=true]');
+
+          await p.click(`#live-board .b-bar button[aria-label="${want.rub}"]`);
+          const rubStates = await p.evaluate(rubLabel => ({
+            dots: [...document.querySelectorAll('#live-board .b-bar .b-dot')].map(d => d.getAttribute('aria-pressed')),
+            rubPressed: document.querySelector(`#live-board .b-bar button[aria-label="${rubLabel}"]`).getAttribute('aria-pressed'),
+          }), want.rub);
+          assert.deepEqual(rubStates.dots, ['false', 'false', 'false', 'false']);
+          assert.equal(rubStates.rubPressed, 'true');
+          // Exit drawing mode
+          await p.click('#live-board .b-bar button >> nth=6');
+
+          // Ink-only board gets localized drawing label, then reverts to empty label when undone
+          await p.evaluate(() => window.__boards.liveBoard.change('ink', { p: [10, 10, 40, 40, 80, 20], ink: 'red', w: 3.4 }));
+          assert.equal(await p.getAttribute('#live-board .b-art', 'aria-label'), want.drawing);
+          await p.evaluate(() => window.__boards.liveBoard.change('undo'));
+          assert.equal(await p.getAttribute('#live-board .b-art', 'aria-label'), want.empty);
+
+          // Titled board uses board.spoken and fits 340px width without clipping title or overflowing
+          await p.evaluate(async () => {
+            await window.__boards.liveBoard.change('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²' });
+            await window.__boards.roBoard.change('board', { title: 'Water cycle', lines: '1. Sun warms sea' });
+          });
+          assert.match(await p.getAttribute('#live-board .b-art', 'aria-label'), /^Area of a circle\./);
+
+          const layout = await p.evaluate(() => {
+            const h2 = document.querySelector('#live-board header h2').getBoundingClientRect();
+            const btns = [...document.querySelectorAll('#live-board .b-bar button, #ro-board .b-bar button')].map(b => {
+              const r = b.getBoundingClientRect();
+              return { label: b.getAttribute('aria-label'), w: Math.round(r.width), h: Math.round(r.height) };
+            });
+            return { wide: document.documentElement.scrollWidth - innerWidth, titleW: Math.round(h2.width), titleH: Math.round(h2.height), btns };
+          });
+          assert(layout.wide <= 0, `board overflows horizontally at 340px (${app}) by ${layout.wide}px`);
+          assert(layout.titleW >= 100 && layout.titleH >= 16, `board title clipped at 340px (${app}): ${layout.titleW}x${layout.titleH}`);
+          for (const btn of layout.btns) assert(btn.w >= 44 && btn.h >= 44, `toolbar button "${btn.label}" smaller than 44px: ${btn.w}x${btn.h}`);
+
+          // Single-pointer zoom buttons and bounds (1x to 5x)
+          const zoomOut = p.locator(`#live-board .b-bar button[aria-label="${want.zoomOut}"]`);
+          const zoomIn = p.locator(`#live-board .b-bar button[aria-label="${want.zoomIn}"]`);
+          const artWidth = sel => p.evaluate(s => parseFloat(getComputedStyle(document.querySelector(s)).width), sel);
+          const w1 = await artWidth('#live-board .b-art');
+          assert.equal(await zoomOut.isDisabled(), true, 'zoom-out disabled at 1x');
+          assert.equal(await zoomIn.isDisabled(), false, 'zoom-in enabled at 1x');
+          await zoomIn.click();
+          const w2 = await artWidth('#live-board .b-art');
+          assert(w2 > w1 * 1.2, `zoom-in increased width (${w1} -> ${w2})`);
+          assert.equal(await zoomOut.isDisabled(), false, 'zoom-out enabled above 1x');
+          for (let i = 0; i < 10 && !await zoomIn.isDisabled(); i++) await zoomIn.click();
+          assert.equal(await zoomIn.isDisabled(), true, 'zoom-in disabled at 5x');
+          const wMax = await artWidth('#live-board .b-art');
+          assert(Math.abs(wMax / w1 - 5) < 0.05, `max zoom is 5x (${wMax / w1})`);
+          assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `zoomed board does not overflow 340px viewport (${app})`);
+          await zoomOut.click();
+          assert.equal(await zoomIn.isDisabled(), false, 'zoom-in re-enabled below 5x');
+
+          // Keyboard zoom (+, =, -, 0) on both interactive and read-only boards, without hijacking Ctrl+Plus or inputs
+          for (const id of ['#live-board', '#ro-board']) {
+            const baseW = id === '#live-board' ? w1 : await artWidth(id + ' .b-art');
+            await p.focus(id + ' .b-scroll');
+            await p.keyboard.press('0');
+            assert(Math.abs(await artWidth(id + ' .b-art') - baseW) < 1, `${id}: 0 resets zoom to 1x`);
+            await p.keyboard.press('+');
+            const wPlus = await artWidth(id + ' .b-art');
+            assert(wPlus > baseW * 1.2, `${id}: + zooms in`);
+            await p.keyboard.press('=');
+            const wEq = await artWidth(id + ' .b-art');
+            assert(wEq > wPlus * 1.2, `${id}: = zooms in`);
+            await p.keyboard.press('-');
+            const wMinus = await artWidth(id + ' .b-art');
+            assert(wMinus < wEq * 0.9, `${id}: - zooms out`);
+            await p.keyboard.press('Control+=');
+            assert(Math.abs(await artWidth(id + ' .b-art') - wMinus) < 1, `${id}: Ctrl+= does not hijack board zoom`);
+            await p.keyboard.press('0');
+            const reset = await p.evaluate(sel => {
+              const sc = document.querySelector(sel + ' .b-scroll');
+              return { w: parseFloat(getComputedStyle(document.querySelector(sel + ' .b-art')).width), left: sc.scrollLeft, top: sc.scrollTop, maxL: Math.max(0, sc.scrollWidth - sc.clientWidth), maxT: Math.max(0, sc.scrollHeight - sc.clientHeight) };
+            }, id);
+            assert(Math.abs(reset.w - baseW) < 1, `${id}: 0 resets to 1x`);
+            assert(reset.left >= 0 && reset.left <= reset.maxL + 1 && reset.top >= 0 && reset.top <= reset.maxT + 1, `${id}: scroll stays within bounds after reset`);
+          }
+
+          // Input focus does not trigger board zoom
+          await p.focus('#probe-input');
+          await p.keyboard.press('+');
+          assert(Math.abs(await artWidth('#live-board .b-art') - w1) < 1, 'typing + in an input does not zoom the board');
+        } finally { await p.context().close().catch(() => {}); }
+      }
+    });
+  },
   async csp(b) {
     const raw = fs.readFileSync(path.join(root, 'web/_headers'), 'utf8');
     const csp = raw.match(/^\s*Content-Security-Policy:\s*(.+)$/m)?.[1]?.trim();
@@ -499,7 +664,7 @@ const tests = {
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp', 'board']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));

@@ -28,7 +28,7 @@ function draw(m, live) {
  * look asks the teacher to look, and big() makes the board fill the screen or not.
  */
 export function boardView(board, hands = null) {
-  const title = el('h2'), art = svg('svg', { class: 'b-art', role: 'img' }), sheetOf = el('div', { class: 'b-sheet' }, art), scroll = el('div', { class: 'b-scroll', tabindex: '0' }, sheetOf), bar = el('div', { class: 'b-bar' }), view = el('div', { class: 'board' }, el('header', {}, title, bar), scroll);
+  const title = el('h2'), art = svg('svg', { class: 'b-art', role: 'img' }), sheetOf = el('div', { class: 'b-sheet' }, art), scroll = el('div', { class: 'b-scroll', tabIndex: 0 }, sheetOf), bar = el('div', { class: 'b-bar' }), view = el('div', { class: 'board' }, el('header', {}, title, bar), scroll);
   let zoom = 1, tool = '', ink = '', most = 0, pause = 0, big = false;
   // As large as its place allows, all of it in sight if that needs no shrinking. It keeps its size while the pen is out.
   let kept = 1;
@@ -42,12 +42,34 @@ export function boardView(board, hands = null) {
     art.setAttribute('viewBox', `0 0 ${board.w} ${most}`); art.style.width = board.w * k + 'px'; art.style.height = most * k + 'px';
   };
   const watch = new ResizeObserver(size); watch.observe(scroll);
+  let zoomOutBtn = null, zoomInBtn = null;
+  const clampScroll = () => {
+    const maxLeft = Math.max(0, scroll.scrollWidth - scroll.clientWidth), maxTop = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    scroll.scrollLeft = Math.max(0, Math.min(maxLeft, scroll.scrollLeft));
+    scroll.scrollTop = Math.max(0, Math.min(maxTop, scroll.scrollTop));
+  };
+  const syncZoomButtons = () => {
+    if (zoomOutBtn) zoomOutBtn.disabled = zoom <= 1.001;
+    if (zoomInBtn) zoomInBtn.disabled = zoom >= 4.999;
+  };
+  const setZoom = (next, cx = scroll.clientWidth / 2, cy = scroll.clientHeight / 2) => {
+    const clamped = Math.max(1, Math.min(5, Math.round(next * 1000) / 1000));
+    if (clamped === zoom) { clampScroll(); syncZoomButtons(); return; }
+    const was = scale(), px = (scroll.scrollLeft + cx) / was, py = (scroll.scrollTop + cy) / was;
+    zoom = clamped; size();
+    const now = scale();
+    scroll.scrollLeft = px * now - cx; scroll.scrollTop = py * now - cy;
+    clampScroll(); syncZoomButtons();
+  };
+  const zoomBy = k => setZoom(zoom * k);
   const show = r => {
     const live = !r.old && !calm(), name = board.data?.title || '';
     if (title.textContent !== name) { title.textContent = name; if (name) title.lang = langOf(name); }
     if (r.gone === 'all') { art.replaceChildren(); most = 0; } else for (const id of r.gone || []) art.querySelectorAll(`[data-e="${id}"]`).forEach(n => n.remove());
     for (const m of r.add) { const n = draw(m, live); n.dataset.e = m.e; art.append(n); }
-    view.classList.toggle('empty', !board.had); art.setAttribute('aria-label', board.spoken); size();
+    view.classList.toggle('empty', !board.had);
+    art.setAttribute('aria-label', (board.spoken || '').trim() || t(board.had ? 'board.drawing' : 'board.empty'));
+    size();
     const mine = r.add[0]?.mine;
     if (live && r.add.length && !mine) requestAnimationFrame(() => { const y = Math.min(...r.add.map(m => (m.k === 'words' ? m.y - m.size : Math.min(...m.d.map(d => d[1]))))) * scale(); const end = board.h * scale() - scroll.clientHeight + 10; scroll.scrollTo?.({ top: Math.max(0, Math.min(end, y - 12)), left: 0, behavior: 'smooth' }); });
   };
@@ -66,7 +88,7 @@ export function boardView(board, hands = null) {
   });
   scroll.addEventListener('pointermove', e => {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
-    if (pinch && fingers.size > 1) { const [a, b] = [...fingers.values()], r = scroll.getBoundingClientRect(); zoom = Math.max(1, Math.min(5, pinch.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.far)); size(); scroll.scrollLeft = pinch.x * scale() - (a.clientX + b.clientX) / 2 + r.left; scroll.scrollTop = pinch.y * scale() - (a.clientY + b.clientY) / 2 + r.top; return; }
+    if (pinch && fingers.size > 1) { const [a, b] = [...fingers.values()], r = scroll.getBoundingClientRect(); zoom = Math.max(1, Math.min(5, pinch.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.far)); size(); scroll.scrollLeft = pinch.x * scale() - (a.clientX + b.clientX) / 2 + r.left; scroll.scrollTop = pinch.y * scale() - (a.clientY + b.clientY) / 2 + r.top; clampScroll(); syncZoomButtons(); return; }
     if (stroke?.id !== e.pointerId) return;
     for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const [a, b] = at(x), p = stroke.p, n = p.length; if (Math.hypot(a - p[n - 2], b - p[n - 1]) < 1.2) continue; p.push(a, b); if (stroke.rub) board.change('rub', { x: a, y: b, r: 12 / scale() }); }
     wet?.setAttribute('points', stroke.p.join(' '));
@@ -78,8 +100,15 @@ export function boardView(board, hands = null) {
     if (e.type === 'pointercancel') was?.remove(); else { if (!rub) board.change('ink', { p, ink, w: 3.4 }).then(() => was.remove(), () => was.remove()); paused(); }
   };
   scroll.addEventListener('pointerup', up); scroll.addEventListener('pointercancel', up);
-  scroll.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const r = scroll.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, was = scale(), px = (scroll.scrollLeft + x) / was, py = (scroll.scrollTop + y) / was; zoom = Math.max(1, Math.min(5, zoom * Math.exp(-e.deltaY / 300))); size(); scroll.scrollLeft = px * scale() - x; scroll.scrollTop = py * scale() - y; }, { passive: false });
-  if (hands) scroll.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); board.change('undo'); paused(); } });
+  scroll.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const r = scroll.getBoundingClientRect(); setZoom(zoom * Math.exp(-e.deltaY / 300), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  scroll.addEventListener('keydown', e => {
+    if (hands && (e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'z') { e.preventDefault(); board.change('undo'); paused(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target?.closest?.('input,textarea,dialog,[contenteditable="true"]')) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / 1.25); }
+    else if (e.key === '0') { e.preventDefault(); setZoom(1); }
+  });
 
   const give = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   const keep = () => {
@@ -91,8 +120,12 @@ export function boardView(board, hands = null) {
   const choose = to => { tool = to; view.dataset.tool = to; if (!to) most = 0; size(); bars(); };
   const bars = () => {
     const pick = (i, key, f, on) => iconButton(i, t(key), f, on === undefined ? {} : { 'aria-pressed': on });
-    bar.replaceChildren(...(!hands ? [pick('download', 'board.save', keep)] : !tool ? [pick('pen', 'board.pen', () => choose('pen')), ...(board.had ? [pick('eye', 'board.look', () => hands.look()), pick('download', 'board.save', keep)] : []), pick(big ? 'smaller' : 'bigger', big ? 'board.smaller' : 'board.bigger', () => { big = !big; hands.big(big); bars(); })]
-      : [...COLOURS.map(c => el('button', { type: 'button', class: 'b-dot' + (c ? ' c-' + c : ''), 'aria-label': t('board.ink.' + (c || 'dark')), 'aria-pressed': tool === 'pen' && ink === c, onclick: () => { ink = c; choose('pen'); } }, el('i'))), pick('rub', 'board.rub', () => choose('rub'), tool === 'rub'), pick('undo', 'board.undo', () => { board.change('undo'); paused(); }), pick('check', 'board.done', () => choose(''))]));
+    zoomOutBtn = iconButton('zoom-out', t('board.zoom.out'), () => zoomBy(1 / 1.25));
+    zoomInBtn = iconButton('zoom-in', t('board.zoom.in'), () => zoomBy(1.25));
+    const zoomControls = [zoomOutBtn, zoomInBtn];
+    bar.replaceChildren(...(!hands ? [pick('download', 'board.save', keep), ...zoomControls] : !tool ? [pick('pen', 'board.pen', () => choose('pen')), ...(board.had ? [pick('eye', 'board.look', () => hands.look()), pick('download', 'board.save', keep)] : []), pick(big ? 'smaller' : 'bigger', big ? 'board.smaller' : 'board.bigger', () => { big = !big; hands.big(big); bars(); }), ...zoomControls]
+      : [...COLOURS.map(c => el('button', { type: 'button', class: 'b-dot' + (c ? ' c-' + c : ''), 'aria-label': t('board.ink.' + (c || 'dark')), 'aria-pressed': tool === 'pen' && ink === c, onclick: () => { ink = c; choose('pen'); } }, el('i'))), pick('rub', 'board.rub', () => choose('rub'), tool === 'rub'), pick('undo', 'board.undo', () => { board.change('undo'); paused(); }), pick('check', 'board.done', () => choose('')), ...zoomControls]));
+    syncZoomButtons();
   };
   let had = null;
   const unwatch = board.watch(r => { show(r); if (had !== board.had) { had = board.had; if (!tool) bars(); } });

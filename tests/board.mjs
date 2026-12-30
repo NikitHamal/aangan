@@ -1,5 +1,6 @@
 // The board: what the teacher asks for must come out whole. Run: node tests/board.mjs
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { change, excalidraw, paint, spoken } from '../web/engine/shared/board.js';
 import { bounds, rule } from '../web/engine/shared/draw.js';
 import { HOW } from '../web/engine/shared/how.js';
@@ -52,9 +53,21 @@ draws('box', 'Subject -> Verb', ['Subject', 'Verb']); draws('', 'y = 2x + 1', ['
 }
 { // The reader's pen
   let r = change(null, 'ink', { p: [10, 10, 30, 40, 60, 20], ink: 'red' }, 326); assert.equal(r.add.length, 1); assert(r.add[0].mine); assert.equal(r.add[0].ms, 0);
+  assert.equal(spoken(r.board), '', 'ink-only board has empty spoken text and relies on UI fallback label');
   r = change(r.board, 'board', { lines: 'below it' }); assert(r.add.filter(m => m.k === 'words')[0].y > 45, 'nothing is written over the reader\'s strokes');
   const kept = JSON.parse(JSON.stringify(r.board)); assert.deepEqual(paint(kept).add.map(m => m.d || m.text), paint(r.board).add.map(m => m.d || m.text)); assert.equal(change(kept, 'rub', { x: 200, y: 200, r: 5 }).gone.length, 0);
   assert.equal(change(kept, 'rub', { x: 30, y: 40, r: 5 }).gone.length, 1); const back = change(kept, 'undo'); assert.equal(back.gone.length, 1); assert.equal(change(back.board, 'undo').gone.length, 0);
+}
+{ // Synced board accessibility strings and zoom icons
+  const strings = JSON.parse(fs.readFileSync(new URL('../web/data/strings.json', import.meta.url), 'utf8'));
+  const icons = JSON.parse(fs.readFileSync(new URL('../web/data/icons.json', import.meta.url), 'utf8')).icons;
+  for (const lang of ['en', 'ne']) {
+    for (const key of ['board.empty', 'board.drawing', 'board.zoom.in', 'board.zoom.out']) {
+      assert.equal(typeof strings[lang][key], 'string', `${lang}.${key}`);
+      assert(strings[lang][key].trim().length > 0, `${lang}.${key} is non-empty`);
+    }
+  }
+  for (const name of ['zoom-in', 'zoom-out']) assert(Array.isArray(icons[name]) && icons[name].length > 0, `icon ${name}`);
 }
 { // A board of the first version
   const r = paint({ title: 'Old', turn: 0, items: [{ kind: 'step', n: '1', text: 'x' }, { kind: 'drawing', shapes: [], h: 5 }, { kind: 'answer', text: '5' }] }, 326); assert.equal(r.board.v, 2); assert(r.add.length > 3);
