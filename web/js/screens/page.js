@@ -10,6 +10,7 @@ import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
+import { playWords } from '../samples.js';
 import * as jobs from '../jobs.js';
 import * as hands from '../hands.js';
 import { set, site, sizeText, state, t } from '../state.js';
@@ -34,21 +35,40 @@ export async function canTranslate(from, patient) {
 export default async function page({ id, extra, go, back }) {
   const doc = docs.find(id);
   if (!doc) throw new Error('no such document');
-  let n = Math.max(0, Math.min(doc.pages.length - 1, (extra ? +extra : (doc.page || 0) + 1) - 1)), blocks = [], playing = 0, url = '', over = false;
+  let n = Math.max(0, Math.min(doc.pages.length - 1, (extra ? +extra : (doc.page || 0) + 1) - 1)), blocks = [], playing = 0, url = '', over = false, stopWalk = null;
   const now = () => doc.pages[n];
   const picture = el('div', { class: 'picture' }), text = el('div', { class: 'text', tabIndex: -1 }), count = el('span', { class: 'count', 'aria-live': 'polite' }), title = el('strong', {}, bring.nameOf(doc));
   const act = (i, key, f) => el('button', { type: 'button', class: 'act', onclick: f }, el('span', {}, icon(i)), el('b', {}, t(key)));
 
   // Hearing
-  const stop = () => { playing++; sound.stop(); listen.classList.remove('on'); listen.querySelector('span').replaceChildren(icon('speaker')); listen.lastChild.textContent = t('page.listen'); mark(); };
+  const stop = () => { playing++; stopWalk?.(); stopWalk = null; sound.stop(); listen.classList.remove('on'); listen.querySelector('span').replaceChildren(icon('speaker')); listen.lastChild.textContent = t('page.listen'); mark(); };
   const mark = (b = null, span = null) => { view.querySelectorAll('.now').forEach(x => x.classList.remove('now')); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
   /** Reads aloud from a sentence on. The next sentence is made while this one is heard. */
   async function hear(from = 0, only = false) {
-    if (!await need('voice')) return false;
+    const hasVoice = await tools.has('voice');
+    if (!hasVoice && !doc.demo && !await need('voice')) return false;
     stop();
     const me = playing, line = blocks.flatMap(b => b.sents.map(s => ({ b, ...s }))).slice(from, only ? from + (+only || 1) : undefined);
     if (!line.length) return false;
     listen.classList.add('on'); listen.querySelector('span').replaceChildren(icon('stop')); listen.lastChild.textContent = t('reader.stop');
+    if (!hasVoice && doc.demo) {
+      for (let i = 0; i < line.length && me === playing; i++) {
+        const s = line[i];
+        mark(s.b, s.spans[0]);
+        await new Promise(resolve => {
+          stopWalk = playWords(s.spans, s.text, {
+            lang: langOf(s.text),
+            slow: !!state.slow,
+            onWord: (_, span) => { if (me === playing) mark(s.b, span); },
+            onEnd: resolve,
+          });
+        });
+        stopWalk = null;
+      }
+      if (me !== playing) return false;
+      stop();
+      return true;
+    }
     const make = s => s && tools.say(s.text, langOf(s.text), state.slow ? .8 : 1).catch(e => { console.error(e); return null; });
     let ready = make(line[0]);
     for (let i = 0; i < line.length && me === playing; i++) {
@@ -121,7 +141,7 @@ export default async function page({ id, extra, go, back }) {
       const b = { para, sents: [] }, node = el('p', { lang: langOf(para.t) });
       for (const s of sentences(para.t)) {
         const spans = words(s).map(w => el('span', { class: 'word' }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
-        spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
+        spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, demo: Boolean(doc.demo), onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
         node.append(...spans.flatMap(x => [x, ' ']));
         b.sents.push({ text: s, spans });
       }
