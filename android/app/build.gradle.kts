@@ -58,7 +58,7 @@ android {
         applicationId = "np.aangan"
         minSdk = 21
         targetSdk = 36
-        versionCode = 5
+        versionCode = 6
         versionName = rootDir.resolve("../VERSION").readText().trim()
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON") } }
         ndk { abiFilters += (System.getenv("AANGAN_ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64").split(",") }

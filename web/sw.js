@@ -1,6 +1,6 @@
 // Keeps the app's own files so that it opens without a network. Tool runtimes are saved when each tool is downloaded.
 importScripts('js/runtimes.js');
-const SHELL = 'shell-28';
+const SHELL = 'shell-29';
 const RUNTIMES = globalThis.TOOL_RUNTIME_CACHE;
 const PAGES = /^(css\/(front|models)\.css|js\/(front|front-ne|front-theme|models|models-ne|reel|site)\.js)$/;  // the front page and the demo page: never older than their HTML
 const RUNTIME_FILES = new Set(Object.values(globalThis.TOOL_RUNTIMES).flat());

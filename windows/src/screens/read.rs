@@ -139,9 +139,12 @@ impl Reading {
             let wave = away(move || sound::record(&mic, true, 22)).await;
             drop(end);
             let Some(wave) = wave else { me.clean(); return on(|a| a.say(t("mic.denied"))) };
-            let heard = tools::follow(wave, s.words.join(" ").replace('\u{a0}', " ")).await.ok();
+            let h = match tools::follow(wave, s.words.join(" ").replace('\u{a0}', " ")).await {
+                Ok(h) => h,
+                Err(e) => { me.clean(); return on(move |a| a.say(e)) }
+            };
             me.marks.borrow_mut().clear();
-            let Some(h) = heard.filter(|h| !h.text.is_empty()) else { me.result.set(Some((at, -1, s.words.len()))); return on(|a| a.ui.live = true) };
+            if h.text.is_empty() { me.result.set(Some((at, -1, s.words.len()))); return on(|a| a.ui.live = true) }
             let mut k = 0;
             let good: Vec<bool> = s.words.iter().map(|w| { let c = w.split('\u{a0}').count(); let top = (k..k + c).filter_map(|i| h.words.get(i)).max().copied().unwrap_or(0); k += c; top >= 60 }).collect();
             me.result.set(Some((at, good.iter().filter(|g| **g).count() as i32, good.len())));

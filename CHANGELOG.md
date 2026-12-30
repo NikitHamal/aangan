@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1, 30 December 2026
+
+- Fix Windows microphone recording when mic volume is low, has DC offset, or is blocked by Windows desktop microphone privacy.
+- Pre-warm the listening model while recording starts so feedback appears faster.
+- Surface listening engine errors directly instead of hiding them behind "I could not hear that".
+- Rename the reading-practice button to "You read" so it is distinct from "Listen".
+
 ## 1.0.0, 30 December 2026
 
 First version, for the UDAAN Provincial Hackathon.

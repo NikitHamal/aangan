@@ -100,7 +100,9 @@ export default async function page({ id, extra, go, back }) {
     const finish = async () => {
       if (!recorder) return;
       const wave = recorder.stop(); recorder = null; end.disabled = true;
-      const r = await tools.follow(wave, list.join(' ').replace(/\u00a0/g, ' ')).catch(e => { console.error(e); return null; });
+      let r;
+      try { r = await tools.follow(wave, list.join(' ').replace(/\u00a0/g, ' ')); }
+      catch (e) { console.error(e); s.spans.forEach(x => x.classList.remove('ask')); if (!over) { back2.replaceChildren(); say(e?.message || String(e), true); } return; }
       s.spans.forEach(x => x.classList.remove('ask'));
       if (over) return;
       const again = button(t('again'), () => aloud(index), { icon: 'again' });
