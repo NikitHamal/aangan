@@ -77,7 +77,7 @@ function draw(p) {
   ${part('soil', `<path d="${p.soil}"/><path class="dots" d="${p.soil}"/>`, `<path class="c-soil" d="${p.soil}"/>`, [p.house[0], h - 20])}
   ${part('under', `<g ${at(p.under)}><path class="water" d="M-150 0C-120 -15 -40 -10 20 -13C90 -16 140 -10 156 2C120 16 -110 18 -150 0Z"/></g>`, `<g ${at(p.under)}><path class="c-under" d="M-150 0C-120 -15 -40 -10 20 -13C90 -16 140 -10 156 2C120 16 -110 18 -150 0Z"/></g>`, p.under, `<g class="seep" ${at(p.under)}>${seep}</g>`)}
   <g class="part vapour" data-part="vapour" ${at(p.vapour)}>${steam}</g>
-  <g class="part drops" data-part="drops" ${at(p.drops)}>${drops}</g>
+  <g class="part beads" data-part="drops" ${at(p.drops)}>${drops}</g>
   <g class="part rain" data-part="rain" ${at(p.rain)}>${rain}</g>
   ${part('cloud', `<g ${at(p.cloud)}><path d="${CLOUD}"/><path class="fine" d="${CLOUD}"/></g>`, `<g ${at(p.cloud)}><path class="c-cloud" d="${CLOUD}"/></g>`, p.cloud)}
   </svg>`;

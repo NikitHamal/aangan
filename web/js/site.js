@@ -69,7 +69,7 @@ const NAMES = { river: [0, 2], pond: [0, 3], sea: [0, 5], vapour: [0, 7], cloud:
 let beats = [], beat = 0, words = [], played = false, finished = false, step = 0;
 
 const cue = key => {
-  for (const id of CUES[key] || []) id === '+gather' ? $('land').querySelector('.drops').classList.add('gather') : land.wake(id);
+  for (const id of CUES[key] || []) id === '+gather' ? $('land').querySelector('.beads').classList.add('gather') : land.wake(id);
 };
 const light = () => stage.classList.add('lit');
 /** Everything that the sentences before this one have woken. */
