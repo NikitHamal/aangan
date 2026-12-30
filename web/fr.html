@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#888;display:flex;flex-wrap:wrap;gap:8px}iframe{border:0;flex:none}</style><body><script>
+const [t,l,list]=decodeURIComponent(location.hash.slice(1)).split('|');localStorage.aangan=JSON.stringify({theme:t,app:l,ready:true});
+for(const f of list.split(';')){const [w,h,y]=f.split(',');const i=document.createElement('iframe');i.width=w;i.height=h;i.src='index.html';document.body.append(i);i.onload=()=>setTimeout(()=>i.contentWindow.document.querySelector(y||'body').scrollIntoView({behavior:'instant'}),900)}
+</script>

@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=css/fonts.css><link rel=stylesheet href=css/tokens.css><link rel=stylesheet href=css/front.css><body style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:10px"><script type=module>
+import {change} from './engine/shared/board.js'; import {boardView} from './js/board-view.js';
+const wait=t=>new Promise(r=>setTimeout(r,t));
+for(const steps of [[['draw',{kind:'cycle',rows:'(sun) Sun -> Sea -> Vapour -> (cloud) Cloud -> (rain) Rain'}]],[['draw',{kind:'cycle',rows:'(sun) Sun -> Sea -> Vapour -> (cloud) Cloud -> (rain) Rain'}],['mark',{rows:'circle Vapour\nnote Cloud: water gathers here\narrow Rain -> River: runs down\ntick Sea'}]],[['draw',{kind:'cycle',rows:'(sun) Sun -> Sea -> Vapour -> (cloud) Cloud -> (rain) Rain'}],['mark',{rows:'circle Vapour\nnote Cloud: water gathers here\narrow Rain -> River: runs down'}],['mark',{rows:'change Cloud: Dark cloud\ncolour Sea red\nerase Sun -> Sea\ncross Sun\nerase marks\nunderline Rain'}]]]){
+ const box=document.createElement('div');box.className='slate';box.dataset.theme='dark';document.body.append(box);
+ (async()=>{let r=change(null,...steps[0],400),give;box.append(boardView({w:r.board.w,h:900,data:{title:''},marks:[],had:true,spoken:'',watch:f=>{give=f;return()=>{}},ready:async()=>{}}));give({add:r.add,gone:[]});
+ for(const s of steps.slice(1)){await wait(3500);r=change(r.board,...s,400);give({add:r.add,gone:r.gone});const p=document.createElement('p');p.textContent=typeof r.said==='string'?r.said:JSON.stringify(r.said);p.style.fontSize='12px';box.append(p)}})()}
+</script>

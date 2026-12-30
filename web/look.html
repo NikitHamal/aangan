@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#888;display:flex;flex-wrap:wrap;gap:12px;padding:12px}iframe{border:0;background:#fff;flex:none}</style><body><script>
+// #theme|w,h,action;w,h,action   action: s<fraction of stage> | c (press play) | y<section id> | a<ms>
+const [theme,list]=decodeURIComponent(location.hash.slice(1)).split('|');localStorage.aangan=JSON.stringify({theme});if(theme.includes('ne')){}
+const L=(new URLSearchParams(location.search)).get('l');if(L)localStorage['aangan-front']=L;
+const pause=t=>new Promise(r=>setTimeout(r,t));
+document.body.append("Wait");setTimeout(()=>{document.body.textContent="";for(const f of list.split(';')){const [w,h,...acts]=f.split(','),i=document.createElement('iframe');i.width=w;i.height=h;i.src='index.html';document.body.append(i);
+i.onload=async()=>{const W=i.contentWindow,D=W.document;await pause(900);for(const a of acts){const v=a.slice(1);
+if(a[0]==='s'){const s=D.getElementById('stage');W.scrollTo({top:(s.offsetHeight-W.innerHeight)*v,behavior:'instant'})}
+if(a[0]==='c')D.getElementById(v||'play').click();
+if(a[0]==='o'){Object.defineProperty(W.navigator,'onLine',{value:false,configurable:true});W.dispatchEvent(new W.Event('offline'))}
+if(a[0]==='q')D.querySelectorAll('.word')[v].click();
+if(a[0]==='p')D.querySelector('[data-pick='+v+']').click();
+if(a[0]==='n')for(let k=0;k<v;k++)D.getElementById('next').click();
+if(a[0]==='b')for(let k=0;k<v;k++)D.getElementById('back').click();
+if(a[0]==='y')W.scrollTo({top:D.getElementById(v).getBoundingClientRect().top+W.scrollY,behavior:'instant'});
+if(a[0]==='z')W.scrollBy({top:+v,behavior:'instant'});if(a[0]==='k')D.querySelector(v).click();if(a[0]==='a')await pause(+v)}}}},2500)
+</script>
