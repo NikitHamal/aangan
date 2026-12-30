@@ -8,8 +8,8 @@ Open the landing page (`https://nikithamal.github.io/aangan/`) or the web app (`
 - **Grade 6 Social Studies** — सुदूरपश्चिम प्रदेश (Sudurpashchim Province)
 - **Grade 6 Mathematics** — भिन्न र प्रतिशत (Fractions and percentages)
 
-0. **On the landing page, tap the sun.** The water cycle lesson is read aloud in Sakhiya's voice, and each part of its drawing gains colour as its word is said. Tap a word, or a part of the drawing, for its meaning. Scroll on to the evening and turn on airplane mode: the page still speaks.
-1. **One tap to open.** Click **Open it here** at the end of the landing page (or pick any of the three cards on the app's home screen). Side-by-side Nepali and English translations are already visible.
+0. **On the landing page, press Hear this page.** The water cycle lesson is read aloud in Sakhiya's voice. The sentence takes the headline's place, and the sun, the vapour, the cloud and the rain appear over the open book as their words are said. Tap an underlined word for its meaning. The page opens in English; the button at the top right turns all of it, the lesson included, into Nepali.
+1. **One tap to open.** Click **Open Aangan** (or pick any of the three cards on the app's home screen). Side-by-side Nepali and English translations are already visible.
 2. **Listen.** Tap **Listen**. Words highlight one by one immediately offline (using the Sakhiya neural voice if downloaded, or instant offline word-by-word highlighting otherwise).
 3. **Tap a word.** Tap any Nepali word (such as `बादल`, `समुद्र`, `हिमाल`, or `प्रतिशत`) to open its meaning offline and save it for spaced review.
 
