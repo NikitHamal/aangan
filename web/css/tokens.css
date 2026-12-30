@@ -12,6 +12,7 @@
   --cs-petal:#fff;
   --cs-line:#dedfe5;
   --cs-line-strong:#c3c5ce;
+  --cs-control-border:#6e707b;
   --cs-ink:#16120e;
   --cs-ink-secondary:#484951;
   --cs-ink-tertiary:#676873;
@@ -58,6 +59,7 @@
   --cs-petal:#1c1d24;
   --cs-line:#32343e;
   --cs-line-strong:#4a4c58;
+  --cs-control-border:#8b8d9a;
   --cs-ink:#f4efe7;
   --cs-ink-secondary:#c6c7cd;
   --cs-ink-tertiary:#a6a8b4;
@@ -146,4 +148,5 @@
 
 
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important; } }
-[data-motion="off"] *,[data-motion="off"] *::before,[data-motion="off"] *::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important; }
+[data-motion="off"] *,[data-motion="off"] *::before,[data-motion="off"] *::after,
+[data-motion="reduce"] *,[data-motion="reduce"] *::before,[data-motion="reduce"] *::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important; }

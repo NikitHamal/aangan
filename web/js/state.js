@@ -4,6 +4,8 @@ const KEY = 'aangan', here = place.base;
 const start = { app: 'ne', theme: 'auto', motion: 'auto', both: false, online: false, slow: false, notify: false, voice: 'Leda', voiceModel: 'voice', model: 'gemini-helium', ready: false };
 export const state = { ...start };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is off: start fresh each time */ }
+if (state.calm && state.motion !== 'off') state.motion = 'off';
+delete state.calm;
 
 const watchers = new Set();
 export const watch = f => { watchers.add(f); return () => watchers.delete(f); };

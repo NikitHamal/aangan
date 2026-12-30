@@ -30,7 +30,7 @@ export function avatar(size, mood, level = () => ({ mic: 0, voice: 0, bright: .5
     last = now; was = m; drawnStill = still;
     if (theme !== look) { theme = look; const s = getComputedStyle(document.documentElement); tones = Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, s.getPropertyValue('--cs-' + v).trim()])); }
     const px = Math.round((canvas.clientWidth || size) * Math.min(2, devicePixelRatio || 1));
-    if (canvas.width !== px) canvas.width = canvas.height = px;
+    if (canvas.width !== px || canvas.height !== px) canvas.width = canvas.height = px;
     c.setTransform(px / 200, 0, 0, px / 200, 0, 0); c.clearRect(0, 0, 200, 200); c.lineCap = c.lineJoin = 'round';
     const l = level(), talks = m === 'speaking' || m === 'happy';
     for (const [fill, line, width, x, y, ...d] of frame(dt, { mood: m, loud: talks ? l.voice : l.mic, bright: l.bright, still })) {
