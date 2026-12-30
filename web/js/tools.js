@@ -3,8 +3,10 @@ import { DownloadError, download, kept, place } from './net.js';
 import { state } from './state.js';
 import './runtimes.js';
 
-const WORKERS = { voice: { type: 'classic' }, 'voice-hq': { type: 'classic' }, ear: { type: 'module' }, eye: { type: 'module' }, keys: { type: 'module' }, 'ne-en': { type: 'module' }, 'en-ne': { type: 'module' } };
-const FILE = { 'voice-hq': 'voice', 'ne-en': 'translate', 'en-ne': 'translate' };
+const WORKERS = { voice: { type: 'classic' }, 'voice-hq': { type: 'classic' }, ear: { type: 'module' }, eye: { type: 'module' }, keys: { type: 'module' } };
+const FILE = { 'voice-hq': 'voice' };
+// Tools that are no longer offered. Their files are taken off devices that still have them.
+const GONE = ['ne-en', 'en-ne'], GONE_FILES = ['js/tools/translate-worker.js', 'engine/onnx/ort.wasm.min.mjs', 'engine/onnx/ort-wasm-simd-threaded.mjs'];
 const RUNTIME_CACHE = globalThis.TOOL_RUNTIME_CACHE;
 const RUNTIMES = globalThis.TOOL_RUNTIMES;
 const runtimeFiles = id => RUNTIMES[id] || RUNTIMES[FILE[id]] || [];
@@ -88,6 +90,14 @@ export async function remove(id) {
   for (const f of files) if (!keep.has(f)) await cache.delete(runtimeUrl(f), { ignoreSearch: true });
 }
 
+export async function retire() {
+  const names = await kept.names();
+  for (const id of GONE) if (names.some(n => n.startsWith(`tool/${id}/`))) await kept.removePrefix(`tool/${id}/`);
+  if (!hasCaches() || !await caches.has(RUNTIME_CACHE)) return;
+  const cache = await caches.open(RUNTIME_CACHE);
+  for (const f of GONE_FILES) await cache.delete(runtimeUrl(f), { ignoreSearch: true });
+}
+
 export function close(id) {
   for (const key in running) if (key.split('#')[0] === id) { running[key].then(r => r.worker.terminate(), () => {}); delete running[key]; }
 }
@@ -144,7 +154,6 @@ export function readPage(rgba, w, h, onLine = () => {}) {
 }
 export const convert = async text => (await open('keys')).ask({ text });
 export const choices = async word => (await open('keys')).ask({ word });
-export const translate = async (id, text) => (await open(id)).ask({ text });
 /** A downloaded file of a tool that needs no worker, such as the dictionary. */
 export const fileOf = async (id, which) => { const tool = (await list()).find(t => t.id === id); return kept.get(name(tool, tool.files.find(f => f.name === which))); };
 /** Speech to text, for notes and search. */

@@ -8,6 +8,7 @@ import { shrink } from '../call-sound.js';
 import { marks } from '../../engine/shared/teacher.js';
 import { langOf } from '../../engine/shared/page.js';
 import { button, el, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
+import { menu } from '../menu.js';
 import { sayIt } from '../word-card.js';
 import { writing } from '../writing.js';
 import '../look.js';
@@ -68,6 +69,8 @@ export default async function screen({ go, back }) {
     const node = el('div', { class: 'msg ' + m.who }), words = el('div', { class: 'said' }), used = el('p', { class: 'fine did' }), extra = el('div', { class: 'drawn' });
     let drawn = false, prevText = null, prevError, prevUsed, prevBusy, prevBoard, prevFound, board = null, wrong = null, tools = false, frozen = 0, frozenNodes = 0;
     node.append(words, extra, used);
+    // On a phone a long press selects the text, and Habre's answers have their buttons
+    menu(words, (_, touch) => (touch || !m.text ? null : [{ icon: icon('speaker'), label: t('reader.listen'), run: () => sayIt(m.text.replace(/\*\*/g, '')) }, { icon: icon('copy'), label: t('page.copy'), run: () => navigator.clipboard?.writeText(m.text).then(() => say(t('page.copied')), () => {}) }, { icon: icon('plus'), label: t('page.keep'), run: async () => { const d = await bring.text('', m.text.replace(/\*\*/g, '')); go('page/' + d.id); } }]));
     node.draw = () => {
       const busy = teacher.answer?.reply === m, usedLen = m.used?.length, hasBoard = !!m.board, hasFound = !!m.found;
       if (drawn && m.text === prevText && m.error === prevError && usedLen === prevUsed && busy === prevBusy && hasBoard === prevBoard && hasFound === prevFound) return;

@@ -21,7 +21,7 @@ The site is a folder of static files, and the web app downloads its tools from i
 
 **No build step for the web.** Plain modules, styles and HTML. Anyone can open a file and change it, and the site runs from any static host. `web/data` and `web/engine/shared` are copies that `tools/sync.py` keeps in step.
 
-**1-tap online translation without a 400 MB download.** All three apps auto-detect Nepali vs. English and translate in one tap via MyMemory over the internet, keeping storage footprints small on low-end devices. The web app asks once before any text goes online.
+**Translation is online only.** All three apps tell Nepali from English and translate through MyMemory over the internet. The two offline translators took about 200 MB each, too much for the phones this is for, so they are gone, and the web app takes their files off devices that had them. The web app asks once before any text goes online. The sample pages carry their translations with them.
 
 **IndexedDB for storage, not the Cache API.** On a plain `http` address browsers switch off the Cache API, `crypto.subtle`, the camera and the microphone. Files, reading and translation still work there. Scanning and speaking need the https site or one of the native apps.
 

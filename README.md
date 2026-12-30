@@ -23,7 +23,7 @@ The curriculum already exists, on paper and in PDFs. Many students cannot use it
 - **Instant 1-tap curriculum demo.** Open three preloaded Nepal curriculum sample pages (Grade 5 Science, Grade 6 Social Studies, Grade 6 Mathematics) directly from the home screen with offline word-by-word read-aloud highlighting, tap-to-explain meanings, and side-by-side Nepali/English translation—no camera or model download required.
 - **Brings any page in.** Scan a book page after page, or open a photo, a PDF, a web article, or text that you write, paste or speak.
 - **Reads it to you.** Each word lights as it is said, on the text and on the picture.
-- **Translates in one tap.** Auto-detects Nepali or English and puts the translation directly under each paragraph over the internet via MyMemory—no 400 MB model download needed. On the web it asks once, before any text leaves the device.
+- **Translates in one tap.** Auto-detects Nepali or English and puts the translation directly under each paragraph over the internet via MyMemory, so translating needs a connection. On the web it asks once, before any text leaves the device. The sample pages carry their translations with them and show them offline.
 - **Explains words.** Tap one for its meaning, keep it, and Aangan asks about it again after a day, then after longer.
 - **Listens.** Read a sentence back and see which words were heard. There is no grade.
 - **Dedicated note-taking & Nepali writing.** Full-screen note editor with built-in Roman-to-Nepali transliteration (`hamro gaun` -> हाम्रो गाउँ) or voice dictation.
@@ -43,7 +43,7 @@ Nothing comes with the app. Each on-device tool downloads when it is first neede
 | TransliterationLM | Roman letters to Nepali | 7.2 MB |
 | Dictionary | Nepali and English words | 0.6 MB |
 
-Translation runs online in one tap via MyMemory without requiring a large offline model download. The on-device models are small models made in Nepal. Where each came from, its licence and its limits: [MODELS.md](MODELS.md).
+Translation runs online via MyMemory; there is no offline translator. The on-device models are small models made in Nepal. Where each came from, its licence and its limits: [MODELS.md](MODELS.md).
 
 The Android and Windows apps need no server of ours. The list of tools and the small data files are inside them, and they download the models straight from public Hugging Face repositories.
 

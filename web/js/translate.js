@@ -1,14 +1,12 @@
-// Nepali and English, both ways. On the device with IndicTrans2, or through MyMemory when the reader allows the network.
-import * as tools from './tools.js';
+// Nepali and English, both ways. Through MyMemory, a service on the internet, once the reader has said yes to that.
 import { digits, phrases, plain } from '../engine/shared/phrase.js';
 import { state } from './state.js';
 
 const MAX_IN_FLIGHT = 4;
 const known = new Map(), other = { ne: 'en', en: 'ne' };
 export const target = lang => other[lang] || 'en';
-export const tool = from => `${from}-${other[from]}`;
-/** 'device', 'net', or null when the reader has to choose first. */
-export async function way(from) { return (await tools.has(tool(from))) ? 'device' : state.online ? 'net' : null; }
+/** 'net', or null when the reader has to say yes first. */
+export async function way() { return state.online ? 'net' : null; }
 
 const abortError = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
 let active = 0;
@@ -67,21 +65,7 @@ export async function translate(text, from, onPart = () => {}, signal) {
   if (!by) throw new Error('choose');
   const parts = phrases(text);
 
-  // Offline IndicTrans2 remains strictly sequential because it shares local CPU and model state.
-  if (by === 'device') {
-    const out = [];
-    for (const [lead, whole] of parts) {
-      if (signal?.aborted) throw abortError();
-      const s = plain(whole, from), key = by + from + s;
-      if (!s) { out.push(lead); continue; }
-      if (!known.has(key)) known.set(key, digits(await tools.translate(tool(from), s), other[from]));
-      out.push(digits(lead, other[from]) + known.get(key));
-      onPart(out.join(' '));
-    }
-    return { text: out.join(' '), by };
-  }
-
-  // Online path: pre-split sentences and 480-byte chunks, check cache, and dispatch through bounded concurrency.
+  // Pre-split sentences and 480-byte chunks, check cache, and dispatch through bounded concurrency.
   const total = parts.length, done = new Array(total), nonEmpty = new Array(total).fill(false);
   const groups = [], byKey = new Map(), jobs = [];
 

@@ -41,15 +41,5 @@ globalThis.TOOL_RUNTIMES = {
     'engine/shared/keys.js',
     'engine/shared/tlm.js',
   ],
-  'ne-en': [
-    'js/tools/translate-worker.js',
-    'engine/onnx/ort.wasm.min.mjs',
-    'engine/onnx/ort-wasm-simd-threaded.mjs',
-  ],
-  'en-ne': [
-    'js/tools/translate-worker.js',
-    'engine/onnx/ort.wasm.min.mjs',
-    'engine/onnx/ort-wasm-simd-threaded.mjs',
-  ],
   dict: [],
 };

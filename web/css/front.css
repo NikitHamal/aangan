@@ -150,3 +150,10 @@ h1 span { display:inline-block; line-height:1.04; padding:0 .1em .06em; margin:0
 @media (max-height:560px) { .pile li { position:relative; top:0; } }
 @media (prefers-reduced-motion:reduce) { .book,.inside,.fold,.m-sun { transition:none; } }
 @media (scripting:none) { canvas[data-plate] { opacity:1; } }
+
+/* The menu at hand: right click, Shift+F10 or a long press (menu.js) */
+.at-hand { position:fixed; z-index:110; display:grid; min-width:13.5rem; max-width:min(19rem,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:6px; border:1px solid var(--line); border-radius:18px; background:var(--bg); color:var(--ink); box-shadow:0 10px 30px rgb(20 20 40/.14); transform-origin:0 0; animation:at-hand .16s cubic-bezier(.2,.8,.2,1); }
+.at-hand > * { display:flex; align-items:center; gap:12px; min-height:44px; padding:8px 12px; border:0; border-radius:12px; background:none; color:inherit; font:inherit; font-size:.875rem; line-height:1.3; text-align:start; text-decoration:none; cursor:pointer; }
+.at-hand > :hover,.at-hand > :focus-visible { background:var(--cs-surface-1); outline:0; } .at-hand svg { flex:none; width:20px; height:20px; } .at-hand .danger { color:inherit; }
+[data-menu] { -webkit-touch-callout:none; }
+@keyframes at-hand { from { opacity:0; transform:scale(.96); } } @media (prefers-reduced-motion:reduce) { .at-hand { animation:none; } }

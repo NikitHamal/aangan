@@ -3,6 +3,8 @@ import * as dict from '../dict.js';
 import * as saved from '../words.js';
 import { button, el, icon, iconButton, move, moveFocus, stagger } from '../ui.js';
 import { langOf } from '../../engine/shared/page.js';
+import { menu } from '../menu.js';
+import { copied } from '../doc-acts.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { sayIt, meaning, wordCard } from '../word-card.js';
@@ -13,6 +15,9 @@ export default async function words({ id, go }) {
   if (id === 'practise') return practise(go);
   const results = el('div', { class: 'list results', 'aria-live': 'polite' }), mine = el('div', { class: 'list garden' }), due = el('div');
   let ticket = 0;
+  const row = (i, key, run, rest) => ({ icon: icon(i), label: t(key), run, ...rest });
+  const rowsOf = (node, w, kept) => [row('words', 'words.show', () => node.click()), row('speaker', 'reader.listen', () => sayIt(w.word)), row('copy', 'menu.copy', () => copied(w.word)), kept && row('trash', 'word.remove', async () => { await saved.remove(w.word); draw(); }, { danger: true })];
+  const withMenu = (node, w, kept) => menu(node, () => rowsOf(node, w, kept));
   const search = async q => {
     const me = ++ticket;
     if (!q.trim()) { results.replaceChildren(); home.hidden = false; return; }
@@ -20,12 +25,12 @@ export default async function words({ id, go }) {
     const rows = await dict.find(q);
     if (me !== ticket) return;
     home.hidden = true;
-    results.replaceChildren(...rows.map(r => el('button', { type: 'button', onclick: () => wordCard({ word: r.word, onclose: draw }) }, el('span', {}, el('strong', { lang: langOf(r.word) }, r.word), el('small', {}, r.means.slice(0, 4).join('; '))), r.kind === 'm' && el('small', { class: 'by' }, t('dict.machine')))), ...(rows.length ? [] : [el('p', { class: 'lead' }, t('dict.none'))]));
+    results.replaceChildren(...rows.map(r => withMenu(el('button', { type: 'button', onclick: () => wordCard({ word: r.word, onclose: draw }) }, el('span', {}, el('strong', { lang: langOf(r.word) }, r.word), el('small', {}, r.means.slice(0, 4).join('; '))), r.kind === 'm' && el('small', { class: 'by' }, t('dict.machine'))), r)), ...(rows.length ? [] : [el('p', { class: 'lead' }, t('dict.none'))]));
   };
   const draw = (focusAt = -1) => {
     const all = saved.list(), ready = saved.due().length;
     due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due fold', 'aria-label': t('words.due', { n: ready }), onclick: () => go('words/practise') }, el('strong', {}, t('words.practise', { n: ready })), el('span', { class: 'disc' }, icon('play')), plate('growing:' + state.app, 640 / 1200)) : '');
-    mine.replaceChildren(...all.map(w => el('button', { type: 'button', class: 'kept', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, sprout(w.step || 0), el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))));
+    mine.replaceChildren(...all.map(w => withMenu(el('button', { type: 'button', class: 'kept', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, sprout(w.step || 0), el('strong', { lang: w.lang }, w.word), el('small', {}, w.means)), w, true)));
     mine.classList.toggle('none', !all.length); if (!all.length) mine.append(plate('t-dict', 760 / 960), el('p', { class: 'lead' }, t('words.none')));
     if (focusAt >= 0) {
       const target = mine.children[focusAt] || field.box;

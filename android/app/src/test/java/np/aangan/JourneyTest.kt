@@ -28,7 +28,7 @@ import kotlin.concurrent.thread
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class JourneyTest {
     @get:Rule(order = 0) val site = object : org.junit.rules.ExternalResource() {
-        override fun before() { Net.mirror = "http://127.0.0.1:${server.localPort}/"; State.ready = false; State.app = "en"; State.both = false; Overlay.note = null; Overlay.clear(); Nav.stack.clear(); Tools.loadSaved(); Words.load() }
+        override fun before() { Net.mirror = "http://127.0.0.1:${server.localPort}/"; Translate.endpoint = Net.mirror + "translate"; State.ready = false; State.app = "en"; State.both = false; Overlay.note = null; Overlay.clear(); Nav.stack.clear(); Tools.loadSaved(); Words.load() }
         override fun after() { Nav.stack.clear(); Tools.rest() }
     }
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
@@ -42,7 +42,7 @@ class JourneyTest {
                 val i = it.getInputStream().bufferedReader(); val path = i.readLine()?.split(' ')?.getOrNull(1)?.substringBefore('?') ?: return@use
                 while (!i.readLine().isNullOrEmpty()) Unit
                 val o = it.getOutputStream()
-                val body = if (path == "/front") (0..13).joinToString("") { n -> "<a href=\"/story?$n\">A headline that is long enough $n</a>" }.toByteArray() else if (path == "/story") ("<title>Site</title><nav><p>Home and other things that nobody wants to read here at all</p></nav><article><h1>Snow</h1>" + "<p>Snow melts in spring, and the water fills the rivers of the hills.</p>".repeat(2) + "</article>").toByteArray() else File(web, path.trim('/')).takeIf(File::isFile)?.readBytes()
+                val body = if (path == "/front") (0..13).joinToString("") { n -> "<a href=\"/story?$n\">A headline that is long enough $n</a>" }.toByteArray() else if (path == "/story") ("<title>Site</title><nav><p>Home and other things that nobody wants to read here at all</p></nav><article><h1>Snow</h1>" + "<p>Snow melts in spring, and the water fills the rivers of the hills.</p>".repeat(2) + "</article>").toByteArray() else if (path == "/translate") { Thread.sleep(40); """{"responseStatus":200,"responseData":{"translatedText":"The house has water and a cloud."}}""".toByteArray() } else File(web, path.trim('/')).takeIf(File::isFile)?.readBytes()
                 if (body != null) { o.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray()); o.write(body) } else o.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 o.flush()
             } } } }
@@ -150,26 +150,26 @@ class JourneyTest {
     @Test fun work() {
         fun <T> run(work: suspend () -> T): T { var out: Result<T>? = null; rule.runOnUiThread { kotlinx.coroutines.MainScope().launch { out = runCatching { work() } } }; wait("work", 60000) { out != null }; return out!!.getOrThrow() }
         org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions("android.permission.POST_NOTIFICATIONS")
-        run { Jobs.download("ne-en") }; assertTrue(Tools.has("ne-en"))
+        State.online = true
         val doc = run { Bring.text("Work", "पानी आकाशबाट झर्छ।\n\n".repeat(3) + "English stays as it is.\n\n" + "मेरो घर ठूलो छ।\n\n".repeat(60)) }
         rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); assertNotNull(Jobs.translateAll(doc)) }
         wait("the first words") { doc.pages[0].paras[0].tr != null }; rule.runOnUiThread { Jobs.list[0].pause() }; wait("the pause") { there(t("job.paused")) }; shot("phone-30-work")
         rule.runOnUiThread { Jobs.list[0].resume() }; wait("the end", 60000) { Jobs.list.isEmpty() }
         assertTrue(doc.pages.all { p -> p.paras.all { it.tr != null || "English" in it.text } }); assertTrue(there(t("job.done.translate", "name" to "Work")))
-        rule.runOnUiThread { Tools.remove("ne-en"); Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, false, listOf(Page()))) }; wait("nothing left") { Jobs.list.isEmpty() }
+        rule.runOnUiThread { Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, false, listOf(Page()))) }; wait("nothing left") { Jobs.list.isEmpty() }
         run { Docs.remove(doc) }
     }
 
-    /** Without the site's mirror, as a reader has it: no translator to download, so only the internet is offered. */
+    /** Without the site's mirror, as a reader has it: translation is only over the internet. */
     @Test fun published() {
         Net.mirror = ""; State.online = false
-        assertFalse(Tools.offered("ne-en")); assertFalse(Tools.offered("en-ne")); for (id in listOf("voice", "ear", "eye", "keys", "dict")) assertTrue(id, Tools.offered(id))
+        for (id in listOf("voice", "ear", "eye", "keys", "dict")) assertTrue(id, Tools.offered(id))
         rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { assertTrue(np.aangan.ui.canTranslate("ne")) } }
         wait("online enabled") { State.online }; assertNull(Overlay.sheet); shot("phone-40-translate"); rule.runOnUiThread { Nav.go(Route.Settings) }
-        wait("the tools") { there(t("tool.voice")) }; assertFalse(there(t("tool.ne-en")))
+        wait("the tools") { there(t("tool.voice")) }
     }
 
-    /** A page on a dark table, a web article, and translation, all with the engines themselves. */
+    /** A page on a dark table with the engine itself, a web article, and translation. */
     @Test fun engines() {
         val sample = rule.activity.assets.open("sample.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
         val table = Bitmap.createBitmap(1500, 1700, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(70, 56, 44)) }
@@ -180,17 +180,16 @@ class JourneyTest {
         val shot = Bring.shot(Bring.flatten(table, quad))
         lateinit var doc: Doc
         fun <T> run(work: suspend () -> T): T { var out: Result<T>? = null; rule.runOnUiThread { kotlinx.coroutines.MainScope().launch { out = runCatching { work() } } }; wait("work", 60000) { out != null }; return out!!.getOrThrow() }
-        run { for (id in listOf("eye", "ne-en")) Tools.get(id) }
+        State.online = true; run { Tools.get("eye") }
         run { doc = Bring.shots(listOf(shot)); assertTrue(Bring.read(doc, 0)) }
         val text = doc.pages[0].text
         for (w in listOf("पानीको चक्र", "पोखरी", "थोपा मिलेर", "बादल कसरी")) assertTrue("$w in $text", w in text)
         val english = run { Translate.paragraph("(क) पानी कहाँबाट आउँछ? बादल कसरी बन्छ?", "ne") }
         assertTrue(english, "water" in english.lowercase() && "cloud" in english.lowercase())
-        run { Tools.rest(); assertTrue(Translate.paragraph("मेरो घर ठूलो छ।", "ne").contains("house")) }  // opens again from the rewritten weights
         val article = run { Bring.link(rule.activity, Net.mirror + "story") }
         assertEquals("Snow", article.title); assertEquals(2, article.pages[0].paras.size)
         rule.runOnUiThread { State.both = true; State.ready = true; Nav.go(Route.Pages); Nav.go(Route.Read(doc.id)) }
         rule.waitForIdle(); wait("the translation", 20000) { doc.pages[0].paras.all { it.tr != null } }; shot("phone-13-translated")
-        run { Docs.remove(doc); Docs.remove(article); Tools.remove("eye"); Tools.remove("ne-en") }
+        run { Docs.remove(doc); Docs.remove(article); Tools.remove("eye") }
     }
 }

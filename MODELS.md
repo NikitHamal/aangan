@@ -26,5 +26,5 @@ Everything here runs on the device, on the processor, after one download. `web/m
 
 ## Over the internet, only if the reader chooses
 
-- **MyMemory** provides 1-tap auto-detected Nepali <-> English translation when the reader translates a paragraph or page, without needing a large offline translation model download. The text of the paragraph is sent to it.
+- **MyMemory** provides 1-tap auto-detected Nepali <-> English translation when the reader translates a paragraph or page. The text of the paragraph is sent to it. There is no offline translator.
 - **Google Gemini** is behind Habre, with an adult's own key: [docs/teacher.md](docs/teacher.md).

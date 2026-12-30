@@ -1,6 +1,8 @@
 // Starts the app, keeps the address and the screen in step, and draws the navigation.
 import { apply, loadTexts, set, site, state, t, watch } from './state.js';
 import { calm, ease, el, icon, loadIcons, move, say } from './ui.js';
+import { listen } from './menu.js';
+import * as tools from './tools.js';
 import * as docs from './docs.js';
 import * as words from './words.js';
 import { openSample } from './samples.js';
@@ -76,11 +78,15 @@ hands.app.ask = async text => { if (teacher.call) return teacher.write2(text); i
   apply();
   const root = new URL('../data/', import.meta.url);
   await Promise.all([styled, loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
+  listen(() => { const dark = document.documentElement.dataset.theme === 'dark', row = (i, label, run) => ({ icon: icon(i), label, run }); return [
+    state.ready && history.state?.inside && row('back', t('back'), () => history.back()), state.ready && row('camera', t('bring.scan'), () => go('scan')), state.ready && row('write', t('bring.text'), () => go('write')),
+    row('eye', t(dark ? 'menu.light' : 'menu.dark'), () => set({ theme: dark ? 'light' : 'dark' })), state.ready && row('settings', t('nav.settings'), () => go('settings'))]; });
   addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
   watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
   await show();
   document.body.classList.remove('loading');
   navigator.storage?.persist?.();
+  setTimeout(() => tools.retire().catch(() => {}), 3000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {});
 })();
 export { set };

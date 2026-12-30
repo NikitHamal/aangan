@@ -15,6 +15,7 @@ fn serve() -> String {
         loop { let mut h = String::new(); r.read_line(&mut h).unwrap(); if h.len() < 3 { break } }
         if path == "front" { let l: String = (0..14).map(|i| format!("<a href=\"/story?{i}\">A headline that is long enough {i}</a>")).collect(); let _ = (&s).write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n").and_then(|_| (&s).write_all(l.as_bytes())); return }
         if path.split('?').next() == Some("story") { let _ = (&s).write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n").and_then(|_| (&s).write_all(STORY.as_bytes())); return }
+        if path.split('?').next() == Some("translate") { thread::sleep(Duration::from_millis(40)); let _ = (&s).write_all(b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"responseStatus\":200,\"responseData\":{\"translatedText\":\"The house has water and a cloud.\"}}"); return }
         let data = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web").join(&path));
         let _ = match data { Ok(d) => (&s).write_all(b"HTTP/1.0 200 OK\r\n\r\n").and_then(|_| (&s).write_all(&d)), Err(_) => (&s).write_all(b"HTTP/1.0 404 Not Found\r\n\r\n") };
     }); });
@@ -41,6 +42,7 @@ impl Walk {
         let told = Rc::new(RefCell::new(vec![]));
         let mut app = App::new(&dir, Arc::new(|| {}), Rc::new(Desk { dir: dir.clone(), told: told.clone() }));
         app.mirror = format!("{}/", serve());
+        aangan::translate::set_endpoint(Some(format!("{}translate", app.mirror)));
         Walk { app, c: Canvas::new((w * scale) as usize, (h * scale) as usize), scale, start: Instant::now(), tag: tag.into(), dir, told }
     }
     fn frame(&mut self) { let now = self.start.elapsed().as_secs_f64() * 1000.0 + 1.0; self.app.work(now); self.app.frame(&mut self.c, self.scale, now); }
@@ -116,7 +118,7 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
 #[test]
 fn engines() {
     let mut k = Walk::new("engines", 1280.0, 800.0, 1.0);
-    k.has(&["voice", "ear", "eye", "keys", "dict", "ne-en"]);
+    k.has(&["voice", "ear", "eye", "keys", "dict"]);
     k.app.go(View::Pages);
     fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/art/sample.jpg"), k.dir.join("photo.jpg")).unwrap();
     k.app.state.ready = true;
@@ -149,12 +151,11 @@ fn engines() {
 }
 
 /// Long work goes on while the reader is elsewhere: it can wait, go on and be given up.
-/// Without the site's mirror, as a reader has it: no translator to download, so only the internet is offered.
+/// Without the site's mirror, as a reader has it: translation is only over the internet.
 #[test]
 fn published() {
     let mut k = Walk::new("published", 390.0, 844.0, 2.0);
     k.app.mirror.clear(); k.app.state.online = false; k.app.state.ready = true;
-    assert!(!k.app.offers("ne-en") && !k.app.offers("en-ne"));
     for id in ["voice", "ear", "eye", "keys", "dict"] { assert!(k.app.offers(id), "{id}"); }
     k.app.go(View::Pages); k.app.go_on(async { assert!(aangan::ui::parts::can_translate("ne", false).await); }); k.rest(600);
     assert!(k.app.state.online && k.app.sheet() == 0); k.shot("translate");
@@ -164,12 +165,12 @@ fn published() {
 fn work() {
     let mut k = Walk::new("work", 390.0, 844.0, 2.0);
     k.has(&["dict"]);
-    k.app.state.ready = true;
+    k.app.state.ready = true; k.app.state.online = true;
     // Downloads stop and go on where they were
-    k.app.go(View::Settings); k.app.go_on(async { aangan::work::download("ne-en").await; });
+    k.app.go(View::Settings); k.app.go_on(async { aangan::work::download("ear").await; });
     k.wait("some of it", |a| a.works.list.first().is_some_and(|w| w.done.get() > 0.02));
     k.tap(&t("job.pause")); k.rest(300); let at = k.app.works.list[0].done.get(); k.shot("download"); k.rest(400); assert!(k.app.works.list[0].done.get() - at < 0.02 && k.app.works.list[0].state.get() == Is::Paused);
-    k.tap(&t("job.continue")); k.wait("all of it", |a| a.tools.has("ne-en"));
+    k.tap(&t("job.continue")); k.wait("all of it", |a| a.tools.has("ear"));
     let paras = |n: usize| (0..6).map(|i| Rc::new(Para { text: format!("यो पाना {n} को वाक्य {i} हो। हामी पानीको बारेमा पढ्छौँ।"), ..Para::default() })).collect::<Vec<_>>();
     let doc = k.app.docs.add(Fresh { title: "लामो किताब".into(), from: "text", pages: (0..3).map(|n| Page::written(paras(n))).collect(), ..Fresh::default() }).unwrap();
     pages::show(&mut k.app, &doc, None); k.rest(300);

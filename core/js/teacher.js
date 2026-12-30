@@ -48,7 +48,7 @@ export const TOOLS = [
   tool('forget_word', 'Takes a word out of the saved words.', { word: [S, 'The word.'] }, ['word']),
   tool('list_words', 'The saved words, and which are due for practice.'),
   tool('work', 'Long work that goes on in the background: read or translate every page of a document. Or pauses, continues or cancels what is running.', { do: [S, 'What to do.', ['read_all', 'translate_all', 'pause', 'continue', 'cancel']], id: pageId }, ['do']),
-  tool('get_tool', 'Asks the reader to download something that works without internet.', { tool: [S, 'Which one.', ['eye', 'voice', 'ear', 'keys', 'ne-en', 'en-ne', 'dict']] }, ['tool']),
+  tool('get_tool', 'Asks the reader to download something that works without internet.', { tool: [S, 'Which one.', ['eye', 'voice', 'ear', 'keys', 'dict']] }, ['tool']),
   tool('set', 'Changes a setting.', { setting: [S, 'Which one.', ['language', 'theme', 'slow_voice', 'online_translation']], value: [S, 'language: ne or en. theme: auto, light or dark. The others: on or off.'] }, ['setting', 'value']),
   tool('rename_page', 'Renames the open document.', { title: [S, 'The new name.'] }, ['title']),
   tool('delete_page', 'Asks the reader to confirm deleting a document.', { id: pageId }),

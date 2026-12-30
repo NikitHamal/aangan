@@ -16,9 +16,9 @@ Curriculum-aligned content exists: every student has the government textbooks, a
 | | |
 |---|---|
 | Devices | any Android phone since 2014, any PC with Windows 7 or later, any current browser |
-| Internet | once for each tool; none after that. |
+| Internet | once for each tool; none after that to read, hear, listen and look up. Translating new pages and Habre need it. |
 | To read, hear and look up a page | ~16 MB of downloads (Sakhiya 1 MB Lite) or ~20 MB (Sakhiya Laya Bi 5 MB) |
-| To translate | 1-tap auto-detected online translation via MyMemory (no large model download needed) |
+| To translate | no download; online through MyMemory |
 | Running cost of the site | static files, free on GitHub Pages |
 | Running cost in a school | none |
 

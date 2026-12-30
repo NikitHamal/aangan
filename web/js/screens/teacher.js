@@ -4,6 +4,7 @@ import * as teacher from '../teacher.js';
 import { avatar } from '../avatar-view.js';
 import { langOf } from '../../engine/shared/page.js';
 import { button, choice, el, field as formField, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { menu } from '../menu.js';
 import { plate } from '../look.js';
 import { number, set, state, t } from '../state.js';
 const KEYS = 'https://aistudio.google.com/apikey', LIMITS = 'https://aistudio.google.com/usage';
@@ -78,9 +79,10 @@ export default async function screen({ go }) {
   const talk = el('div', { class: 'scan-now habre' }, el('span', { class: 'why' }, t('teacher.hello')), avatar(200, () => 'idle'), el('div', { class: 'discs' }, call, disc('chat', t('teacher.new'), () => chat(), 'new-chat')));
   const starts = [['c-water', 'file'], ['growing:' + state.app, 'write'], ['c-parts', 'link']].map(([picture, tint], n) => el('button', { type: 'button', class: 'fold way-' + tint, title: t('teacher.ask' + (n + 1)), onclick: () => chat(t('teacher.ask' + (n + 1))) }, plate(picture, picture[0] === 'g' ? 640 / 1200 : undefined), el('span', {}, t('teacher.do' + (n + 1)))));
   const list = el('div', { class: 'chats' }), past = el('section', {}, el('h2', {}, t('teacher.chats')), list);
+  const dropChat = c => { const b = sheet(t('teacher.chat.delete'), el('p', { class: 'lead' }, c.title), el('div', { class: 'actions' }, button(t('delete'), async () => { b.close(); await teacher.dropChat(c.id); draw(); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); };
   const draw = () => {
     const all = teacher.chats(); past.hidden = !all.length;
-    list.replaceChildren(...all.map(c => el('button', { type: 'button', onclick: async () => { await teacher.openChat(c.id); go('chat'); } }, el('i', { 'aria-hidden': 'true' }, icon(c.spoken ? 'phone' : 'chat')), el('span', {}, el('strong', { lang: langOf(c.title) }, c.title), c.last && el('small', { lang: langOf(c.last) }, c.last)))));
+    list.replaceChildren(...all.map(c => menu(el('button', { type: 'button', onclick: async () => { await teacher.openChat(c.id); go('chat'); } }, el('i', { 'aria-hidden': 'true' }, icon(c.spoken ? 'phone' : 'chat')), el('span', {}, el('strong', { lang: langOf(c.title) }, c.title), c.last && el('small', { lang: langOf(c.last) }, c.last))), () => [{ icon: icon('chat'), label: t('menu.open'), run: async () => { await teacher.openChat(c.id); go('chat'); } }, !teacher.call && { icon: icon('trash'), label: t('teacher.chat.delete'), danger: true, run: () => dropChat(c) }])));
   };
   draw();
   const view = el('div', { class: 'page habre-home' }, el('header', { class: 'top' }, el('h1', {}, t('nav.teacher')), iconButton('settings', t('teacher.options'), () => options(again))), el('div', { class: 'bring starts' }, talk, starts), past);

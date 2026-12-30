@@ -8,7 +8,7 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 pub struct Hands { pub call: Option<Rc<Call>>, pub reply: Option<Rc<Message>> }
 type Sorry = String;
 type Answer = Result<(Value, String), Sorry>;
-const TOOLS: [&str; 8] = ["eye", "voice", "voice-hq", "ear", "keys", "ne-en", "en-ne", "dict"];
+const TOOLS: [&str; 6] = ["eye", "voice", "voice-hq", "ear", "keys", "dict"];
 
 fn cut(s: &str, n: usize) -> String { let mut c = s.char_indices(); match c.nth(n) { Some((i, _)) => format!("{}…", &s[..i]), None => s.into() } }
 fn text<'a>(o: &'a Value, k: &str) -> &'a str { o[k].as_str().unwrap_or("") }

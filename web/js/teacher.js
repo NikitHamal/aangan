@@ -53,6 +53,9 @@ async function swap(next, id) {
 export async function fresh() { if (!call && thread.length) await swap([], Math.max(here, ...past.map(c => c.id)) + 1); }
 export async function openChat(id) { const c = past.find(x => x.id === id); if (!call && c) await swap(c.thread, id); }
 
+/** Takes one chat of the list away for good. */
+export async function dropChat(id) { if (id === here) return clear(); past = past.filter(c => c.id !== id); await kept.put('teacher/chats.json', JSON.stringify(past)); tell(); }
+
 /** Asks Google whether the key works and keeps it if it does. Returns '' or what went wrong. */
 export async function saveKey(typed) {
   const k = typed.replace(/[^\x21-\x7e]/g, '');

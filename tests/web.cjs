@@ -12,6 +12,8 @@ const open = async (b, name, state = ready, more = {}) => {
   const c = await b.newContext({ viewport: { width: 390, height: 780 }, serviceWorkers: 'block', ...more }), p = await c.newPage();
   watch(p, name);
   if (state) await p.addInitScript(s => { localStorage.aangan ??= s; }, JSON.stringify(state));
+  // The translation service is played by the test, so that nothing leaves this computer
+  await p.route('https://api.mymemory.translated.net/**', async r => { await wait(120); await r.fulfill({ json: { responseStatus: 200, responseData: { translatedText: new URL(r.request().url()).searchParams.get('langpair').startsWith('ne') ? 'The cloud over the school.' : 'पानी नै जीवन हो।' } } }).catch(() => {}); });
   await p.goto(at + 'app/');
   return p;
 };
@@ -134,15 +136,17 @@ const tests = {
         const right = want.filter(w => got.includes(w)).length / want.length;
         assert(right > .9, `only ${Math.round(right * 100)}% of the words`);
       });
-      await step('translated on the device, and again without internet', async () => {
-        await p.evaluate(async () => { const { need } = await import('/js/tool-card.js'); window.dl = need('ne-en', true); });
-        await p.click('.sheet .gold');
-        await p.evaluate(() => window.dl);
-        await p.click('.act >> nth=0');
-        await p.waitForFunction(() => /cloud/i.test(document.querySelector('.tr')?.closest('.text').innerText || ''), null, { timeout: 60000 });
-        await p.context().setOffline(true);
-        await p.evaluate(async () => { const { translate } = await import('/js/translate.js'); window.out = (await translate('हाम्रो विद्यालय ठूलो छ ।', 'ne')).text; });
-        assert.match(await p.evaluate(() => window.out), /school/i);
+      await step('translation asks once, then goes over the internet', async () => {
+        await p.evaluate(async () => { (await import('/js/state.js')).set({ online: false, both: false }); });
+        await p.click('.act >> nth=0'); await p.locator('.sheet .button', { hasText: 'Not now' }).click(); await p.waitForSelector('.sheet', { state: 'detached' });
+        assert.equal(await p.locator('.text.both').count(), 0);
+        await p.click('.act >> nth=0'); await p.click('.sheet .gold');
+        await p.waitForFunction(() => /cloud/i.test(document.querySelector('.tr')?.innerText || ''), null, { timeout: 20000 });
+      });
+      await step('a right click on a word opens our menu, and Escape closes it', async () => {
+        await p.locator('.word').nth(4).click({ button: 'right' }); await p.waitForSelector('.at-hand'); assert(await p.locator('.at-hand [role=menuitem]').count() >= 5);
+        await p.keyboard.press('ArrowDown'); await p.keyboard.press('Escape'); await p.waitForSelector('.at-hand', { state: 'detached' });
+        await p.locator('.word').nth(4).click({ button: 'right' }); await p.click('.at-hand > :first-child'); await p.waitForSelector('.word-sheet'); await p.keyboard.press('Escape');
       });
     } finally { await p.context().close().catch(() => {}); }
   },
@@ -278,7 +282,7 @@ const tests = {
         const cam = did('camera', { on: true }); await p.waitForSelector('.sheet .gold'); await shot('t8-camera'); await p.click('.sheet .gold'); assert.match(await cam, /camera is on/); await wait(500);
         const live = await get('scan', {}); assert.match(JSON.stringify(live.paragraphs), /पोखरी/); assert.match(live.note, /open_page/); assert(await p.isVisible('.eye video')); assert.equal(await did('camera', { on: false }), 'The camera is off.');
         const photo = did('scan', {}), chooser2 = p.waitForEvent('filechooser'); await p.click('.sheet .gold'); await (await chooser2).setFiles(path.join(__dirname, '../web/art/sample.jpg')); const read = await photo; assert(read.paragraphs.length > 1, JSON.stringify(read)); await wait(600); await shot('t8-scan');
-        await p.evaluate(async () => { const { get } = await import('/js/tools.js'); await get('en-ne'); });
+        await p.evaluate(async () => { (await import('/js/state.js')).set({ online: true }); });
         const translated = did('translate_text', { text: 'Water is life.' }); assert.match((await translated).translation, /पानी|जल/);
       });
       await step('a lost connection comes back, and the call ends', async () => {
@@ -298,7 +302,7 @@ const tests = {
     try {
       await step('a whole document is translated while the reader is elsewhere, with pause', async () => {
         const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file); await p.waitForSelector('.para', { timeout: 40000 });
-        await p.evaluate(async () => { const { get } = await import('/js/tools.js'); await get('en-ne'); });
+        await p.evaluate(async () => { (await import('/js/state.js')).set({ online: true }); });
         await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click();
         await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
         await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
@@ -385,38 +389,15 @@ const tests = {
         assert(first.lines > 0, 'eye read page offline');
         assert.match(first.typed, /घर/, 'keys transliterated offline: ' + first.typed);
         await p.context().setOffline(false);
-        await p.evaluate(async () => {
-          const tools = await import('/js/tools.js');
-          for (const id of ['ne-en', 'en-ne']) await tools.get(id);
-        });
-        await p.context().setOffline(true);
-        const second = await p.evaluate(async () => {
-          const tools = await import('/js/tools.js');
-          const en = await tools.translate('ne-en', 'हाम्रो विद्यालय ठूलो छ ।');
-          const ne = await tools.translate('en-ne', 'Water is life.');
-          return { en, ne };
-        });
-        assert.match(second.en, /school/i, 'ne-en translated offline: ' + second.en);
-        assert.match(second.ne, /पानी|जल/, 'en-ne translated offline: ' + second.ne);
       });
-      await step('removing ne-en keeps shared ONNX runtime for en-ne offline', async () => {
-        const res = await p.evaluate(async () => {
-          const tools = await import('/js/tools.js');
-          await tools.remove('ne-en');
-          tools.close('en-ne');
-          const cache = await caches.open(globalThis.TOOL_RUNTIME_CACHE);
-          const afterOne = (await cache.keys()).map(r => new URL(r.url).pathname);
-          const hasNeEn = await tools.has('ne-en'), hasEnNe = await tools.has('en-ne');
-          const ne = await tools.translate('en-ne', 'Water is life.');
-          await tools.remove('en-ne');
-          const afterBoth = (await cache.keys()).map(r => new URL(r.url).pathname);
-          return { hasNeEn, hasEnNe, ne, afterOne, afterBoth };
+      await step('the old translators are taken off the device', async () => {
+        const left = await p.evaluate(async () => {
+          const { retire } = await import('/js/tools.js'), { kept } = await import('/js/net.js'), cache = await caches.open(globalThis.TOOL_RUNTIME_CACHE);
+          await kept.put('tool/ne-en/abc/weights.bin', new Uint8Array(40 << 20)); await cache.put(new URL('/engine/onnx/ort.wasm.min.mjs', location.href).href, new Response('old'));
+          await retire();
+          return [(await kept.names()).filter(n => n.startsWith('tool/ne-en')).length, (await cache.keys()).filter(r => /onnx/.test(r.url)).length, (await kept.names()).some(n => n.startsWith('tool/voice'))];
         });
-        assert.equal(res.hasNeEn, false);
-        assert.equal(res.hasEnNe, true);
-        assert(res.afterOne.includes('/js/tools/translate-worker.js') && res.afterOne.includes('/engine/onnx/ort.wasm.min.mjs') && res.afterOne.includes('/engine/onnx/ort-wasm-simd-threaded.mjs'));
-        assert.match(res.ne, /पानी|जल/);
-        assert(!res.afterBoth.includes('/js/tools/translate-worker.js') && !res.afterBoth.includes('/engine/onnx/ort.wasm.min.mjs') && !res.afterBoth.includes('/engine/onnx/ort-wasm-simd-threaded.mjs'));
+        assert.deepEqual(left, [0, 0, true]);
       });
       await step('plain HTTP without Cache API skips cache without errors', async () => {
         const p2 = await open(b, 'plain-http', ready, { serviceWorkers: 'block' });

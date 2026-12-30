@@ -50,7 +50,7 @@ async function onScreen(id, page) {
 }
 const para = (p, i) => { const x = p.doc.pages[p.n].paras[i - 1]; if (!x) throw new Sorry(`The page has ${p.doc.pages[p.n].paras.length} paragraphs.`); return x; };
 const confirm = (title, body, yes) => { let ok = false; const b = sheet(title, el('p', { class: 'lead' }, body), el('div', { class: 'actions' }, button(yes, () => { ok = true; b.close(); }, { kind: 'danger' }), button(t('cancel'), () => b.close()))); return b.done.then(() => ok); };
-const TOOLS = ['eye', 'voice', 'voice-hq', 'ear', 'keys', 'ne-en', 'en-ne', 'dict'];
+const TOOLS = ['eye', 'voice', 'voice-hq', 'ear', 'keys', 'dict'];
 /** Makes sure that one of our own models is here, or says honestly why not. */
 async function own(id) {
   if (await tools.has(id)) return;

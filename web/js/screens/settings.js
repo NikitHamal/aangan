@@ -6,7 +6,7 @@ import { button, choice, el, icon, say, setProgress } from '../ui.js';
 import '../look.js';
 import { set, sizeText, state, t } from '../state.js';
 
-const FACE = { voice: 'speaker', 'voice-hq': 'speaker', ear: 'mic', eye: 'camera', keys: 'write', 'ne-en': 'translate', 'en-ne': 'translate', dict: 'words', pdf: 'file' };
+const FACE = { voice: 'speaker', 'voice-hq': 'speaker', ear: 'mic', eye: 'camera', keys: 'write', dict: 'words', pdf: 'file' };
 
 export default async function settings() {
   const pick = (label, options, key, change) => el('div', { class: 'setting' }, el('span', {}, label), choice(options.map(([value, name, lang]) => ({ value, label: name, name, lang })), state[key], v => set(change ? change(v) : { [key]: v }), { label, kind: 'segments' }));

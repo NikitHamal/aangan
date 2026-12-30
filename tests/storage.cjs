@@ -36,7 +36,7 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log('
   try {
     await p.goto(at + 'index.html');
 
-    await step('seed pre-existing data (100 docs, teacher, 6-chunk ne-en tool)', async () => {
+    await step('seed pre-existing data (100 docs, teacher, 6-chunk eye tool)', async () => {
       await p.evaluate(async () => {
         const db = await new Promise((ok, no) => {
           const r = indexedDB.open('aangan', 1);
@@ -46,8 +46,8 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log('
         });
         const enc = new TextEncoder(), PIECE = 1 << 25;
         const manifest = await (await fetch('/models/models.json')).json();
-        const neEn = manifest.tools.find(t => t.id === 'ne-en');
-        const webFiles = neEn.files.filter(f => f.for !== 'app');
+        const big = manifest.tools.find(t => t.id === 'eye');
+        const webFiles = big.files.filter(f => f.for !== 'app');
         await new Promise((ok, no) => {
           const t = db.transaction('files', 'readwrite'), s = t.objectStore('files');
           for (let i = 0; i < 100; i++) {
@@ -61,8 +61,8 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log('
           s.put(enc.encode(JSON.stringify([{ who: 'me', text: 'Hello' }, { who: 'teacher', text: 'Hi!' }])), 'teacher/thread.json');
           s.put(enc.encode(JSON.stringify(manifest)), 'models.json');
           for (const f of webFiles) {
-            const key = `tool/ne-en/${f.sha256.slice(0, 16)}/${f.name}`;
-            if (f.name === 'weights.bin') {
+            const key = `tool/eye/${f.sha256.slice(0, 16)}/${f.name}`;
+            if (f.name === 'det.f16.gguf') {
               for (let j = 0; j < 6; j++) s.put(new Uint8Array(1024).fill(j + 1), `${key}\n${j}`);
               s.put({ pieces: 6, size: 5 * PIECE + 1024 }, key);
             } else {
@@ -165,27 +165,27 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log('
         await tools.list();
         window.__resetTx();
         let t0 = performance.now();
-        await tools.translate('ne-en', 'hello');
+        await tools.warm('eye'); // opens its files
         const openMs = +(performance.now() - t0).toFixed(2), openTx = window.__getTx();
-        tools.close('ne-en');
+        tools.close('eye');
 
-        await tools.has('ne-en');
+        await tools.has('eye');
         window.__resetTx();
         t0 = performance.now();
         let allTrue = true;
-        for (let i = 0; i < 100; i++) if (!await tools.has('ne-en')) allTrue = false;
+        for (let i = 0; i < 100; i++) if (!await tools.has('eye')) allTrue = false;
         const hasMs = +(performance.now() - t0).toFixed(2), hasTx = window.__getTx();
 
         window.__resetTx();
         t0 = performance.now();
-        await tools.remove('ne-en');
+        await tools.remove('eye');
         const remMs = +(performance.now() - t0).toFixed(2), remTx = window.__getTx();
-        const hasAfterRemove = await tools.has('ne-en');
+        const hasAfterRemove = await tools.has('eye');
 
         const db = await new Promise((ok, no) => { const q = indexedDB.open('aangan', 1); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
         const rawLeft = await new Promise((ok, no) => {
           const t = db.transaction('files', 'readonly'), q = t.objectStore('files').getAllKeys();
-          t.oncomplete = () => ok(q.result.filter(n => n.startsWith('tool/ne-en/')).length);
+          t.oncomplete = () => ok(q.result.filter(n => n.startsWith('tool/eye/')).length);
           t.onerror = () => no(t.error);
         });
         db.close();
@@ -193,8 +193,8 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log('
       });
       console.log('  tools.open:', JSON.stringify({ ms: r.openMs, tx: r.openTx }), 'tools.has x100:', JSON.stringify({ ms: r.hasMs, tx: r.hasTx }));
       assert(r.openTx.total <= 2, `expected <= 2 transactions for tools.open, got ${r.openTx.total}`);
-      assert.equal(r.openedFiles['weights.bin'], 5 * (1 << 25) + 1024);
-      assert.equal(r.openedFiles['encoder.onnx'], 512);
+      assert.equal(r.openedFiles['det.f16.gguf'], 5 * (1 << 25) + 1024);
+      assert.equal(r.openedFiles['glyph-core.q8_0.gguf'], 512);
       assert.equal(r.hasTx.total, 0, `expected 0 extra transactions for 100 tools.has calls, got ${r.hasTx.total}`);
       assert.equal(r.allTrue, true);
       assert.equal(r.remTx.total, 1, `expected 1 transaction for tools.remove, got ${r.remTx.total}`);

@@ -1,6 +1,7 @@
 // The front page. The lesson is read aloud and its picture wakes up with the words. The voice is Sakhiya's, made with the app's own
 // engine and kept in art/lesson-*.mp3, so that it speaks at once and also without a network. The page opens in English.
 import { calm, el } from './ui.js';
+import { copy, listen } from './menu.js';
 import { state } from './state.js';
 import { avatar } from './avatar-view.js';
 import { en, means, ne } from './front-ne.js';
@@ -45,6 +46,13 @@ document.querySelector('.theme').onclick = () => setTheme(dark() ? 'light' : 'da
 for (const b of modes) { b.onclick = () => setTheme(b.dataset.mode); b.onkeydown = e => { const to = { ArrowLeft: 'light', Home: 'light', ArrowRight: 'dark', End: 'dark' }[e.key]; if (to) { e.preventDefault(); setTheme(to); b.parentNode.querySelector(`[data-mode=${to}]`).focus(); } }; }
 retell.push(paint);
 addEventListener('click', e => { if (e.target.closest('a[href^="app/"]') && !saved().app) keep({ app: lang, theme: page.dataset.theme }); });
+
+// ---- Our own menu on a right click. The buttons of the page lend it their names, signs and work.
+const sign = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('glyph'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
+listen(() => { const go = document.querySelector('.action.primary'), other = document.querySelector('.tongue'), away = document.querySelector('.theme'); return [
+  { icon: sign('M5 12h14m-6-6 6 6-6 6'), label: go.textContent, run: () => go.click() }, { icon: sign('M7 5v14l11-7z'), label: $('play-label').textContent, run: () => { scrollTo({ top: 0 }); $('play').click(); } },
+  { icon: sign('M4 6h9M8.5 4v2c0 4-2 7-4.5 8.500M6 10c1.500 2.500 3.500 4 6 5M12.500 20 16.500 10l4 10M14 17h5'), label: other.textContent, run: () => other.click() }, { icon: sign('M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z'), label: away.getAttribute('aria-label'), run: () => away.click() },
+  { icon: sign('M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1-1'), label: t('link.copy'), run: () => copy(location.href.split('#')[0]).catch(() => {}) }]; });
 
 // ---- The header steps aside on the way down; on a phone the menu fills the screen
 const head = document.querySelector('.head'), menu = document.querySelector('.menu');

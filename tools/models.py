@@ -18,8 +18,6 @@ TOOLS = [
      "files": ["det.f16.gguf", "glyph-core.q8_0.gguf"]},
     {"id": "keys", "credit": "TransliterationLM by Nikit Hamal", "link": "https://github.com/NikitHamal/transliteration", "licence": "MIT",
      "files": ["model.q8_0.gguf", "vocab.json", "config.json", "lex_ne.tsv", "direct_ne.tsv"]},
-    *({"id": d, "credit": "IndicTrans2 by AI4Bharat", "link": "https://github.com/AI4Bharat/IndicTrans2", "licence": "MIT",
-       "files": ["encoder.onnx", "cross.onnx", "next.onnx", "ort-wasm-simd-threaded.wasm", "index.txt", "weights.bin", "pieces.json"]} for d in ("ne-en", "en-ne")),
     {"id": "dict", "credit": "Wiktionary, and IndicTrans2 for words it does not have", "link": "https://en.wiktionary.org/wiki/Category:Nepali_language", "licence": "CC BY-SA 4.0",
      "files": ["words.tsv"]},
 ]
@@ -40,31 +38,21 @@ PUBLIC = {
     "eye/glyph-core.q8_0.gguf": "glyph-ocr/resolve/13b49de0b681e8cdab619e71c4ce3da4bb2d7070/glyph-core.q8_0.gguf",
     "keys/model.q8_0.gguf": "transliteration-lm/resolve/ac9a8b83b795b9c981a8db4250cb46d893c03b25/v7_ultra_tiny/model.q8_0.gguf",
 }
-# The translators have no public copy yet: they are fetched from here, one file for one part of web/models
 # The rest is small and goes inside the apps
 BUNDLED = {"voice", "voice-hq", "keys", "dict", "pdf"}
 
 
 def source(tool, name):
     """How an app gets this file: {"urls": [...]} to download it, {"bundled": True} when it carries it, {} when it cannot."""
-    if FOR.get(name) == "web":
-        return {}
     key = f"{tool}/{name}"
     if key in PUBLIC:
         return {"urls": [HF + PUBLIC[key]]}
     if tool in BUNDLED:
         return {"bundled": True}
-    # The translators are in no public repository: only the site serves them, and the apps translate over the internet
     return {}
 
 
-# The browser runs the ONNX files; the apps have their own engine, which finds the weights with index.txt
-FOR = {"encoder.onnx": "web", "cross.onnx": "web", "next.onnx": "web", "ort-wasm-simd-threaded.wasm": "web", "index.txt": "app"}
-
-
 def parts(tool, name):
-    if name.endswith(".wasm"):
-        return [ROOT / "web/engine/onnx" / name]
     whole = MODELS / tool / name
     if whole.exists():
         return [whole]
@@ -86,8 +74,8 @@ else:
         for f in t["files"]:
             pieces = parts(t["id"], f)
             data = b"".join(p.read_bytes() for p in pieces)
-            files.append({"name": f, **({"for": FOR[f]} if f in FOR else {}), **source(t["id"], f), "parts": [str(p.relative_to(MODELS)) if MODELS in p.parents else str(p.relative_to(ROOT / "web")) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+            files.append({"name": f, **source(t["id"], f), "parts": [str(p.relative_to(MODELS)) for p in pieces], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         out.append({**t, "files": files})
     windows = [{**t, "files": [{"name": "pdfium.dll", "for": k, "bundled": True, "parts": [f"{t['id']}/{f}"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for k, f in t["files"].items() for data in [(MODELS / t["id"] / f).read_bytes()]]} for t in WINDOWS]
     (MODELS / "models.json").write_text(json.dumps({"format": 1, "tools": out, "windows": windows}, indent=1) + "\n")
-    print({t["id"]: sum(f["size"] for f in t["files"] if f.get("for") != "web") for t in out})
+    print({t["id"]: sum(f["size"] for f in t["files"] ) for t in out})

@@ -50,7 +50,7 @@ object Hand {
     private lateinit var app: android.content.Context
     fun load(context: android.content.Context) { app = context }
 
-    private val tools = listOf("eye", "voice", "voice-hq", "ear", "keys", "ne-en", "en-ne", "dict")
+    private val tools = listOf("eye", "voice", "voice-hq", "ear", "keys", "dict")
     private fun screen() = when (val r = Nav.stack.lastOrNull()) { is Route.Read -> "page"; is Route.Scan -> "scan"; Route.Practise -> "practice"; Route.Start -> "start"; Route.Call -> "call"; else -> r?.tab ?: "pages" }
     private fun now0(): Pair<Doc, Int>? = page?.let { it.doc to it.n } ?: last?.let { (id, n) -> Docs.find(id)?.let { d -> d to minOf(n, d.pages.lastIndex) } }
     private fun cut(s: String, n: Int) = if (s.length > n) s.take(n) + "…" else s

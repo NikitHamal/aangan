@@ -2,7 +2,7 @@
 
 Habre (हाब्रे, a red panda) can be called or written to. He speaks Nepali and English, sees the page that is open, and can use the app: open a page, point at words, read aloud, translate, look words up, save them, write a note, start long work, change a setting, and draw on a board. He asks before anything is deleted.
 
-He is optional. Everything else in Aangan works without him, and without internet.
+He is optional. Everything else in Aangan works without him, and all but translation without internet.
 
 ## How it works
 

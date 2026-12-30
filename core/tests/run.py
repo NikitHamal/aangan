@@ -4,7 +4,7 @@
     python3 core/tests/run.py build/core/aangan-core models [wine]
 
 What the voice says, the ear has to hear; what the page shows, the eye has to read.
-The translator and the dictionary are checked too when the folder has `ne-en` and `dict`. Needs Pillow.
+The dictionary is checked too when the folder has `dict`. Needs Pillow.
 """
 import array, json, pathlib, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont, features
@@ -23,7 +23,7 @@ def core(what, *args):
             (tmp / f"arg{i}").write_text(a, encoding="utf-8")
             a = "@" + str(tmp / f"arg{i}")
         out.append(str(a))
-    r = subprocess.run([*through, program, what, str(models / {"say": "voice", "follow": "ear", "read": "eye", "type": "keys", "translate": "ne-en", "ask": "dict"}[what]), *out], capture_output=True, timeout=120)
+    r = subprocess.run([*through, program, what, str(models / {"say": "voice", "follow": "ear", "read": "eye", "type": "keys", "ask": "dict"}[what]), *out], capture_output=True, timeout=120)
     if r.returncode:
         sys.exit(f"{what} failed: {r.stderr.decode(errors='replace')}")
     return r.stdout.decode().replace("\r\n", "\n"), r.stderr.decode(errors="replace").strip().splitlines()[-1]
@@ -60,9 +60,6 @@ check("eye", [g.replace(" ", "") for g in got] == ["मेरोघर", "यो
 line, time = core("type", "namaste", "mero ghar", "bidyalaya")
 got = [l.split("\t")[1] for l in line.strip().split("\n")]
 check("keys", got == ["नमस्ते", "मेरो घर", "विद्यालय"], got, time)
-if (models / "ne-en").exists():
-    line, time = core("translate", "मेरो घर ठूलो छ।")
-    check("translator", "house" in line or "home" in line, line.strip(), time)
 if (models / "dict").exists():
     line, time = core("ask", "open", "[]", "look", '["घरमा"]')
     line = line.strip().split("\n")[-1]

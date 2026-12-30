@@ -2,6 +2,8 @@
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
 import { button, choice, el, field as formField, icon, iconButton, move, say, sheet, stagger } from '../ui.js';
+import { menu } from '../menu.js';
+import * as acts from '../doc-acts.js';
 import { writing } from '../writing.js';
 import { set, state, t } from '../state.js';
 import { loadSamples, openSample } from '../samples.js';
@@ -42,7 +44,7 @@ export default async function pages({ go }) {
     set({ both: true });
     go('page/' + doc.id);
   };
-  const demoCards = (sampleData.pages || []).map(p => { const [grade, subject] = (p.subject?.[state.app] || p.subject?.en || '').split(' · '); return el('button', {
+  const demoCards = (sampleData.pages || []).map(p => { const [grade, subject] = (p.subject?.[state.app] || p.subject?.en || '').split(' · '); return menu(el('button', {
     type: 'button',
     class: 'demo-card',
     'data-sample': p.id,
@@ -50,18 +52,21 @@ export default async function pages({ go }) {
   },
     el('span', { class: 'cover' }, el('strong', { lang: state.app === 'ne' ? 'ne' : 'en' }, state.app === 'ne' ? p.title : p.titleEn), el('small', {}, el('i', {}, grade + ' · '), subject)),
     el('span', { class: 'face' }, COVER[p.id] ? plate(COVER[p.id]) : null),
-  ); });
+  ), () => [{ icon: icon('pages'), label: t('menu.open'), run: () => openDemo(p.id) }, { icon: icon('link'), label: t('menu.tab'), href: '#/demo/' + p.id }]); });
   const demoSection = demoCards.length ? el('section', { class: 'demo-shelf', 'aria-label': t('demo.pick') },
     el('div', { class: 'demo-head' }, el('h2', {}, t('demo.try')), el('p', { class: 'fine' }, t('demo.note'))),
     el('div', { class: 'demo-grid' }, demoCards),
   ) : null;
 
+  const onShelf = d => { const again = () => go('pages', true), row = (i, key, run, rest) => ({ icon: icon(i), label: t(key), run, ...rest }), read = d.pages.some(p => p.paras?.length); return [
+    row('pages', 'menu.open', () => go('page/' + d.id)), row('link', 'menu.tab', null, { href: '#/page/' + d.id }),
+    row('write', 'page.rename', () => acts.rename(d, again)), read && row('copy', 'page.copy', () => acts.copied(acts.textOf(d))), read && row('share', 'page.export', () => acts.saveText(d)), row('trash', 'page.delete', () => acts.remove(d, again), { danger: true })]; };
   const cards = new Map(here.map(d => {
     const lines = d.pages[0]?.paras?.slice(0, 5).map(p => p.t).join(' ').slice(0, 260);
     const face = el('div', { class: 'thumb' }, COVER[d.demo] && d.demo !== 'water-cycle' ? plate(COVER[d.demo]) : lines ? el('p', { lang: langOf(lines) }, lines) : icon({ pdf: 'file', link: 'link', text: 'write' }[d.from] || 'camera'));
     docs.picture(d.id, 0).then(b => { if (!b) return; const src = URL.createObjectURL(b); face.replaceChildren(el('img', { src, alt: '', onload: () => URL.revokeObjectURL(src) })); });
     const name = bring.nameOf(d);
-    return [d.id, el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', { lang: langOf(name) }, name), el('small', {}, t('book.pages', { n: d.pages.length }))))];
+    return [d.id, menu(el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', { lang: langOf(name) }, name), el('small', {}, t('book.pages', { n: d.pages.length })))), () => onShelf(d))];
   }));
   let query = '', filter = 'all', sort = 'recent', field = null, grid = null, library = null;
   if (here.length) {
