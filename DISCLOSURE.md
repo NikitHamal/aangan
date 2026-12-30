@@ -12,7 +12,7 @@ The first version, made that morning, was a library of picture books. We replace
 |---|---|---|
 | Sakhiya, Shrota and TransliterationLM: trained models and their inference code | Nikit Hamal | `web/models/{voice,ear,keys}`, `web/engine`, `core/third_party` |
 | Glyph OCR: trained model and inference code | Glyph OCR authors | `web/models/eye`, `web/engine/glyph`, `core/third_party/engines` |
-| The Consica Labs design system: colours, spacing, type and the layout of its pages; the program that prints its pictures in dots, its flowers, its kites and the flowers in its footer | Nikit Hamal, Consica Labs | `web/css/tokens.css` and its copies, `web/css/front.css`, `web/index.html`, `web/ink/{press,parts,flora,bloom,worker,kites}.js` |
+| The Consica Labs design system: colours, spacing, type and the layout of its pages; the program that prints its pictures in dots and one of its flowers | Nikit Hamal, Consica Labs | `web/css/tokens.css` and its copies, `web/css/front.css`, `web/index.html`, `web/ink/{press,parts,flora,bloom,worker}.js` |
 | IndicTrans2: trained models, stored in eight bits here | AI4Bharat | `web/models/{ne-en,en-ne}` |
 | Wiktionary entries, by way of kaikki.org | Wiktionary's authors | `web/models/dict` |
 | ONNX Runtime Web, PDF.js, PDFium | Microsoft, Mozilla, the PDFium authors | `web/engine/{onnx,pdf}`, `web/models/pdf` |
@@ -25,7 +25,7 @@ The idea of calling an assistant that can use the app comes from an earlier, pri
 
 ## AI tools
 
-- **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Most of its commits carry a `Co-Authored-By: Claude` line. Those of the front page (`web/index.html`, its scripts, its texts and the pictures in `web/ink/plate-*.js`) do not, and Claude Code wrote that page too.
+- **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Most of its commits carry a `Co-Authored-By: Claude` line. Those of the front page (`web/index.html`, its scripts, its texts and the pictures in `web/ink/plate-*.js`), the logo do not, and Claude Code wrote that page too.
 - **The models in [MODELS.md](MODELS.md)** run inside the product, on the user's device.
 - **Google Gemini** answers as Habre, only when a user has added their own key.
 - **MyMemory** translates over the internet, only when a user has chosen it.
