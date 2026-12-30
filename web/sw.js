@@ -1,12 +1,13 @@
 // Keeps the app's own files so that it opens without a network. Tool runtimes are saved when each tool is downloaded.
 importScripts('js/runtimes.js');
-const SHELL = 'shell-27';
+const SHELL = 'shell-28';
 const RUNTIMES = globalThis.TOOL_RUNTIME_CACHE;
+const PAGES = /^(css\/(front|models)\.css|js\/(front|front-ne|front-theme|models|models-ne|reel|site)\.js)$/;  // the front page and the demo page: never older than their HTML
 const RUNTIME_FILES = new Set(Object.values(globalThis.TOOL_RUNTIMES).flat());
-const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'css/look.css', 'ink/worker.js', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/sample.json', 'data/samples.json', 'art/sample.jpg', 'engine/shared/linguistic-rules.v1.json',
+const FILES = ['app/', 'app.webmanifest', 'css/fonts.css', 'css/tokens.css', 'css/app.css', 'css/look.css', 'ink/worker.js', 'data/strings.json', 'data/icons.json', 'data/site.json', 'data/samples.json', 'art/sample.jpg', 'engine/shared/linguistic-rules.v1.json',
   'engine/pdf/pdf.min.mjs', 'engine/pdf/pdf.worker.min.mjs',
   ...['app', 'avatar-view', 'board', 'board-view', 'bring', 'call-sound', 'dict', 'doc-acts', 'dock', 'docs', 'found', 'hands', 'jobs', 'look', 'menu', 'net', 'runtimes', 'samples', 'scan', 'sound', 'state', 'teacher', 'theme', 'tool-card', 'tools', 'translate', 'ui', 'word-card', 'words', 'writing'].map(n => `js/${n}.js`),
-  ...['call', 'chat', 'page', 'pages', 'scan', 'settings', 'start', 'teacher', 'words', 'write'].map(n => `js/screens/${n}.js`),
+  ...['call', 'chat', 'page', 'pages', 'scan', 'settings', 'teacher', 'words', 'write'].map(n => `js/screens/${n}.js`),
   ...['page', 'phrase', 'article', 'online', 'meaning', 'teacher', 'board', 'how', 'draw', 'chalk', 'hand', 'pictures', 'rough', 'dagre', 'freehand', 'avatar'].map(n => `engine/shared/${n}.js`),
   ...['press', 'parts', 'flora', 'plate-steps', 'plate-tools', 'plate-app'].map(n => `ink/${n}.js`),
   ...['b-scan', 'b-file', 'b-link', 'b-write', 'c-water', 'c-place', 'c-parts', 'growing-en', 'growing-ne', 't-dict'].flatMap(n => ['light', 'dark'].map(m => `art/plates/${n}-s-${m}.webp`)),
@@ -51,7 +52,7 @@ self.addEventListener('fetch', e => {
     const saved = (runtime && await runtime.match(e.request, { ignoreSearch: true })) || await shell.match(e.request, { ignoreSearch: true });
     if (saved && /^(fonts|art)\//.test(path)) return saved;  // these change only with a new SHELL
     const fresh = fetch(e.request).then(r => { if (r.ok && r.type === 'basic') (isRuntime ? runtime : shell).put(e.request, r.clone()); return r; });
-    if (e.request.mode === 'navigate') return Promise.race([fresh, new Promise((_, no) => setTimeout(no, 2500))]).catch(() => saved || fresh);
+    if (e.request.mode === 'navigate' || PAGES.test(path)) return Promise.race([fresh, new Promise((_, no) => setTimeout(no, 2500))]).catch(() => saved || fresh);
     if (saved) { fresh.catch(() => {}); return saved; }
     return fresh;
   })());

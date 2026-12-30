@@ -7,7 +7,7 @@ const watch = (p, name) => { p.setDefaultTimeout(15000); p.on('pageerror', e => 
 const step = async (name, f) => { const t = Date.now(); await f(); console.log('ok', name, Date.now() - t + ' ms'); };
 const SAID = 'पानी समुद्रमा पुग्छ ।';
 const text = p => p.innerText('.text');
-const ready = { ready: true, app: 'en' };
+const ready = { app: 'en' };
 const open = async (b, name, state = ready, more = {}) => {
   const c = await b.newContext({ viewport: { width: 390, height: 780 }, serviceWorkers: 'block', ...more }), p = await c.newPage();
   watch(p, name);
@@ -30,55 +30,22 @@ async function spoken(p, wav) {
 }
 const tests = {
   async start(b) {
-    await step('getting started fits 340x600 in Nepali and English', async () => {
-      for (const app of ['ne', 'en']) {
-        const q = await open(b, 'start-' + app, { ready: false, app }, { viewport: { width: 340, height: 600 } });
-        await q.waitForSelector('.start footer .gold');
-        await q.click('.start footer .gold');
-        await q.waitForSelector('.stage[data-at="1"]');
-        await wait(700);
-        const step1 = await q.evaluate(() => {
-          const st = document.querySelector('.stage'), s = st.getBoundingClientRect();
-          const sp = document.querySelector('.spoken').getBoundingClientRect();
-          const en = document.querySelector('.english').getBoundingClientRect();
-          return {
-            wide: document.documentElement.scrollWidth - innerWidth,
-            topClip: Math.round(s.top - sp.top),
-            bottomClip: Math.round(en.bottom - s.bottom),
-            scrollDiff: st.scrollHeight - st.clientHeight,
-          };
-        });
-        assert(step1.wide <= 0, `onboarding step 1 (${app}) overflows horizontally by ${step1.wide}px`);
-        assert(step1.topClip <= 1, `onboarding step 1 (${app}) .spoken clips top by ${step1.topClip}px`);
-        assert(step1.bottomClip <= 1, `onboarding step 1 (${app}) .english clips bottom by ${step1.bottomClip}px`);
-        assert(step1.scrollDiff <= 1, `onboarding step 1 (${app}) .stage overflows vertically by ${step1.scrollDiff}px`);
-        await q.click('.start footer .gold');
-        await q.waitForSelector('.stage[data-at="2"]');
-        await wait(400);
-        const step2 = await q.evaluate(() => {
-          const btn = document.querySelector('.start > footer .button'), back = document.querySelector('.start > footer .icon-button');
-          const cs = getComputedStyle(btn), lh = parseFloat(cs.lineHeight);
-          const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
-          return {
-            wide: document.documentElement.scrollWidth - innerWidth,
-            btnH: btn.getBoundingClientRect().height,
-            maxTwoLines: Math.ceil(lh * 2 + chrome + 2),
-            backW: back.getBoundingClientRect().width,
-            backH: back.getBoundingClientRect().height,
-          };
-        });
-        assert(step2.wide <= 0, `onboarding step 2 (${app}) overflows horizontally by ${step2.wide}px`);
-        assert(step2.btnH <= step2.maxTwoLines, `onboarding step 2 (${app}) footer button height ${step2.btnH}px exceeds two lines (${step2.maxTwoLines}px)`);
-        assert(step2.backW >= 44 && step2.backH >= 44, `onboarding step 2 (${app}) back button is smaller than 44px`);
-        await q.context().close();
+    await step('the app opens on its home, in the language of the front page', async () => {
+      // null: never here before. ready: false: somebody who had stopped halfway through the old introduction.
+      for (const [name, state, front, lang] of [['new', null, null, 'en'], ['new-ne', null, 'ne', 'ne'], ['halfway', { ready: false, app: 'ne' }, null, 'ne']]) {
+        const c = await b.newContext({ viewport: { width: 320, height: 600 }, serviceWorkers: 'block' }), q = await c.newPage(); watch(q, 'start-' + name);
+        await q.addInitScript(([s, f]) => { if (s) localStorage.aangan ??= s; if (f) localStorage['aangan-front'] = f; }, [state && JSON.stringify(state), front]);
+        await q.goto(at + 'app/'); await q.waitForSelector('.bring .scan-now');
+        assert.equal(await q.evaluate(() => document.documentElement.lang), lang);
+        assert(await q.isVisible('#nav'), 'the way to the other screens is there at once');
+        assert(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `home (${name}) overflows at 320px`);
+        await c.close();
       }
     });
     const p = await open(b, 'start', null);
     try {
-      await step('getting started, then the sample page', async () => {
-        await p.waitForSelector('.start footer .gold');
-        while (await p.isVisible('.start footer .gold')) { await p.click('.start footer .gold'); await wait(500); }
-        await p.click('.step .gold');
+      await step('a sample page from the shelf', async () => {
+        await p.click('.demo-card[data-sample="water-cycle"]');
         await p.waitForSelector('.para');
       });
       await step('listening, word by word', async () => {
@@ -91,8 +58,7 @@ const tests = {
       });
       await step('a word: meaning, saving, practice', async () => {
         await p.locator('.word', { hasText: 'बादल' }).first().click();
-        await p.click('.meaning .button'); await p.click('.sheet .gold');
-        await p.waitForSelector('.meaning li');
+        await p.waitForSelector('.meaning li');  // a sample page brings its own small word list, so nothing is downloaded
         assert.match(await p.innerText('.meaning'), /cloud/);
         await p.click('.meaning .button'); await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' });
         for (const w of ['पानी', 'हिउँ']) {
@@ -116,6 +82,7 @@ const tests = {
         assert.equal(await p.locator('.words-due').count(), 0, 'a known word comes back later, not now');
       });
       await step('dictionary, both directions', async () => {
+        await p.fill('.writing input', 'cloud'); await p.click('.results .button'); await p.click('.sheet .gold');
         for (const [q, a] of [['cloud', 'बादल'], ['पानी', 'water']]) { await p.fill('.writing input', q); await p.waitForFunction(a => document.querySelector('.results')?.innerText.includes(a), a); }
       });
       await step('deleting a page', async () => {
@@ -239,7 +206,7 @@ const tests = {
         await p.click('.icon-button.ring'); await p.waitForSelector('.call-view'); for (let i = 0; i < 50 && !g.seen.texts.length; i++) await wait(100);
         assert.equal(g.seen.setups.length, 1); await wait(600); assert(g.seen.sound > 3, 'the microphone is sent');
         g.say.speak('Hello! What are you working on today?', 2); await p.waitForFunction(() => /working on/.test(document.querySelector('.theirs').textContent)); await wait(500); await shot('t5-call');
-        assert.equal(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', }), 'On the board.');
+        assert.match(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', }), /^On the board\. Now there: "1 Write the rule"/);
         assert.match(await did('draw', { kind: 'shape', rows: 'circle O\nradius = 5 cm' }), /a circle O/); assert.match((await did('draw', { kind: 'graph', rows: '???' })).error, /Nothing was drawn/);
         await p.waitForSelector('.board .b-full.c-red'); await wait(1800); g.say.hear('So I multiply five by five first?'); g.say.speak('Exactly. Five times five is twenty five. Now multiply it by pi.', 2); await wait(400); await shot('t6-board'); if (shots) { await p.setViewportSize({ width: 1280, height: 800 }); await shot('t6-wide'); await p.setViewportSize({ width: 390, height: 844 }); }
         const seen = g.seen.pictures; await p.click('.b-bar button >> nth=2'); await p.click('.b-dot.c-red'); const box = await p.locator('.b-scroll').boundingBox();
@@ -425,7 +392,7 @@ const tests = {
   async looks(b) {
     await step('fits small and large screens', async () => {
       for (const [width, height] of [[340, 600], [390, 844], [1280, 800]]) for (const app of ['ne', 'en']) {
-        const p = await open(b, 'looks', { ready: true, app }, { viewport: { width, height } });
+        const p = await open(b, 'looks', { app }, { viewport: { width, height } });
         try {
           for (const where of ['app/#/pages', 'app/#/words', 'app/#/teacher', 'app/#/settings', '']) {
             await p.goto(at + where); await wait(350);

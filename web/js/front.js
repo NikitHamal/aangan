@@ -2,7 +2,7 @@
 // engine and kept in art/lesson-*.mp3, so that it speaks at once and also without a network. The page opens in English.
 import { calm, el } from './ui.js';
 import { begin, digits, lang, retell, sign, t, tell } from './site.js';
-import { films } from './film.js';
+import { films } from './reel.js';
 import { avatar } from './avatar-view.js';
 import { en, means, ne } from './front-ne.js';
 
