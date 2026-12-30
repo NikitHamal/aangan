@@ -55,7 +55,7 @@ fun PagesScreen() {
         filtered = ids?.mapNotNull { byId[it] } ?: docs
     }
     val visible = filtered ?: docs
-    val reset = { query = ""; filter = "all"; sort = "recent"; resetKey++ }
+    val reset: () -> Unit = { query = ""; filter = "all"; sort = "recent"; resetKey++ }
     LazyVerticalGrid(if (wide) GridCells.Adaptive(164.dp) else GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = pagePadding(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item("title", { GridItemSpan(maxLineSpan) }) { Title(t("nav.pages")) }
         item("bring", { GridItemSpan(maxLineSpan) }) {

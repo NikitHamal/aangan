@@ -3,7 +3,7 @@
 import * as teacher from '../teacher.js';
 import { avatar } from '../avatar-view.js';
 import { langOf } from '../../engine/shared/page.js';
-import { button, choice, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { button, choice, el, field as formField, icon, iconButton, say, sheet, stagger } from '../ui.js';
 import { plate } from '../look.js';
 import { number, set, state, t } from '../state.js';
 const KEYS = 'https://aistudio.google.com/apikey', LIMITS = 'https://aistudio.google.com/usage';

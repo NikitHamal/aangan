@@ -26,7 +26,7 @@ fun WriteScreen() {
             Alignment.CenterVertically,
         ) {
             IconButton("back", t("back")) { Nav.back() }
-            Text(t("bring.text"), Type.name, Modifier.weight(1f), lines = 1)
+            Text(t("bring.text"), Type.name, palette.ink, Modifier.weight(1f), lines = 1)
             Button(
                 t("bring.read"),
                 look = Look.gold,

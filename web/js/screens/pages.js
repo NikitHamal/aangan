@@ -1,7 +1,7 @@
 // Home: bring something in, or go on with what is here.
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
-import { button, choice, el, icon, iconButton, move, say, sheet, stagger } from '../ui.js';
+import { button, choice, el, field as formField, icon, iconButton, move, say, sheet, stagger } from '../ui.js';
 import { writing } from '../writing.js';
 import { set, state, t } from '../state.js';
 import { loadSamples, openSample } from '../samples.js';
