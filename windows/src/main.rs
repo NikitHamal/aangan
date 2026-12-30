@@ -25,7 +25,7 @@ mod window {
     fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
     fn path(s: &[u16]) -> PathBuf { PathBuf::from(OsString::from_wide(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())])) }
     /// A function that only newer Windows has.
-    unsafe fn newer(dll: &str, name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> { let m = LoadLibraryW(wide(dll).as_ptr()); if m == 0 { None } else { GetProcAddress(m, name.as_ptr()) } }
+    unsafe fn newer(dll: &str, name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> { aangan::dll::proc(dll, name) }
 
     struct Desk;
     impl Shell for Desk {
@@ -230,6 +230,7 @@ mod window {
 
     pub fn run() {
         unsafe {
+            aangan::dll::lock_search();
             let class = wide("AanganWindow");
             let file = env::args_os().nth(1).map(PathBuf::from).map(|p| p.canonicalize().unwrap_or(p));
             CreateMutexW(null(), 0, wide("np.aangan").as_ptr());
