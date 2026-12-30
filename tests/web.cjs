@@ -219,7 +219,7 @@ const tests = {
         await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet'); await shot('t1-meet'); await p.click('.meet .gold');
         await p.fill('.sheet input[type=password]', 'AIza-not-a-real-key-for-tests-000000'); assert(await p.isDisabled('.sheet .gold'), 'only after the age is confirmed');
         await p.check('.sheet input[type=checkbox]'); await shot('t2-key'); await p.click('.sheet .gold'); await p.waitForSelector('.wrong:not(:empty)');
-        good = true; await p.click('.sheet .gold'); await p.waitForSelector('.composer');
+        good = true; await p.click('.sheet .gold'); await p.waitForSelector('.habre-home'); await shot('t3-home'); await p.click('.new-chat'); await p.waitForSelector('.composer'); assert(!await p.isVisible('#nav'), 'a chat has the screen to itself');
       });
       await shot('t3-hello');
       await step('a written question, with tools and the board', async () => {
@@ -232,7 +232,7 @@ const tests = {
       await shot('t4-chat');
       const did = async (name, args) => { const id = g.say.use(name, args); for (let i = 0; i < 400; i++) { const r = g.seen.tools.find(x => x.id === id); if (r) return r.response.result; await wait(100); } throw new Error('no answer from ' + name); };
       await step('a call: speaking, the board, writing', async () => {
-        await p.click('.button.ring'); await p.waitForSelector('.call-view'); for (let i = 0; i < 50 && !g.seen.texts.length; i++) await wait(100);
+        await p.click('.icon-button.ring'); await p.waitForSelector('.call-view'); for (let i = 0; i < 50 && !g.seen.texts.length; i++) await wait(100);
         assert.equal(g.seen.setups.length, 1); await wait(600); assert(g.seen.sound > 3, 'the microphone is sent');
         g.say.speak('Hello! What are you working on today?', 2); await p.waitForFunction(() => /working on/.test(document.querySelector('.theirs').textContent)); await wait(500); await shot('t5-call');
         assert.equal(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', }), 'On the board.');
@@ -283,8 +283,8 @@ const tests = {
       await step('a lost connection comes back, and the call ends', async () => {
         g.say.drop(); for (let i = 0; i < 80 && g.seen.setups.length < 2; i++) await wait(100);
         assert.equal(g.seen.setups[1].sessionResumption.handle, 'h1'); await p.click('#dock .open'); await p.waitForSelector('.call-view');
-        await p.click('.act.end'); await p.waitForSelector('.composer textarea'); assert.match(await p.innerText('.talked'), /Exactly\. Five times five/);
-        await p.click('.top .icon-button'); await p.waitForSelector('.used dl'); await shot('t9-usage'); assert.match(await p.innerText('.used'), /minute/);
+        await p.click('.act.end'); await p.waitForSelector('.call-view', { state: 'detached' }); await p.goto(at + 'app/#/chat'); await p.waitForSelector('.composer textarea'); assert.match(await p.innerText('.talked'), /Exactly\. Five times five/);
+        await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.chats button'); await p.click('.top .icon-button'); await p.waitForSelector('.used dl'); await shot('t9-usage'); assert.match(await p.innerText('.used'), /minute/);
         await p.click('.sheet .quiet'); await p.waitForSelector('.meet');
         assert.equal(await p.evaluate(async () => { const { kept } = await import('/js/net.js'); return (await kept.names()).includes('teacher/key.json'); }), false);
       });

@@ -14,6 +14,12 @@ Aangan uses the Consica Labs system. `web/css/tokens.css` is the source of colou
 - Interface strings live in `spec/strings.json`, in Nepali and English. Add both.
 - On the device, in search and in the Start menu the name is always "Aangan". Inside the app it follows the chosen language.
 
+## Paper, shelf and board
+
+The web app and the front page share one look; `web/css/look.css` holds the app's half of it, over the layout in `app.css`. Pages have a corner turned down. Documents stand on a wooden shelf. A saved word is a plant that grows a leaf each time it is remembered. Habre's board is a blackboard in both themes. Buttons are pills, and things to choose from are joined tiles. On a phone a well-known sign stands alone, in the tabs, the reader's bar and the round main button; its name stays for screen readers and as a tooltip. Habre has a screen of his own with the chats so far, and each chat opens on a full screen without tabs.
+
+The pictures are built from solids in code and printed in dots (`web/ink`, drawn by one worker through `js/look.js`). They never carry anything the words do not say, so where a worker cannot run the ground stays plain. The Android and Windows apps do not have these yet.
+
 ## Layout
 
 Below 700 pixels wide there is a bar with the main screens at the bottom. From 700 there is a rail on the left, and a page shows its picture beside its text. Everything must work at 340 by 600.
