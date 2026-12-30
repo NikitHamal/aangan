@@ -8,6 +8,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
@@ -30,7 +32,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -49,22 +50,66 @@ import java.util.Calendar
 private const val KEYS = "https://aistudio.google.com/apikey"
 private const val LIMITS = "https://aistudio.google.com/usage"
 
-/** The teacher: setting up the key, and then the conversation. */
+private suspend fun call(fresh: Boolean) { if (Teacher.call == null) { if (!Ask.allow(android.Manifest.permission.RECORD_AUDIO)) { Overlay.say(t("mic.denied")); return }; if (fresh) Teacher.fresh(); if (!Teacher.startCall()) return }; Nav.go(Route.Call) }
+
+/** Habre's own screen: setting up the key, then a call, a new chat, three things to start with and the chats so far. */
 @Composable
-fun TeacherScreen() { if (Teacher.ready) Chat() else Meet() }
+fun TeacherScreen() { if (Teacher.ready) Home() else Meet() }
 
 @Composable
-private fun Meet() = Column(Modifier.fillMaxSize().then(Modifier).padding(pagePadding()), Arrangement.Center, Alignment.CenterHorizontally) {
-    // Small screens scroll, large ones hold it in the middle
-    LazyColumn(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) { item {
-        Column(Modifier.widthIn(max = 640.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
-            Avatar(if (LocalSpace.current.height < 680) 150.dp else 220.dp, { "happy" })
-            Text(t("teacher.setup"), (if (wide()) Type.wideTitle else Type.title).copy(textAlign = TextAlign.Center))
-            Text(t("teacher.setup.text"), Type.body.copy(textAlign = TextAlign.Center), palette.second)
-            Button(t("teacher.setup.start"), look = Look.gold) { setup() }
-            Text(t("teacher.adults"), Type.compact.copy(textAlign = TextAlign.Center), palette.third)
-        }
+private fun Meet() = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding()), horizontalAlignment = Alignment.CenterHorizontally) {
+    val wide = wide() && LocalSpace.current.width > LocalSpace.current.height
+    val words: @Composable (Modifier) -> Unit = { m -> Column(m, Arrangement.spacedBy(13.dp)) {
+        Balanced(t("teacher.setup"), if (wide) Type.wideTitle else Type.title)
+        Balanced(t("teacher.setup.text"), Type.body, palette.second)
+        Button(t("teacher.setup.start"), Modifier.padding(vertical = 4.dp), Look.gold) { setup() }
+        Balanced(t("teacher.adults"), Type.compact, palette.second)
     } }
+    val desk = Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(palette.indigo.fill)
+    if (wide) Row(desk.heightIn(min = minOf(520f, LocalSpace.current.height * .8f).dp).padding(44.dp, 24.dp), Arrangement.spacedBy(32.dp), Alignment.CenterVertically) { words(Modifier.weight(1.2f)); Box(Modifier.weight(1f), Alignment.Center) { Avatar(minOf(300f, LocalSpace.current.height * .55f).dp, { "happy" }) } }
+    else Column(desk.padding(22.dp, 24.dp), Arrangement.spacedBy(20.dp)) { Avatar(if (LocalSpace.current.height < 680) 130.dp else 190.dp, { "happy" }); words(Modifier) }
+}
+
+@Composable
+private fun Home() {
+    val scope = rememberCoroutineScope()
+    val wide = wide()
+    val inside = LocalSpace.current.width.dp - gutter() * 2 - if (wide) 96.dp else 0.dp
+    fun chat(text: String = "") { if (Teacher.call != null) { if (text.isNotEmpty()) Teacher.write(text); Nav.go(Route.Call); return }; Teacher.fresh(); Nav.go(Route.Chat); if (text.isNotEmpty()) Teacher.ask(text) }
+    val chats = Teacher.chats
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
+        item("title") { Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) { Title(t("nav.teacher"), Modifier.weight(1f)); IconButton("settings", t("teacher.options"), Modifier.offset(8.dp)) { options() } } }
+        item("talk") {
+            val talk: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { m, w -> Box(m.clip(RoundedCornerShape(26.dp)).background(palette.indigo.fill)) {
+                Avatar(minOf(w * .44f, 176.dp), { "idle" }, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
+                Balanced(t("teacher.hello"), Type.lead.copy(fontSize = if (wide) 24.sp else 19.5.sp, lineHeight = if (wide) 33.sp else 27.5.sp), modifier = Modifier.padding(18.dp, 17.dp).width(w * .56f))
+                Row(Modifier.align(Alignment.BottomStart).padding(16.dp), Arrangement.spacedBy(10.dp)) { Disc("phone", label = t(if (Teacher.call != null) "call.back" else "teacher.call")) { scope.launch { call(true) } }; Disc("chat", label = t("teacher.new"), main = false) { chat() } }
+            } }
+            val starts: @Composable RowScope.(androidx.compose.ui.unit.Dp) -> Unit = { w ->
+                listOf("c-water" to palette.rose, "growing-" + State.app to palette.leaf, "c-parts" to palette.blue).forEachIndexed { i, (picture, tone) -> Way(picture, t("teacher.do${i + 1}"), tone, w, Modifier.weight(1f), named = true) { chat(t("teacher.ask${i + 1}")) } }
+            }
+            if (inside >= 860.dp) Row(Modifier.height(232.dp), Arrangement.spacedBy(10.dp)) { val w = (inside - 30.dp) / 5.1f; talk(Modifier.weight(2.1f).fillMaxHeight(), w * 2.1f); starts(w) }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { talk(Modifier.fillMaxWidth().height(194.dp), inside); Row(Modifier.height(if (wide) 170.dp else 134.dp), Arrangement.spacedBy(8.dp)) { starts((inside - 16.dp) / 3) } }
+        }
+        if (chats.isNotEmpty()) {
+            item("chats") { Head(t("teacher.chats"), Modifier.padding(top = 28.dp, bottom = 12.dp)) }
+            items(chats.chunked(if (inside >= 640.dp) 2 else 1), { it[0].id }) { row -> Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+                for (c in row) ChatRow(c, Modifier.weight(1f))
+                if (row.size == 1 && inside >= 640.dp) Spacer(Modifier.weight(1f))
+            } }
+        }
+    }
+}
+
+@Composable
+private fun ChatRow(c: Chat, modifier: Modifier) = Row(modifier.press { if (Teacher.call != null) Nav.go(Route.Call) else { Teacher.openChat(c.id); Nav.go(Route.Chat) } }.clip(RoundedCornerShape(20.dp)).background(palette.surface).heightIn(min = 68.dp).padding(12.dp, 11.dp, 16.dp, 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(palette.indigo.fill), Alignment.Center) { Icon(if (c.spoken) "phone" else "chat", palette.indigo.ink, 20.dp) }
+    Column(Modifier.weight(1f)) { Text(c.title, Type.name, lines = 1); if (c.last.isNotEmpty()) Text(c.last, Type.compact, palette.second, lines = 1) }
+}
+
+private fun dropChat() = Overlay.show(t("teacher.chat.delete")) { close ->
+    Lead(Teacher.titleOf())
+    Answers { Button(t("delete"), look = Look.danger) { close(); Teacher.clear(); Nav.leave(Route.Teacher) }; Button(t("cancel"), onClick = close) }
 }
 
 private fun setup() = Overlay.show(t("teacher.setup.start")) { close ->
@@ -75,7 +120,7 @@ private fun setup() = Overlay.show(t("teacher.setup.start")) { close ->
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf("") }
     Step(1, t("teacher.step1")) { Button(t("teacher.step1.open"), icon = "link") { runCatching { uri.openUri(KEYS) } } }
-    Step(2, t("teacher.step2")) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Mock("plus", "Create API key"); Icon("next", palette.second, 18.dp); Mock("copy", "Copy") } }
+    Step(2, t("teacher.step2")) { @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Mock("plus", "Create API key"); Icon("next", palette.second, 18.dp); Mock("copy", "Copy") } }
     Step(3, t("teacher.step3")) {
         Field(null, key, name = t("teacher.key"), hint = t("teacher.key"), hide = true, options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { key = it; wrong = "" }
         if (wrong.isNotEmpty()) Text(t("teacher.error.$wrong"), Type.small, palette.accent)
@@ -89,11 +134,11 @@ private fun setup() = Overlay.show(t("teacher.setup.start")) { close ->
 }
 @Composable
 private fun Step(n: Int, text: String, content: @Composable ColumnScope.() -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(palette.recognition.fill), Alignment.Center) { Text(number(n), Type.name, palette.recognition.ink) }
-    Column(Modifier.weight(1f).padding(top = 7.dp), Arrangement.spacedBy(12.dp)) { Text(text); content() }
+    Box(Modifier.size(34.dp).clip(CircleShape).background(palette.recognition.fill), Alignment.Center) { Text(number(n), Type.label, palette.recognition.ink) }
+    Column(Modifier.weight(1f).padding(top = 5.dp), Arrangement.spacedBy(12.dp)) { Balanced(text); content() }
 }
 @Composable
-private fun Mock(icon: String, text: String) = Row(Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, palette.indigo.ink, 18.dp); Text(text, Type.small, palette.indigo.ink) }
+private fun Mock(icon: String, text: String) = Row(Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, palette.indigo.ink, 18.dp); Text(text, Type.small, palette.indigo.ink, lines = 1) }
 
 private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.stopPreview(); Teacher.clearPreviewError() }) { close ->
     val uri = LocalUriHandler.current
@@ -101,21 +146,20 @@ private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.s
     val used = Teacher.used
     val activeVoice = Teacher.voices.find { it.id == State.voice } ?: Teacher.voices.firstOrNull()
     val activeModel = Teacher.models.find { it.id == State.model } ?: Teacher.models.firstOrNull()
-    @Composable fun row(name: String, content: @Composable () -> Unit) = @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Text(name, Type.name, modifier = Modifier.padding(end = 20.dp)); content() }
+    @Composable fun row(name: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Text(name, Type.label); content() }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         row(t("teacher.voice")) { Segments(Teacher.voices.map { it.id to t(it.label) }, State.voice) { State.voice = it; Teacher.stopPreview(); Teacher.clearPreviewError() } }
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            activeVoice?.let { Text("${t(it.about)} ${t("teacher.voice.next")}", Type.compact, palette.third, Modifier.widthIn(max = 420.dp)) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            activeVoice?.let { Text("${t(it.about)} ${t("teacher.voice.next")}", Type.compact, palette.third, Modifier.weight(1f)) }
             val status = Teacher.previewStatus
             val busy = status != "idle"
             val listenLabel = t(when (status) { "playing" -> "teacher.voice.stop"; "loading" -> "teacher.voice.loading"; else -> "teacher.voice.listen" })
-            Button(listenLabel, look = Look.voice, icon = if (busy) "stop" else "speaker") { if (busy) Teacher.stopPreview() else Teacher.previewVoice(State.voice) }
+            IconButton(if (busy) "stop" else "speaker", listenLabel, Modifier.clip(CircleShape).background(palette.voice.fill), tint = palette.voice.ink) { if (busy) Teacher.stopPreview() else Teacher.previewVoice(State.voice) }
         }
         if (Teacher.previewError.isNotEmpty()) Text(t("teacher.error.${Teacher.previewError}"), Type.small, palette.accent)
     }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-        row(t("teacher.model")) { Segments(Teacher.models.map { it.id to t(it.label) }, State.model) { State.model = it } }
+        row(t("teacher.model")) { Segments(Teacher.models.map { it.id to t(it.label) }, State.model, Modifier.fillMaxWidth(), even = true) { State.model = it } }
         activeModel?.let { Text("${t(it.about)} ${t("teacher.model.next")}", Type.compact, palette.third) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,17 +175,18 @@ private fun options() = Overlay.show(t("teacher.options"), onClose = { Teacher.s
         }
         val at = Calendar.getInstance().apply { timeInMillis = used.optLong("next") }
         Text(t("teacher.used.next", "time" to Teacher.clock(at[Calendar.HOUR_OF_DAY] * 60 + at[Calendar.MINUTE])), Type.compact, palette.third)
-        MenuRow("link", t("teacher.limits")) { runCatching { uri.openUri(LIMITS) } }
+        Button(t("teacher.limits"), icon = "link") { runCatching { uri.openUri(LIMITS) } }
     }
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(t("teacher.new")) { Teacher.clear(); close() }
         Button(t("teacher.key.remove"), look = Look.quiet) { Teacher.forget(); close(); Overlay.say(t("teacher.key.removed")) }
     }
 }
 
+/** One conversation with Habre, on a screen of its own, without tabs. */
 @Composable
-private fun Chat() {
+fun ChatScreen() {
+    if (!Teacher.ready) { LaunchedEffect(Unit) { Nav.leave(Route.Teacher) }; return }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val list = rememberLazyListState()
@@ -150,38 +195,34 @@ private fun Chat() {
     var turn by remember { mutableIntStateOf(0) }
     val all = Teacher.thread
     val answer = Teacher.answer
-    val bars = WindowInsets.safeDrawing.asPaddingValues()
     val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     val reduced = LocalReducedMotion.current
+    val side = gutter()
     LaunchedEffect(all.size, answer?.reply?.text?.length?.div(40), answer?.reply?.board, answer == null) { if (all.isNotEmpty()) list.motionScrollToItem(all.size, reduced, 0) }
-    suspend fun call() { if (!Ask.allow(android.Manifest.permission.RECORD_AUDIO)) { Overlay.say(t("mic.denied")); return }; if (Teacher.startCall()) Nav.go(Route.Call) }
-    Column(Modifier.fillMaxSize().padding(horizontal = gutter()).padding(top = bars.calculateTopPadding() + if (wide()) 28.dp else 12.dp, bottom = bars.calculateBottomPadding() + Dock.high + if (wide() || typing) 8.dp else 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Title(t("teacher.name"), Modifier.weight(1f))
-            if (Teacher.call == null) Button(t("teacher.call"), look = Look.voice, icon = "phone") { scope.launch { call() } }
-            IconButton("settings", t("teacher.options")) { options() }
-        }
-        if (all.isEmpty()) LazyColumn(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { item {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(if (typing || LocalSpace.current.height < 680) 110.dp else 190.dp, { "idle" })
-                Text(t("teacher.hello"), Type.head.copy(textAlign = TextAlign.Center))
-                Text(t("teacher.hello.text"), Type.body.copy(textAlign = TextAlign.Center), palette.second)
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (n in 1..3) Box(Modifier.press { Teacher.ask(t("teacher.ask$n")) }.clip(RoundedCornerShape(12.dp)).background(palette.surface).heightIn(min = 44.dp).padding(16.dp, 10.dp), Alignment.Center) { Text(t("teacher.ask$n"), Type.small) } }
+    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = 780.dp).fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = side - 10.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+            IconButton("back", t("back")) { Nav.leave(Route.Teacher) }
+            Text(t("teacher.name"), Type.name, modifier = Modifier.weight(1f).padding(start = 4.dp), lines = 1)
+            if (Teacher.call == null) {
+                if (all.isNotEmpty()) IconButton("trash", t("teacher.chat.delete")) { dropChat() }
+                IconButton("phone", t("teacher.call"), Modifier.clip(CircleShape).background(palette.voice.fill), tint = palette.voice.ink) { scope.launch { call(false) } }
             }
-        } } else LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(), list, PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            items(all.toList(), { System.identityHashCode(it) }) { Said(it, answer?.takeIf { a -> a.reply === it }) }
-            item("end") { if (answer != null) Avatar(72.dp) else Spacer(Modifier.height(1.dp)) }
         }
-        if (Teacher.call != null) Box(Modifier.padding(vertical = 12.dp)) { Button(t("call.back"), look = Look.voice, icon = "phone") { Nav.go(Route.Call) } }
-        else Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+        if (all.isEmpty()) Column(Modifier.weight(1f).padding(horizontal = side), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Avatar(if (typing || LocalSpace.current.height < 560) 84.dp else 124.dp, { "idle" })
+            Balanced(t("teacher.hello"), Type.head.copy(textAlign = TextAlign.Center))
+        } else LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(), list, PaddingValues(side, 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            items(all.toList(), { System.identityHashCode(it) }) { Said(it, answer?.takeIf { a -> a.reply === it }) }
+            item("end") { if (answer != null) Avatar(48.dp) else Spacer(Modifier.height(1.dp)) }
+        }
+        if (Teacher.call != null) Box(Modifier.padding(vertical = 14.dp)) { Button(t("call.back"), look = Look.voice, icon = "phone") { Nav.go(Route.Call) } }
+        else Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = side - 4.dp).padding(top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
             if (photo.isNotEmpty()) Shown(photo) { photo = "" }
             val send = { if (answer != null) answer.stop() else if (text.isNotBlank() || photo.isNotEmpty()) { val words = text; val p = photo; text = ""; photo = ""; turn++; Teacher.ask(words, p) } }
-            key(turn) { Writing("", t("teacher.write"), low = true, before = {
+            val some = answer != null || text.isNotBlank() || photo.isNotEmpty()
+            key(turn) { Writing("", t("teacher.write"), kind = Room.pill, before = {
                 IconButton("camera", t("teacher.photo")) { scope.launch { Ask.picture()?.let { uri -> try { photo = withContext(Dispatchers.IO) { Hand.jpeg(Bring.look(context, uri), 1600) } } catch (_: Exception) { Overlay.say(t("bring.bad")) } } } }
-            }, after = {
-                IconButton(if (answer != null) "stop" else "send", t(if (answer != null) "teacher.stop" else "teacher.send"), Modifier.graphicsLayer { alpha = if (answer != null || text.isNotBlank() || photo.isNotEmpty()) 1f else .45f }, look = Look.gold) { send() }
-            }) { text = it } }
+            }, after = if (!some) null else ({ IconButton(if (answer != null) "stop" else "send", t(if (answer != null) "teacher.stop" else "teacher.send"), look = Look.gold) { send() } })) { text = it } }
         }
     }
 }
@@ -196,7 +237,7 @@ private class Run(val kind: String, val n: String, val runs: List<Pair<String, B
 private fun Said(m: Message, now: Teacher.Answer?) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    if (m.who == "me") Row(Modifier.fillMaxWidth(), Arrangement.End) { Row(Modifier.padding(start = 48.dp).clip(RoundedCornerShape(22.dp)).background(palette.surface).padding(18.dp, 12.dp), Arrangement.spacedBy(10.dp)) { if (m.photo) Icon("image", palette.second); Text(m.text) } }
+    if (m.who == "me") Row(Modifier.fillMaxWidth(), Arrangement.End) { Row(Modifier.padding(start = 48.dp).clip(RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp)).background(palette.indigo.fill).padding(15.dp, 9.dp), Arrangement.spacedBy(10.dp)) { if (m.photo) Icon("image", palette.second); Text(m.text) } }
     else Column(Modifier.widthIn(max = 672.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         var blocks by remember { mutableStateOf(emptyList<Run>()) }
         LaunchedEffect(m.text) { blocks = (Tools.ask("marks", m.text) as JSONArray).objects().map { b -> Run(b.getString("kind"), b.optString("n"), b.getJSONArray("runs").objects().map { it.getString("t") to it.optBoolean("b") }) } }
@@ -204,7 +245,7 @@ private fun Said(m: Message, now: Teacher.Answer?) {
             val text = buildAnnotatedString { for ((s, bold) in b.runs) if (bold) withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(s) } else append(s) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (b.kind == "li") Text(if (b.n.isEmpty()) "–" else number(b.n.toInt()) + ".", color = palette.third)
-                androidx.compose.foundation.text.BasicText(text, Modifier.weight(1f, false), Type.body.copy(lineHeight = 29.sp, color = palette.ink))
+                androidx.compose.foundation.text.BasicText(text, Modifier.weight(1f, false), Type.body.copy(lineHeight = 25.sp, color = palette.ink))
             }
         }
         if (m.error.isNotEmpty()) Text(t("teacher.error.${m.error}"), color = palette.accent)

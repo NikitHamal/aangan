@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -66,9 +68,9 @@ import org.json.JSONObject
 fun Text(text: String, style: TextStyle = Type.body, color: Color = palette.ink, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
     BasicText(text, modifier, style.copy(color = color), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
-@Composable fun Title(text: String, modifier: Modifier = Modifier) = Text(text, if (wide()) Type.wideTitle else Type.title, modifier = modifier.semantics { heading() })
-@Composable fun Head(text: String, modifier: Modifier = Modifier) = Text(text, Type.head, modifier = modifier.semantics { heading() })
-@Composable fun Lead(text: String, modifier: Modifier = Modifier) = Text(text, Type.body, palette.second, modifier.widthIn(max = 640.dp))
+@Composable fun Title(text: String, modifier: Modifier = Modifier) = Balanced(text, if (wide()) Type.wideTitle else Type.title, modifier = modifier.semantics { heading() })
+@Composable fun Head(text: String, modifier: Modifier = Modifier) = Balanced(text, Type.head, modifier = modifier.semantics { heading() })
+@Composable fun Lead(text: String, modifier: Modifier = Modifier) = Balanced(text, Type.body, palette.second, modifier.widthIn(max = 640.dp))
 
 /** The space there is for the app, measured once at its root. */
 val LocalSpace = compositionLocalOf { Size(390f, 800f) }
@@ -119,46 +121,50 @@ enum class Look { plain, gold, quiet, danger, voice, bare }
 fun Button(text: String, modifier: Modifier = Modifier, look: Look = Look.plain, icon: String? = null, enabled: Boolean = true, side: Dp = if (look == Look.quiet) 12.dp else 20.dp, onClick: () -> Unit) {
     val p = palette
     val (fill, ink) = when (look) { Look.plain -> p.surface2 to p.ink; Look.gold -> Action to Color.White; Look.quiet -> Color.Transparent to p.second; Look.danger -> p.accent to p.ground; Look.voice -> p.voice.fill to p.voice.ink; Look.bare -> p.ground to p.ink }
-    val shape = RoundedCornerShape(if (look == Look.voice) 24.dp else 12.dp)
     Row(
-        modifier.press(enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.clip(shape).background(fill).then(if (look == Look.gold) Modifier.border(1.5.dp, Gold, shape) else Modifier).heightIn(min = 48.dp).padding(horizontal = side, vertical = 10.dp),
-        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-    ) { icon?.let { Icon(it, ink) }; Text(text, Type.name, ink) }
+        modifier.press(enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.clip(CircleShape).background(fill).then(if (look == Look.gold) Modifier.border(1.dp, Gold, CircleShape) else Modifier).heightIn(min = 46.dp).padding(horizontal = side, vertical = 9.dp),
+        Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) { icon?.let { Icon(it, ink, 20.dp) }; Balanced(text, Type.name, ink) }
 }
 
 @Composable
 fun IconButton(icon: String, label: String, modifier: Modifier = Modifier, size: Dp = 44.dp, look: Look? = null, tint: Color? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(size / 2)
     Box(
-        modifier.press(onClick = onClick).size(size).clip(shape).background(when (look) { Look.gold -> Action; Look.plain -> palette.surface2; else -> Color.Transparent }).then(if (look == Look.gold) Modifier.border(1.5.dp, Gold, shape) else Modifier).semantics { contentDescription = label },
+        modifier.press(onClick = onClick).size(size).clip(shape).background(when (look) { Look.gold -> Action; Look.plain -> palette.surface2; else -> Color.Transparent }).then(if (look == Look.gold) Modifier.border(1.dp, Gold, shape) else Modifier).semantics { contentDescription = label },
         Alignment.Center,
     ) { Icon(icon, tint ?: if (look == Look.gold) Color.White else palette.ink) }
 }
 
-/** One choice out of a few. The chosen one is filled and rounder. */
+/** One choice out of a few, side by side. The chosen one is filled. With even they share the whole width, as long as every name has room. */
 @Composable
-fun <T> Segments(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) = Row(
-    modifier.clip(RoundedCornerShape(16.dp)).background(palette.surface).horizontalScroll(rememberScrollState()).padding(4.dp).selectableGroup(), Arrangement.spacedBy(4.dp),
-) { for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.ink, palette.ground, Color.Transparent, Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp)) { ink -> Text(name, if (value == chosen) Type.label else Type.small, ink, lines = 1) } }
+fun <T> Segments(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, even: Boolean = false, onPick: (T) -> Unit) = Row(
+    modifier.clip(CircleShape).border(1.dp, palette.line, CircleShape).then(if (even) Modifier else Modifier.horizontalScroll(rememberScrollState())).padding(3.dp).selectableGroup(), Arrangement.spacedBy(2.dp),
+) { for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.ink, palette.ground, Color.Transparent, (if (even) Modifier.weight(1f) else Modifier.widthIn(min = 52.dp)).heightIn(min = 44.dp), if (even) 4.dp else 15.dp) { ink -> Text(name, Type.label, ink, lines = 1) } }
 
 @Composable
-fun <T> Chips(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, pad: Dp = gutter(), onPick: (T) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad).selectableGroup(), Arrangement.spacedBy(8.dp)) { ChipItems(options, chosen, onPick) }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun <T> ChipFlow(options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) = FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { ChipItems(options, chosen, onPick) }
-
-@Composable
-private fun <T> ChipItems(options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) {
-    for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.recognition.fill, palette.recognition.ink, palette.surface, Modifier.heightIn(min = 44.dp), 16.dp) { ink -> Text(name, if (value == chosen) Type.label else Type.small, ink, lines = 1) }
+fun <T> Chips(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, pad: Dp = gutter(), onPick: (T) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad).selectableGroup(), Arrangement.spacedBy(6.dp)) {
+    for ((value, name) in options) Chosen(value == chosen, { onPick(value) }, palette.ink, palette.ground, palette.surface, Modifier.heightIn(min = 44.dp), 16.dp) { ink -> Text(name, Type.label, ink, lines = 1) }
 }
 
 @Composable
 fun Chosen(on: Boolean, onPick: () -> Unit, fill: Color, ink: Color, rest: Color, modifier: Modifier = Modifier, side: Dp = 14.dp, label: String? = null, content: @Composable (Color) -> Unit) {
-    val corner by motionDpAsState(if (on) 28.dp else 8.dp, open(350))
     val back by motionColorAsState(if (on) fill else rest, tween(160))
-    val front by motionColorAsState(if (on) ink else if (rest == Color.Transparent) palette.second else palette.ink, tween(160))
-    Box(modifier.clip(RoundedCornerShape(corner)).background(back).selectable(on, role = Role.RadioButton, onClick = onPick).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier).padding(horizontal = side), Alignment.Center) { content(front) }
+    val front by motionColorAsState(if (on) ink else palette.ink, tween(160))
+    Box(modifier.clip(CircleShape).background(back).selectable(on, role = Role.RadioButton, onClick = onPick).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier).padding(horizontal = side), Alignment.Center) { content(front) }
+}
+
+/** Things to do, as joined tiles: a sign with its name under it. With bare the signs stand alone and the names are for screen readers. */
+class Deed(val icon: String, val name: String, val danger: Boolean = false, val run: () -> Unit)
+@Composable
+fun Tiles(all: List<Deed>, bare: Boolean = false) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)), Arrangement.spacedBy(4.dp)) {
+    for (pair in all.chunked(if (bare) 4 else 2)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(4.dp)) {
+        for (x in pair) {
+            val tile = Modifier.weight(1f).fillMaxHeight().press(onClick = x.run).clip(RoundedCornerShape(8.dp)).background(if (x.danger) palette.rose.fill else palette.surface)
+            if (bare) Box(tile.heightIn(min = 60.dp).semantics { contentDescription = x.name }, Alignment.Center) { Icon(x.icon) }
+            else Column(tile.heightIn(min = 84.dp).padding(16.dp, 13.dp), Arrangement.SpaceBetween) { Icon(x.icon, size = 22.dp); Spacer(Modifier.height(10.dp)); Balanced(x.name, Type.label) }
+        }
+    }
 }
 
 @Composable
@@ -170,26 +176,26 @@ fun Meter(part: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, corner:
 
 @Composable
 fun Field(label: String?, value: String, modifier: Modifier = Modifier, single: Boolean = true, style: TextStyle = Type.body, options: KeyboardOptions = KeyboardOptions.Default, name: String? = label, hint: String = "", hide: Boolean = false, onChange: (String) -> Unit) = Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-    label?.let { Text(it, Type.name) }
+    label?.let { Text(it, Type.label) }
     val source = remember { MutableInteractionSource() }
-    BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier), textStyle = style.copy(color = palette.ink), singleLine = single, keyboardOptions = options, visualTransformation = if (hide) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, cursorBrush = SolidColor(palette.accent), interactionSource = source) { inner -> Boxed(source, single) { if (value.isEmpty()) Text(hint, style, palette.third); inner() } }
+    BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier), textStyle = style.copy(color = palette.ink), singleLine = single, keyboardOptions = options, visualTransformation = if (hide) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, cursorBrush = SolidColor(palette.accent), interactionSource = source) { inner -> Boxed(source, single) { if (value.isEmpty()) Text(hint, style, palette.third, lines = 1); inner() } }
 }
 
 @Composable
 fun Boxed(source: MutableInteractionSource, single: Boolean, least: Dp = if (single) 52.dp else 112.dp, content: @Composable () -> Unit) {
     var focus by remember { mutableStateOf(false) }
     LaunchedEffect(source) { source.interactions.collect { if (it is androidx.compose.foundation.interaction.FocusInteraction) focus = it is androidx.compose.foundation.interaction.FocusInteraction.Focus } }
-    Box(Modifier.fillMaxWidth().border(1.5.dp, if (focus) palette.ink else palette.line, RoundedCornerShape(12.dp)).heightIn(min = least).padding(16.dp, 12.dp), if (single) Alignment.CenterStart else Alignment.TopStart) { content() }
+    Box(Modifier.fillMaxWidth().border(1.dp, if (focus) palette.ink else palette.line, RoundedCornerShape(if (single) 26.dp else 18.dp)).heightIn(min = least).padding(if (single) 20.dp else 16.dp, 12.dp), if (single) Alignment.CenterStart else Alignment.TopStart) { content() }
 }
 
 // Messages and sheets, shown above whatever screen is open
-class Sheet(val title: String, val onClose: () -> Unit, val content: @Composable (close: () -> Unit) -> Unit)
+class Sheet(val title: String, /** A word that was tapped stands large, with its sound beside it. */ val big: Boolean, val side: (@Composable () -> Unit)?, val onClose: () -> Unit, val content: @Composable (close: () -> Unit) -> Unit)
 object Overlay {
     var note by mutableStateOf<String?>(null)
     /** A sheet may ask for something in a sheet of its own. When that closes, the one below is there again. */
     private val sheets = mutableStateListOf<Sheet>()
     val sheet get() = sheets.lastOrNull()
-    fun show(title: String, onClose: () -> Unit = {}, content: @Composable (close: () -> Unit) -> Unit) = Sheet(title, onClose, content).also { sheets += it }
+    fun show(title: String, onClose: () -> Unit = {}, big: Boolean = false, side: (@Composable () -> Unit)? = null, content: @Composable (close: () -> Unit) -> Unit) = Sheet(title, big, side, onClose, content).also { sheets += it }
     fun say(text: String) { note = text }
     fun close(which: Sheet? = sheet) { if (which != null && sheets.remove(which)) which.onClose() }
     fun clear() { while (sheet != null) close() }
@@ -210,9 +216,9 @@ fun OverlayHost(bottom: Dp) = Box(Modifier.fillMaxSize()) {
             Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).graphicsLayer { alpha = if (wide) at else 1f; translationY = (1 - at) * (if (wide) 40.dp.toPx() else size.height) }
                 .padding(top = 48.dp).widthIn(max = 680.dp).fillMaxWidth().clip(if (wide) RoundedCornerShape(26.dp) else RoundedCornerShape(26.dp, 26.dp)).background(palette.ground).pointerInput(Unit) { detectTapGestures {} }
                 .verticalScroll(rememberScrollState()).then(if (wide) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))).padding(if (wide) 24.dp else 16.dp, 20.dp),
-            Arrangement.spacedBy(20.dp),
+            Arrangement.spacedBy(16.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Head(sheet.title, Modifier.weight(1f).padding(top = 4.dp)); IconButton("close", t("close")) { Overlay.close() } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { val big = sheet.big; Box(Modifier.weight(1f).padding(top = if (big) 0.dp else 8.dp)) { if (big) Text(sheet.title, Type.title.copy(fontSize = 32.sp, lineHeight = 44.sp), modifier = Modifier.semantics { heading() }) else Head(sheet.title) }; sheet.side?.invoke(); IconButton("close", t("close")) { Overlay.close() } }
             key(sheet) { sheet.content { Overlay.close(sheet) } }
         }
     }
@@ -220,7 +226,7 @@ fun OverlayHost(bottom: Dp) = Box(Modifier.fillMaxSize()) {
         val isReduced by rememberUpdatedState(reduced)
         val rise = remember(text) { Animatable(if (reduced) 1f else 0f) }
         LaunchedEffect(text) { rise.snapOrAnimateTo(1f, isReduced, open(350)); delay(4600); if (Overlay.note == text) Overlay.note = null }
-        Text(text, Type.body, palette.ground, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = bottom).graphicsLayer { val v = if (reduced) 1f else rise.value; alpha = v; translationY = (1 - v) * 60 }.widthIn(max = 540.dp).clip(RoundedCornerShape(18.dp)).background(palette.ink).padding(20.dp, 14.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        Balanced(text, Type.small, palette.ground, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = bottom).graphicsLayer { val v = if (reduced) 1f else rise.value; alpha = v; translationY = (1 - v) * 60 }.widthIn(max = 540.dp).clip(RoundedCornerShape(22.dp)).background(palette.ink).padding(20.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
@@ -238,7 +244,7 @@ fun Modifier.arrive(order: Int, key: Any? = Unit): Modifier {
 object Pictures {
     private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
     fun peek(key: String): ImageBitmap? = cache.get(key)
-    fun clear() = cache.evictAll()
+    fun clear() { cache.evictAll(); Plates.clear() }
     fun decode(data: ByteArray, wide: Int): ImageBitmap? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, o)

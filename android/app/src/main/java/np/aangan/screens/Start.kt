@@ -1,129 +1,59 @@
 package np.aangan.screens
 
-import android.content.Context
-import android.graphics.BitmapFactory
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import np.aangan.Nav
 import np.aangan.Route
-import np.aangan.core.*
+import np.aangan.core.State
+import np.aangan.core.t
 import np.aangan.ui.*
-import org.json.JSONObject
 
-private fun sample(context: Context) = JSONObject(context.assets.open("sample.json").use { it.reader().readText() })
-private suspend fun openSample(context: Context) {
-    val o = sample(context)
-    val doc = Docs.list.find { it.sample } ?: Docs.add(o.getString("title"), "scan", listOf(Page(o.getInt("w"), o.getInt("h"), true, o.getJSONArray("paras").objects().map(Docs::para))), pictures = listOf(context.assets.open("sample.jpg").use { it.readBytes() }), sample = true)
-    State.ready = true
-    Nav.go(Route.Pages); Nav.go(Route.Read(doc.id))
-}
-
-/** Getting started: one printed page, and what Aangan does with it. */
+/** The first start, on one screen: the yard that gives the app its name, what it does, the language, and in. Nothing is asked for or downloaded here; that waits until it is needed. */
 @Composable
 fun StartScreen() {
-    var at by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    BackHandler(at > 0) { at-- }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(gutter(), 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(t("app"), Type.head.copy(fontWeight = FontWeight.Medium))
-            Segments(listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
-        }
-        Stage(at, Modifier.weight(1f).fillMaxWidth())
-        MotionContent(at, Modifier.fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(tween(200, 120)), fadeOut(tween(120))) }) { step ->
-            Column(Modifier.fillMaxWidth().padding(gutter(), 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().heightIn(min = 144.dp), Arrangement.spacedBy(18.dp)) {
-                    val name = listOf("hello", "two", "four")[step]
-                    Title(t("$name.title"), Modifier.arrive(0))
-                    if (step < 2) Lead(t("$name.text"), Modifier.arrive(2)) else Button(t("four.sample"), Modifier.arrive(2), Look.gold) { scope.launch { openSample(context) } }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(gutter(), 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(if (LocalSpace.current.width < 360) .4f else 1f)) { if (at > 0) IconButton("back", t("back"), size = 52.dp) { at-- } }
-            Dots(3, at)
-            Box(Modifier.weight(1f), Alignment.CenterEnd) { Button(t(when (at) { 0 -> "hello.start"; 2 -> "four.own"; else -> "next" }), Modifier.widthIn(min = 112.dp), if (at == 2) Look.plain else Look.gold, side = if (LocalSpace.current.width < 360) 8.dp else 14.dp) { if (at < 2) at++ else { State.ready = true; Nav.go(Route.Pages) } } }
-        }
+    val space = LocalSpace.current
+    if (space.width > space.height && space.width >= 560) Row(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(16.dp)) {
+        Yard(Modifier.weight(1.15f).fillMaxHeight())
+        Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Welcome(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = gutter(), vertical = 8.dp).widthIn(max = 400.dp)) }
+    } else Column(Modifier.fillMaxSize().padding(10.dp, 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Yard(Modifier.weight(1f).fillMaxWidth())
+        Welcome(Modifier.widthIn(max = 460.dp).padding(start = 10.dp, end = 10.dp, top = if (space.height < 640) 16.dp else 24.dp, bottom = 10.dp))
     }
 }
 
-/** The page is read from top to bottom, its first lines are spoken, and then they stand beside their English. */
+/** The picture comes up from the ground, and then the sun of the logo rises. */
 @Composable
-private fun Stage(at: Int, modifier: Modifier) {
-    val context = LocalContext.current
-    val page = remember { sample(context) }
-    val picture = remember { runCatching { context.assets.open("sample.jpg").use { BitmapFactory.decodeStream(it).asImageBitmap() } }.getOrNull() }
-    val w = page.getInt("w").toFloat()
-    val h = page.getInt("h").toFloat()
-    val lines = remember { page.getJSONArray("lines").let { a -> List(a.length()) { i -> a.getJSONArray(i).let { b -> FloatArray(4) { b.getDouble(it).toFloat() } } } } }
-    val low = LocalSpace.current.height < 640
-    val first = remember { page.getJSONArray("paras").getJSONObject(1) }
-    fun part(s: String, end: Char) = if (low) s.substringBefore(end) + end else s   // the first sentence is enough for a low screen
-    val words = remember { part(first.getString("t"), '।').split(' ') }
+private fun Yard(modifier: Modifier) {
     val reduced = LocalReducedMotion.current
-    val beam = remember { Animatable(if (reduced) 1f else 0f) }
-    var said by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(at, reduced) {
-        said = -1
-        if (at != 0 || reduced) { beam.snapTo(1f); return@LaunchedEffect }
-        beam.snapTo(0f)
-        launch { beam.animateTo(1f, tween(2200, easing = LinearEasing)) }
-        delay(1200)
-        for (i in words.indices) { said = i; delay(220) }
-        said = -1
+    val come = remember { Animatable(if (reduced) 1f else 0f) }
+    val sun = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(reduced) { come.snapOrAnimateTo(1f, reduced, tween(900, easing = Ease)) }
+    LaunchedEffect(reduced) { if (!reduced) delay(450); sun.snapOrAnimateTo(1f, reduced, tween(900, easing = Ease)) }
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(28.dp)).background(palette.blue.fill)) {
+        val wide = minOf(maxWidth, (maxHeight - 40.dp) * (720 / 688f))
+        Plate("yard-tall", wide, Modifier.align(Alignment.BottomCenter).graphicsLayer { val v = come.value; alpha = v; translationY = (1 - v) * 56.dp.toPx() })
+        Row(Modifier.padding(18.dp, 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Logo(32.dp, rise = { sun.value }); Text(t("app"), Type.name.copy(fontSize = 19.sp, lineHeight = 28.sp)) }
     }
-    val wide = wide()
-    BoxWithConstraints(modifier.padding(gutter(), 8.dp), Alignment.Center) {
-        val tall = minOf(maxHeight, 560.dp)
-        val paper = if (wide) tall * (w / h) else minOf(if (at == 2) maxWidth * .7f else maxWidth * .42f, tall * (w / h))
-        Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 48.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            val red = palette.accent
-            Box(Modifier.width(paper).aspectRatio(w / h).clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, palette.line, RoundedCornerShape(14.dp)).drawWithContent {
-                drawContent()
-                val k = size.width / w
-                for (b in lines) { val part = ((beam.value * (h + 160) - b[1]) / 160f).coerceIn(0f, 1f); if (part > 0) drawRoundRect(Lit, Offset(b[0] * k, b[1] * k), Size(b[2] * k * part, b[3] * k), CornerRadius(4.dp.toPx())) }
-                if (beam.value < 1f) drawRect(red, Offset(0f, beam.value * size.height), Size(size.width, 4.dp.toPx()))
-            }) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
-            if (at < 2) Column(Modifier.widthIn(max = 416.dp).weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
-                val style = Type.body.copy(fontSize = if (wide) 23.sp else if (low) 14.sp else 16.sp, lineHeight = if (wide) 39.sp else if (low) 23.sp else 27.sp, color = palette.ink)
-                val lit = palette.voice.tide
-                BasicText(buildAnnotatedString { words.forEachIndexed { i, x -> if (i == said) withStyle(SpanStyle(background = lit)) { append(x) } else append(x); append(' ') } }, style = style)
-                MotionVisibility(at == 1, enter = fadeIn(open(600)) + expandVertically(open(600)), exit = fadeOut(tween(100))) { Text(part(first.getString("en"), '.'), if (wide) Type.body else if (low) Type.compact else Type.small, palette.indigo.ink, Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(if (wide) 18.dp else 13.dp, if (wide) 16.dp else 11.dp)) }
-            }
-        }
-    }
+}
+
+@Composable
+private fun Welcome(modifier: Modifier) = Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    Balanced(t("hello.title"), Type.title.copy(fontSize = 29.sp, lineHeight = 39.sp), modifier = Modifier.arrive(3))
+    Balanced(t("hello.text"), Type.body, palette.second, Modifier.arrive(5))
+    Spacer(Modifier.height(if (LocalSpace.current.height < 640) 2.dp else 8.dp))
+    Segments(listOf("en" to "English", "ne" to "नेपाली"), State.app, Modifier.fillMaxWidth().arrive(7), even = true) { State.app = it }
+    Button(t("hello.start"), Modifier.fillMaxWidth().heightIn(min = 52.dp).arrive(9), Look.gold) { State.ready = true; Nav.go(Route.Pages) }
 }

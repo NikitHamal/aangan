@@ -25,13 +25,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -50,6 +55,10 @@ class App : Application() {
         Tools.loadSaved(); Words.load()
         MainScope().launch { Docs.load() }
         Tools.warm("mind")
+        // The pictures of the first screen are ready before it asks for them
+        val dark = State.theme == "dark" || State.theme == "auto" && resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val px = resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+        kotlin.concurrent.thread(priority = Thread.MAX_PRIORITY) { if (!State.ready) Plates.get("yard-tall", px, dark) else { Plates.get("b-scan", px * 6 / 10, dark); for (n in listOf("b-file", "b-link", "b-write", "c-water", "c-place", "c-parts")) Plates.get(n, px * 24 / 100, dark) } }
         Hand.load(this); Teacher.say = { Overlay.say(it) }
         MainScope().launch { Teacher.load(this@App) }
         Jobs.changed = { WorkService.follow(this) }
@@ -74,6 +83,7 @@ sealed class Route(val tab: String? = null) {
     data object Pages : Route("pages")
     data object Words : Route("words")
     data object Teacher : Route("teacher")
+    data object Chat : Route()
     data object Call : Route()
     data object Settings : Route("settings")
     data class Read(val id: String, val page: Int? = null) : Route()
@@ -89,6 +99,8 @@ object Nav {
     val now get() = stack.last()
     fun go(r: Route) { Overlay.clear(); if (r.tab != null) { stack.clear(); if (r != Route.Pages) stack += Route.Pages; stack += r } else stack += r }
     fun swap(r: Route) { Overlay.clear(); stack[stack.lastIndex] = r }
+    /** Takes what is on top away, down to a screen that is already below, or puts that screen in its place. */
+    fun leave(to: Route) { Overlay.clear(); val at = stack.lastIndexOf(to); if (at >= 0) while (stack.lastIndex > at) stack.removeAt(stack.lastIndex) else go(to) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 }
 
@@ -176,35 +188,34 @@ fun Shell() = BoxWithConstraints(Modifier.fillMaxSize().background(palette.groun
             ContentTransform(fadeIn(open(420)) + slideInVertically(open(420)) { (rise * density()).toInt() }, fadeOut(tween(120)), sizeTransform = SizeTransform(clip = false))
         }, contentKey = { it }) { route ->
             val sides = WindowInsets.safeDrawing
-            Box(Modifier.fillMaxSize().padding(start = if (route.tab != null && wide) 104.dp else 0.dp).then(if (route is Route.Scan) Modifier else Modifier.windowInsetsPadding(if (route.tab == null) sides else sides.only(WindowInsetsSides.Horizontal)))) {
+            Box(Modifier.fillMaxSize().padding(start = if (route.tab != null && wide) 96.dp else 0.dp).then(if (route is Route.Scan) Modifier else Modifier.windowInsetsPadding(if (route.tab == null) sides else sides.only(WindowInsetsSides.Horizontal)))) {
                 when (route) {
                     Route.Start -> StartScreen(); Route.Pages -> PagesScreen(); Route.Words -> WordsScreen(); Route.Settings -> SettingsScreen()
-                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Write -> WriteScreen(); Route.Practise -> PractiseScreen(); Route.Teacher -> TeacherScreen(); Route.Call -> CallScreen()
+                    is Route.Read -> ReadScreen(route.id, route.page); is Route.Scan -> ScanScreen(route.into); Route.Write -> WriteScreen(); Route.Practise -> PractiseScreen(); Route.Teacher -> TeacherScreen(); Route.Chat -> ChatScreen(); Route.Call -> CallScreen()
                 }
             }
         }
         if (tab != null) {
-            if (wide) Column(Modifier.fillMaxHeight().width(104.dp).background(palette.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).selectableGroup(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { for (r in TABS) Tab(r, tab) }
-            else if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.ground)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(8.dp).selectableGroup(), Arrangement.SpaceAround) { for (r in TABS) Tab(r, tab, Modifier.weight(1f)) }
-            }
+            if (wide) Column(Modifier.fillMaxHeight().width(96.dp).background(palette.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(top = 28.dp).selectableGroup(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) { Logo(36.dp, Modifier.padding(bottom = if (maxHeight < 560.dp) 6.dp else 40.dp)); for (r in TABS) Tab(r, tab) }
+            else if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.surface).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(8.dp, 10.dp).selectableGroup(), Arrangement.SpaceAround) { for (r in TABS) Tab(r, tab, Modifier.weight(1f)) }
         }
-        DockHost(Modifier.align(Alignment.BottomEnd), if (tab != null) (if (wide) 0.dp else 80.dp) else 76.dp)
-        OverlayHost((if (tab != null && !wide) 80.dp else 0.dp) + Dock.high + if (Nav.now == Route.Teacher) 110.dp else 0.dp)
+        DockHost(Modifier.align(Alignment.BottomEnd), if (tab != null) (if (wide) 0.dp else 64.dp) else 76.dp)
+        OverlayHost((if (tab != null && !wide) 64.dp else 0.dp) + Dock.high + if (Nav.now == Route.Chat || Nav.now is Route.Read) 72.dp else 0.dp)
     }
 }
 
 private fun density() = android.content.res.Resources.getSystem().displayMetrics.density
 
+/** On a phone a well-known sign stands alone, and its name is for screen readers. Beside the page there is room for the name. */
 @Composable
 private fun Tab(r: Route, now: String, modifier: Modifier = Modifier) {
     val on = r.tab == now
-    val tone = palette.recognition
-    val corner by motionDpAsState(if (on) 18.dp else 10.dp, open(350))
-    val back by motionColorAsState(if (on) tone.fill else palette.ground, tween(160))
-    Column(modifier.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { if (!on) Nav.go(r) }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(corner)).background(back), Alignment.Center) { Icon(r.tab!!, if (on) tone.ink else palette.second) }
-        Text(t("nav." + r.tab), if (on) Type.compact.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else Type.compact, if (on) palette.ink else palette.second, lines = 1)
+    val name = t("nav." + r.tab)
+    val back by motionColorAsState(if (on) palette.ink else Color.Transparent, tween(160))
+    val across by motionDpAsState(if (on) 64.dp else 48.dp, open(350))
+    val bare = !wide()
+    Column(modifier.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { if (!on) Nav.go(r) }.then(if (bare) Modifier.semantics { contentDescription = name } else Modifier), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(across, if (bare) 44.dp else 38.dp).clip(CircleShape).background(back), Alignment.Center) { Icon(r.tab!!, if (on) palette.ground else palette.ink) }
+        if (!bare) Text(name, if (on) Type.compact.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else Type.compact, if (on) palette.ink else palette.second, lines = 1)
     }
 }

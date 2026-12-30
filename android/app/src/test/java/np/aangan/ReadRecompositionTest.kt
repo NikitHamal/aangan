@@ -73,7 +73,7 @@ class ReadRecompositionTest {
             )
         }
         val page = Page(w = 300, h = 800, read = true, paras = paras)
-        val doc = Doc("test-doc", "Test", "scan", null, 0L, 0L, 0, false, listOf(page))
+        val doc = Doc("test-doc", "Test", "scan", null, 0L, 0L, 0, "", listOf(page))
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         State.load(context)
         Net.load(context)

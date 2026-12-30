@@ -17,44 +17,63 @@ import np.aangan.Ask
 import np.aangan.core.*
 import np.aangan.ui.*
 
-@OptIn(ExperimentalLayoutApi::class)
+/** A choice, with its name over it, as wide as its place. */
 @Composable
-private fun <T> Setting(name: String, options: List<Pair<T, String>>, chosen: T, onPick: (T) -> Unit) = FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { Text(name, Type.name, modifier = Modifier.padding(end = 24.dp)); Segments(options, chosen, onPick = onPick) }
+private fun <T> Setting(name: String, options: List<Pair<T, String>>, chosen: T, modifier: Modifier, onPick: (T) -> Unit) = Column(modifier, Arrangement.spacedBy(7.dp)) { Text(name, Type.label, lines = 1); Segments(options, chosen, Modifier.fillMaxWidth(), even = true, onPick = onPick) }
 
 /** Settings: languages, look and downloads. */
 @Composable
 fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val tools = remember { Tools.list().filter { it.size > 0 && Tools.offered(it.id) } }
+    val two = wide()
+    val onOff = listOf(true to t("set.on"), false to t("set.off"))
+    val all: List<@Composable (Modifier) -> Unit> = listOf(
+        { m -> Setting(t("set.app"), listOf("en" to "English", "ne" to "नेपाली"), State.app, m) { State.app = it } },
+        { m -> Setting(t("set.theme"), listOf("auto", "light", "dark").map { it to t("set.$it") }, State.theme, m) { State.theme = it } },
+        { m -> Setting(t("set.speed"), listOf(false to t("set.normal"), true to t("set.slow")), State.slow, m) { State.slow = it } },
+        { m -> Setting(t("set.voice.model"), listOf("voice" to t("set.voice.lite"), "voice-hq" to t("set.voice.hq")), State.voiceModel, m) { State.voiceModel = it } },
+        { m -> Setting(t("set.notify"), onOff, State.notify, m) { State.notify = it; if (it) scope.launch { Ask.notify() } } },
+        { m -> Setting(t("set.online"), onOff, State.online, m) { State.online = it } },
+    )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding()), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.widthIn(max = 940.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
             Title(t("nav.settings"))
-            Setting(t("set.app"), listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
-            Setting(t("set.theme"), listOf("auto", "light", "dark").map { it to t("set.$it") }, State.theme) { State.theme = it }
-            Setting(t("set.speed"), listOf(false to t("set.normal"), true to t("set.slow")), State.slow) { State.slow = it }
-            Setting(t("set.voice.model"), listOf("voice" to t("set.voice.lite"), "voice-hq" to t("set.voice.hq")), State.voiceModel) { State.voiceModel = it }
-            Setting(t("set.notify"), listOf(true to t("set.on"), false to t("set.off")), State.notify) { State.notify = it; if (it) scope.launch { Ask.notify() } }
-            Setting(t("set.online"), listOf(true to t("set.on"), false to t("set.off")), State.online) { State.online = it }
-            Head(t("set.tools"), Modifier.padding(top = 20.dp))
-            for (tool in tools) ToolRow(tool) { scope.launch { fetchTool(tool.id) } }
-            Text(t("set.voice.note"), Type.compact, palette.third)
-            Head(t("set.storage"), Modifier.padding(top = 20.dp))
-            Lead(t("set.storage.text", "n" to Docs.list.size))
-            Head(t("set.about"), Modifier.padding(top = 20.dp))
-            Lead(t("set.about.text"))
-            val context = androidx.compose.ui.platform.LocalContext.current
-            Text("Aangan " + remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }, Type.compact, palette.third)
+            for (row in all.chunked(if (two) 2 else 1)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) { for (x in row) x(Modifier.weight(1f)) }
+            Head(t("set.tools"), Modifier.padding(top = 10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in tools.chunked(if (two) 2 else 1)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { for (tool in row) ToolRow(tool, Modifier.weight(1f).fillMaxHeight()) { scope.launch { fetchTool(tool.id) } }; if (row.size < 2 && two) Spacer(Modifier.weight(1f)) }
+            }
+            Balanced(t("set.voice.note"), Type.compact, palette.third)
+            Section(t("set.storage")) { Balanced(t("set.storage.text", "n" to Docs.list.size), Type.small, palette.second) }
+            Section(t("set.about")) {
+                Text(t("set.about.text"), Type.small, palette.second)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Text("Aangan " + remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }, Type.compact, palette.third)
+            }
         }
     }
 }
+@Composable
+private fun Section(name: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.surface).padding(18.dp, 15.dp), Arrangement.spacedBy(6.dp)) { Text(name, Type.name); content() }
+
+private val FACE = mapOf("voice" to "speaker", "voice-hq" to "speaker", "ear" to "mic", "eye" to "camera", "keys" to "write", "dict" to "words", "pdf" to "file")
 
 @Composable
-private fun ToolRow(tool: Tools.Tool, get: () -> Unit) {
+private fun ToolRow(tool: Tools.Tool, modifier: Modifier, get: () -> Unit) {
     val here = Tools.has(tool.id)
     val part = Tools.coming[tool.id]
-    val fill = palette.translit.fill
-    val words: @Composable (Modifier) -> Unit = { m -> Column(m) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(t("tool.${tool.id}"), Type.name); if (here) Icon("check", palette.translit.ink, 20.dp) }; Text(t("tool.${tool.id}.text"), Type.small, palette.second); Credit(tool) } }
-    val act: @Composable () -> Unit = { if (here) Button(t("tool.remove"), look = Look.quiet) { Tools.remove(tool.id) } else Button(if (part != null) t("downloading", "p" to (part * 100).toInt()) else t("tool.get", "size" to sizeText(tool.size)), look = Look.bare, enabled = part == null, onClick = get) }
-    val frame = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(palette.surface).drawBehind { part?.let { drawRect(fill, size = Size(size.width * it, size.height)) } }.padding(20.dp, 16.dp)
-    if (wide()) Row(frame, Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); act() } else Column(frame, Arrangement.spacedBy(8.dp)) { words(Modifier); act() }
+    val tone = when (tool.id) { "voice", "voice-hq", "ear" -> palette.pink; "eye", "pdf" -> palette.amber; else -> palette.leaf }
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(tone.fill).drawBehind { part?.let { drawRect(tone.deep, size = Size(size.width * it, size.height)) } }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tone.deep), Alignment.Center) { Icon(FACE[tool.id] ?: "download", size = 22.dp) }
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Balanced(t("tool.${tool.id}"), Type.name, modifier = Modifier.weight(1f, false)); if (here) Icon("check", palette.translit.ink, 20.dp) }
+                Balanced(t("tool.${tool.id}.text"), Type.compact, palette.second)
+                Credit(tool)
+            }
+        }
+        if (here) Button(t("tool.remove"), Modifier.offset((-12).dp), Look.quiet) { Tools.remove(tool.id) }
+        else Button(if (part != null) t("downloading", "p" to (part * 100).toInt()) else t("tool.get", "size" to sizeText(tool.size)), look = Look.bare, icon = if (part == null) "download" else null, enabled = part == null, onClick = get)
+    }
 }
