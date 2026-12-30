@@ -3,6 +3,7 @@ import { apply, loadTexts, set, site, state, t, watch } from './state.js';
 import { calm, ease, el, icon, loadIcons, move, say } from './ui.js';
 import * as docs from './docs.js';
 import * as words from './words.js';
+import { openSample } from './samples.js';
 import { stop } from './sound.js';
 import * as teacher from './teacher.js';
 import * as hands from './hands.js';
@@ -33,6 +34,13 @@ function drawNav(name, full) {
 
 async function show() {
   const mine = ++turn, [name = 'pages', id, extra] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (name === 'demo') {
+    const doc = await openSample(id);
+    if (mine !== turn) return;
+    history.replaceState(history.state, '', '#/page/' + doc.id);
+    if (!state.ready || !state.both) { set({ ready: true, both: true }); return; }
+    return show();
+  }
   if (name === 'call' && !teacher.call && state.ready) return go('teacher', true);
   const wanted = state.ready ? (SCREENS[name] && name !== 'start' ? name : 'pages') : 'start';
   stop();
