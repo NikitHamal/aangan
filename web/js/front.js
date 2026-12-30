@@ -49,7 +49,7 @@ addEventListener('click', e => { if (e.target.closest('a[href^="app/"]') && !sav
 // ---- The header steps aside on the way down; on a phone the menu fills the screen
 const head = document.querySelector('.head'), menu = document.querySelector('.menu');
 let lastY = scrollY;
-addEventListener('scroll', () => { const y = scrollY, moved = y - lastY; lastY = y; gust = Math.min(1, gust + Math.abs(moved) / 900); if (y < 80 || moved < -3) head.removeAttribute('data-away'); else if (moved > 3 && !menu.open && !head.contains(document.activeElement)) head.setAttribute('data-away', ''); }, { passive: true });
+addEventListener('scroll', () => { const y = scrollY, moved = y - lastY; lastY = y; if (y < 80 || moved < -3) head.removeAttribute('data-away'); else if (moved > 3 && !menu.open && !head.contains(document.activeElement)) head.setAttribute('data-away', ''); }, { passive: true });
 menu.addEventListener('toggle', () => { page.toggleAttribute('data-menu', menu.open); $('main').inert = document.querySelector('.foot').inert = menu.open; });
 menu.addEventListener('click', e => { if (e.target.closest('a')) menu.open = false; });
 addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.firstElementChild.focus(); } });
