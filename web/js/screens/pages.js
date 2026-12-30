@@ -2,7 +2,7 @@
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
 
-import { button, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { button, el, icon, say, sheet, stagger } from '../ui.js';
 import { set, state, t } from '../state.js';
 import { loadSamples, openSample } from '../samples.js';
 import { writing } from '../writing.js';
@@ -31,8 +31,8 @@ export default async function pages({ go }) {
     const box = sheet(t('bring.link'), form); input.focus();
   };
   const write = () => {
-    let body = '', field;
-    const box = sheet(t('bring.text'), el('div', { class: 'form' }, field = writing('', x => { body = x; }, { rows: 6 }), button(t('bring.read'), async () => { if (!body.trim()) return; const doc = await bring.text('', body); box.close(); go('page/' + doc.id); }, { kind: 'gold' })));
+    let body = '';
+    const box = sheet(t('bring.text'), el('div', { class: 'form' }, writing('', x => { body = x; }, { rows: 6 }), button(t('bring.read'), async () => { if (!body.trim()) return; const doc = await bring.text('', body); box.close(); go('page/' + doc.id); }, { kind: 'gold' })));
   };
   const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));
   const ways = el('div', { class: 'bring' }, big, [['file', 'bring.file', file], ['link', 'bring.link', link], ['write', 'bring.text', write]].map(([i, k, f]) => el('button', { type: 'button', onclick: f }, icon(i), el('span', {}, t(k)))));

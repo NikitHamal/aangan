@@ -1,11 +1,11 @@
 // Words: look one up, keep it, and meet it again when it is due.
 import * as dict from '../dict.js';
 import * as saved from '../words.js';
-import { button, choice, el, icon, iconButton, move, say, stagger } from '../ui.js';
+import { button, el, icon, iconButton, move, stagger } from '../ui.js';
 import { langOf } from '../../engine/shared/page.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
-import { sayIt, meaning, wordCard } from '../word-card.js';
+import { sayIt, wordCard } from '../word-card.js';
 import { t } from '../state.js';
 
 export default async function words({ id, go }) {
@@ -34,7 +34,7 @@ export default async function words({ id, go }) {
 }
 
 function practise(go) {
-  const round = saved.due(), total = round.length, body = el('div', { class: 'card-of' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, round.map(() => el('i')));
+  const round = saved.due(), body = el('div', { class: 'card-of' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, round.map(() => el('i')));
   let at = 0;
   const show = () => {
     const w = round[at];

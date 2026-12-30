@@ -1,6 +1,6 @@
 // Getting started: one printed page, and what Aangan does with it.
 import * as docs from '../docs.js';
-import { button, calm, choice, ease, el, icon, iconButton, stagger } from '../ui.js';
+import { button, choice, el, iconButton, stagger } from '../ui.js';
 import { set, state, t } from '../state.js';
 let at = 0;
 
@@ -14,7 +14,7 @@ export async function addSample() {
   return doc;
 }
 
-export default async function start({ go }) {
+export default async function start() {
   const s = await sample(), first = s.paras[1];
   const box = b => ({ left: b[0] / s.w * 100 + '%', top: b[1] / s.h * 100 + '%', width: b[2] / s.w * 100 + '%', height: b[3] / s.h * 100 + '%' });
   const lines = s.lines.map((b, i) => el('i', { style: { ...box(b), '--n': i } })), beam = el('span', { class: 'beam' });

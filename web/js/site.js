@@ -1,5 +1,5 @@
 // The front page: the sample page works here the way it does in the app.
-import { button, calm, el, icon, loadIcons } from './ui.js';
+import { button, calm, el, loadIcons } from './ui.js';
 import { loadTexts, state, t } from './state.js';
 import { playSpeech, stop } from './sound.js';
 import * as tools from './tools.js';

@@ -73,7 +73,6 @@ export function prompt({ app = 'ne', live = false, now = '' }) {
   ].filter(Boolean).join('\n');
 }
 
-const text = parts => (parts || []).map(p => p.text || '').join('');
 const parse = raw => { try { return JSON.parse(raw); } catch { return null; } };
 
 /** Why a connection or a request ended. kind is a key in the texts: teacher.error.<kind>. */

@@ -9,7 +9,7 @@ export async function openSound({ onPiece, onSounding }) {
   await c.resume();
   const source = c.createMediaStreamSource(stream), node = c.createScriptProcessor(4096, 1, 1), voice = c.createAnalyser(), wave = new Uint8Array(voice.fftSize = 512);
   voice.connect(c.destination);
-  let mic = 0, left = [], next = 0, playing = new Set(), sounding = false, timer = 0, muted = false;
+  let mic = 0, next = 0, playing = new Set(), sounding = false, timer = 0, muted = false;
   const step = c.sampleRate / 16000;
   let rest = new Float32Array(0), at = 0;
   node.onaudioprocess = e => {

@@ -51,7 +51,7 @@ export function change(was, what, given = {}, wide) {
   if (what === 'ink') {
     const p = given.p.map(round); if (p.length < 2) return { board: b, add: [], gone, said: '', h: low(b) };
     put(b, [{ t: 'ink', p, ink: given.ink || '', w: given.w || 3.4 }]); const e = b.els[b.els.length - 1]; b.a++;
-    return { board: b, add: time(marks(e), 0, 0), gone, said: '', h: low(b) };
+    return { board: b, add: time(marks(e), 0), gone, said: '', h: low(b) };
   }
   if (what === 'rub' || what === 'undo') {
     const mine = b.els.filter(e => e.t === 'ink'), out = what === 'undo' ? mine.slice(-1) : mine.filter(e => near(e.p, given.x, given.y, (given.r || 10) + e.w));
@@ -73,7 +73,7 @@ export function change(was, what, given = {}, wide) {
   } else if (what === 'draw') says = { error: 'Nothing was drawn: rows was empty.' };
   b.y = b.els.length ? round(Math.max(0, b.y - 13)) : 0; b.a++;
   let at = 0; const add = [];
-  for (const e of b.els.slice(start)) { const m = marks(e); add.push(...time(m, at, 0)); at = m.reduce((t, x) => Math.max(t, x.at + x.ms * (x.k === 'words' ? .55 : .8)), at); }
+  for (const e of b.els.slice(start)) { const m = marks(e); add.push(...time(m, at)); at = m.reduce((t, x) => Math.max(t, x.at + x.ms * (x.k === 'words' ? .55 : .8)), at); }
   // A long drawing is drawn faster, so that he does not talk past it
   const last = Math.max(1, ...add.map(m => m.at + m.ms)), k = Math.min(1, 4600 / last); for (const m of add) { m.at = Math.round(m.at * k); m.ms = Math.round(m.ms * k); }
   return { board: b, add, gone, said: says || 'On the board.', h: low(b) };
@@ -131,7 +131,7 @@ function inked(e) {
   return d.map(round);
 }
 const long = d => { let n = 0; for (let i = 2; i + 5 < d.length; i += 6) n += Math.hypot(d[i + 4] - d[i - 2], d[i + 5] - d[i - 1]); return n; };
-function time(all, from, ink) {
+function time(all, from) {
   let at = from; for (const m of all) { if (m.k === 'words') { m.at = at; m.ms = Math.min(520, 120 + m.text.length * 17); at += m.ms * .6; } else if (m.k === 'line') { m.at = at; m.ms = Math.min(620, 90 + m.d.reduce((n, d) => n + long(d), 0) * .9); at += m.ms * .8; } else { m.at = at; m.ms = m.mine ? 0 : 260; at += m.mine ? 0 : 40; } }
   return all;
 }
