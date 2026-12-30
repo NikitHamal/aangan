@@ -1,6 +1,7 @@
 // The demo page. Each model is downloaded when it is first tried, runs in its own worker on this device, and is timed as it runs.
 import { langOf } from '../engine/shared/page.js';
 import { el } from './ui.js';
+import { films } from './film.js';
 import { begin, digits, lang, retell, sign, t, tell } from './site.js';
 import * as sound from './sound.js';
 import * as tools from './tools.js';
@@ -8,8 +9,7 @@ import { en, lines, ne } from './demo-ne.js';
 
 const $ = id => document.getElementById(id), all = (q, n = document) => [...n.querySelectorAll(q)], at = p => new URL('../' + p, import.meta.url);
 const mb = n => digits((n / 1e6).toFixed(1)) + ' MB', secs = ms => t('took', (ms / 1000).toFixed(ms < 9950 ? 1 : 0)), css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const plates = () => { for (const c of all('canvas[data-plate]')) c.dataset.plate = c.dataset.plate.replace(/:(en|ne)\b/, ':' + lang); };
-begin({ en, ne, first: plates, leave: () => { sound.stop(); mic?.drop(); }, rows: () => [{ icon: sign('M5 12h14m-6-6 6 6-6 6'), label: t('open'), run: () => document.querySelector('.onward a').click() }] });
+begin({ en, ne, leave: () => { sound.stop(); mic?.drop(); }, rows: () => [{ icon: sign('M5 12h14m-6-6 6 6-6 6'), label: t('open'), run: () => document.querySelector('.onward a').click() }] });
 
 /** A main button: it brings the model the first time, says how far it is, and then does the work. work() may give what the note says. */
 const makers = {};
@@ -148,5 +148,5 @@ let mic = null;
   addEventListener('pagehide', () => mic?.drop()); document.addEventListener('visibilitychange', () => { if (document.hidden) mic?.drop(); });
 }
 
-globalThis.InkPress.mount(); tell(); document.querySelector('.theme').addEventListener('click', () => setTimeout(() => retell.forEach(f => f())));
+films(); tell(); document.querySelector('.theme').addEventListener('click', () => setTimeout(() => retell.forEach(f => f())));
 fetch(at('downloads/downloads.json')).then(r => r.json()).then(d => { const say = () => { $('version').textContent = t('version', d.version); }; retell.push(say); say(); }).catch(() => {});
