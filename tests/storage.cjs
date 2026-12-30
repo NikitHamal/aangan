@@ -163,6 +163,8 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log('
         };
         const tools = await import('/js/tools.js');
         await tools.list();
+        const runtime = await caches.open(globalThis.TOOL_RUNTIME_CACHE);  // the code that the tool runs on
+        for (const f of globalThis.TOOL_RUNTIMES.eye) await runtime.put(new URL('/' + f, location.href).href, new Response(''));
         window.__resetTx();
         let t0 = performance.now();
         await tools.warm('eye'); // opens its files
