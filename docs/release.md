@@ -43,9 +43,13 @@ python3 tools/release.py
 
 6. Commit, push, and tag the version.
 
+## Automated GitHub Releases
+
+`.github/workflows/release.yml` builds and publishes signed Android APK (`aangan-<version>-<short-sha>.apk`) and Windows x64/x86 executables (`aangan-<version>-<short-sha>-x64.exe`, `aangan-<version>-<short-sha>-x86.exe`) along with `SHA256SUMS.txt` on every version tag (`v*`) or manual `workflow_dispatch` on `main`.
+
 ## The Android key
 
-Phones accept an update only if it is signed with the same key as the installed app. The key is not in this repository. Put its path and password in `android/keystore.properties` (ignored by git):
+Phones accept an update only if it is signed with the same key as the installed app. The key is not in this repository. In CI, it is supplied via repository secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). For local release builds, put its path and password in `android/keystore.properties` (ignored by git):
 
 ```
 store=/path/to/aangan-release.jks
@@ -57,4 +61,4 @@ Without that file the build uses the debug key, which is fine for trying things 
 
 ## Windows
 
-The programs are single files with no installer. On the first start they add Aangan to the Start menu, so that it can be searched for. They are not code-signed. SmartScreen shows a warning on first start: More info, Run anyway. Signing needs a paid certificate.
+The programs are single files with no installer. On the first start they add Aangan to the Start menu, so that it can be searched for. In CI, releases are signed with an Authenticode certificate when configured via repository secrets (`WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD`).

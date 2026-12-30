@@ -14,6 +14,8 @@ const parse = b => (b ? JSON.parse(new TextDecoder().decode(b)) : null);
 let key = '', used = null, saving = 0;
 /** The conversation: { who: 'me' | 'teacher', text, photo?, used?, board?, spoken? }. */
 export let thread = [];
+let past = [], here = 1;  // the chats before this one, newest first: { id, thread }, and the number of this one
+const MOST = 30;
 export { LIVE, MODELS, VOICES };
 
 const watchers = new Set();
@@ -21,16 +23,35 @@ export const watch = f => { watchers.add(f); return () => watchers.delete(f); };
 let soon = 0;
 export const tell = () => { soon ||= setTimeout(() => { soon = 0; watchers.forEach(f => f()); }, 40); };
 
+const alive = list => list.map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
 export async function load() {
-  const [k, u, th] = (await kept.getMany(['teacher/key.json', 'teacher/used.json', 'teacher/thread.json']).catch(() => [null, null, null])).map(parse);
-  key = k?.key || ''; used = u; thread = (th || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
+  const [k, u, th, old] = (await kept.getMany(['teacher/key.json', 'teacher/used.json', 'teacher/thread.json', 'teacher/chats.json']).catch(() => [null, null, null, null])).map(parse);
+  key = k?.key || ''; used = u; thread = alive(th || []); past = old || []; here = Math.max(0, ...past.map(c => c.id)) + 1;
 }
 const keep = () => { clearTimeout(saving); saving = setTimeout(() => kept.put('teacher/thread.json', JSON.stringify(thread.slice(-120))), 400); };
 export const ready = () => !!key;
 export const usage = () => (used = count(used, Date.now()));
 const spend = add => { used = count(used, Date.now(), add); kept.put('teacher/used.json', JSON.stringify(used)); tell(); };
 export async function forget() { stopPreview(); hangUp(); answer?.stop(); key = ''; sampleCache.clear(); await kept.remove('teacher/key.json'); }
-export async function clear() { answer?.stop(); thread = []; await kept.put('teacher/thread.json', '[]'); tell(); }
+/** Takes this chat away for good. */
+export async function clear() { answer?.stop(); clearTimeout(saving); thread = []; await kept.put('teacher/thread.json', '[]'); tell(); }
+
+// Every chat has its own thread. The open one is kept in thread.json, those before it in chats.json.
+export const titleOf = list => (list.find(m => m.who === 'me' && m.text) || list.find(m => m.text))?.text.replace(/\*\*/g, '').slice(0, 120) || t('teacher.name');
+const about = (id, list) => ({ id, title: titleOf(list), last: list.findLast?.(m => m.who === 'teacher' && m.text)?.text.replace(/\*\*/g, '').replace(/\s+/g, ' ').slice(0, 160) || '', spoken: !!list[0]?.spoken });
+/** All chats, the open one first. */
+export const chats = () => [...(thread.length ? [about(here, thread)] : []), ...past.map(c => about(c.id, c.thread))];
+async function swap(next, id) {
+  answer?.stop(); clearTimeout(saving);
+  if (thread.length) past.unshift({ id: here, thread: JSON.parse(JSON.stringify(thread.slice(-120))) });
+  past = past.filter(c => c.id !== id).slice(0, MOST);
+  thread = alive(next); here = id;
+  await kept.put('teacher/chats.json', JSON.stringify(past)); await kept.put('teacher/thread.json', JSON.stringify(next));
+  tell();
+}
+/** Starts an empty chat. The one before it stays in the list. While a call goes on, its own chat stays open. */
+export async function fresh() { if (!call && thread.length) await swap([], Math.max(here, ...past.map(c => c.id)) + 1); }
+export async function openChat(id) { const c = past.find(x => x.id === id); if (!call && c) await swap(c.thread, id); }
 
 /** Asks Google whether the key works and keeps it if it does. Returns '' or what went wrong. */
 export async function saveKey(typed) {

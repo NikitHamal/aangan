@@ -5,6 +5,7 @@ import * as docs from './docs.js';
 import * as words from './words.js';
 import { openSample } from './samples.js';
 import { stop } from './sound.js';
+import { brand, ready as styled } from './look.js';
 import * as teacher from './teacher.js';
 import * as hands from './hands.js';
 import { drawDock } from './dock.js';
@@ -12,7 +13,7 @@ import { drawDock } from './dock.js';
 const SCREENS = {
   start: () => import('./screens/start.js'), pages: () => import('./screens/pages.js'), page: () => import('./screens/page.js'), scan: () => import('./screens/scan.js'),
   write: () => import('./screens/write.js'), words: () => import('./screens/words.js'), settings: () => import('./screens/settings.js'),
-  teacher: () => import('./screens/teacher.js'), call: () => import('./screens/call.js'),
+  teacher: () => import('./screens/teacher.js'), chat: () => import('./screens/chat.js'), call: () => import('./screens/call.js'),
 };
 const TABS = ['pages', 'words', 'teacher', 'settings'];
 const main = document.getElementById('main'), nav = document.getElementById('nav');
@@ -25,14 +26,17 @@ export const back = path => (history.state?.inside ? history.back() : go(path, t
 function drawNav(name, full) {
   nav.hidden = full;
   document.body.classList.toggle('full', full);
+  const skip = document.querySelector('.skip');
+  if (skip) skip.textContent = t('skip');
   if (nav.dataset.app !== state.app) {
-    nav.replaceChildren(...TABS.filter(tab => tab !== 'teacher' || site.teacher).map(tab => el('a', { href: '#/' + tab, 'data-tab': tab }, el('span', {}, icon(tab)), el('b', {}, t('nav.' + tab)))));
+    nav.replaceChildren(el('a', { href: '#/pages', class: 'brand', 'aria-label': t('app'), tabIndex: -1 }, brand()), ...TABS.filter(tab => tab !== 'teacher' || site.teacher).map(tab => el('a', { href: '#/' + tab, 'data-tab': tab }, el('span', {}, icon(tab)), el('b', {}, t('nav.' + tab)))));
     nav.dataset.app = state.app;
   }
   for (const a of nav.children) a.toggleAttribute('data-on', a.dataset.tab === name), a.dataset.tab === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
 }
 
 async function show() {
+  if (location.hash === '#main') { main.focus(); return; }
   const mine = ++turn, [name = 'pages', id, extra] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (name === 'demo') {
     const doc = await openSample(id);
@@ -66,12 +70,12 @@ async function show() {
 hands.app.go = go;
 hands.app.screen = () => current || { name: 'pages' };
 /** A question that starts somewhere else in the app. */
-hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('teacher'); if (teacher.ready()) teacher.ask(text); };
+hands.app.ask = async text => { if (teacher.call) return teacher.write2(text); if (!teacher.ready()) return go('teacher'); await teacher.fresh(); go('chat'); teacher.ask(text); };
 
 (async () => {
   apply();
   const root = new URL('../data/', import.meta.url);
-  await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
+  await Promise.all([styled, loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
   addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
   watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
   await show();

@@ -17,9 +17,9 @@ Curriculum-aligned content exists: every student has the government textbooks, a
 |---|---|
 | Devices | any Android phone since 2014, any PC with Windows 7 or later, any current browser |
 | Internet | once for each tool; none after that. |
-| To read, hear and look up a page | 16 MB of downloads |
-| To translate | internet in the Android and Windows apps; in the web app, also without it, after 190 MB for each direction |
-| Running cost of the site | static files, on Cloudflare Pages' free plan |
+| To read, hear and look up a page | ~16 MB of downloads (Sakhiya 1 MB Lite) or ~20 MB (Sakhiya Laya Bi 5 MB) |
+| To translate | 1-tap auto-detected online translation via MyMemory (no large model download needed) |
+| Running cost of the site | static files, free on GitHub Pages |
 | Running cost in a school | none |
 
 There are no accounts and no servers of ours that grow with the number of readers, so a thousand schools cost the same to serve as one.
