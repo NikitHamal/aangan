@@ -5,7 +5,7 @@ import { loadTexts, state, t as appText } from './state.js';
 import { lookupSampleWord } from './samples.js';
 import { avatar } from './avatar-view.js';
 import { scene } from './scene.js';
-import { en, ne } from './site-ne.js';
+import { en, ne } from './front-ne.js';
 
 const at = p => new URL('../' + p, import.meta.url), json = async p => (await fetch(at(p))).json(), $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));

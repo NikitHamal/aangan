@@ -15,7 +15,7 @@ export const ne = {
   'honest.title': 'अहिलेसम्म के गर्दैन', 'honest.lead': 'यसले नेपाली र अङ्ग्रेजी मात्र जान्दछ। डोटेली, थारू र सुदूरपश्चिमका अरू भाषा यसमा छैनन्, किनकि ती भाषा जान्ने मोडेल हामीसँग छैन, र आफ्नै भाषामा गलत अनुमानले बालबालिकालाई हानि गर्छ। यो अझै कुनै कक्षामा प्रयोग भएको छैन। पढ्दा, अनुवाद गर्दा र बोल्दा गल्ती हुन्छ, त्यसैले मूल पाठ सधैँ सँगै देखिन्छ।',
   'end.made': 'सुदूरपश्चिमको UDAAN प्रादेशिक ह्याकाथनका लागि नेपालमा बनाइएको।', 'end.code': 'कोड र कागजात हेर्नुहोस्', 'end.voice': 'यस पानाका सबै आवाज कम्प्युटरले बनाएका हुन्।', 'end.credits': 'पाना पढ्ने: Glyph OCR। बोली चिन्ने: Shrota ASR, Nikit Hamal। रोमन टाइपिङ: TransliterationLM। अनुवाद: IndicTrans2, AI4Bharat। शब्दकोश: Wiktionary, CC BY-SA।', 'end.privacy': 'तपाईंका पाना तपाईंकै फोन वा कम्प्युटरमा रहन्छन्। इन्टरनेटबाट अनुवाद गर्दा वा हाब्रेसँग कुरा गर्दा मात्र केही बाहिर जान्छ।',
 };
-/** What js/site.js says that is not in index.html. */
+/** What js/front.js says that is not in index.html. */
 export const en = {
   'sun.play': 'Hear this page', 'sun.stop': 'Pause', 'sun.on': 'Go on', 'sun.again': 'Hear it again', 'hero.open': 'Open this page in Aangan', 'back': 'Previous sentence', 'next': 'Next sentence', 'word.none': 'You can look this word up in Aangan’s dictionary.',
   'night.gone': 'You are offline now. Press play: the page still speaks.',
