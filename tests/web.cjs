@@ -76,7 +76,10 @@ const tests = {
         assert(right > .9, `only ${Math.round(right * 100)}% of the words`);
       });
       await step('translated on the device, and again without internet', async () => {
-        await p.click('.act >> nth=0'); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
+        await p.evaluate(async () => { const { need } = await import('/js/tool-card.js'); window.dl = need('ne-en', true); });
+        await p.click('.sheet .gold');
+        await p.evaluate(() => window.dl);
+        await p.click('.act >> nth=0');
         await p.waitForFunction(() => /cloud/i.test(document.querySelector('.tr')?.closest('.text').innerText || ''), null, { timeout: 60000 });
         await p.context().setOffline(true);
         await p.evaluate(async () => { const { translate } = await import('/js/translate.js'); window.out = (await translate('हाम्रो विद्यालय ठूलो छ ।', 'ne')).text; });
@@ -116,17 +119,18 @@ const tests = {
     b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`] });
     p = await open(b, 'speaking', ready, { permissions: ['microphone', 'camera'] });
     await step('Roman typing', async () => {
-      await p.click('.bring button >> nth=3'); await p.click('.sheet .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
+      await p.click('.bring button >> nth=3'); await p.waitForSelector('.write-view');
+      await p.click('.write-view .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
       await p.waitForSelector('.under [aria-pressed=true]', { timeout: 30000 });
-      await p.locator('.sheet textarea').pressSequentially('hamro ghar ', { delay: 90 });
-      await p.waitForFunction(() => document.querySelector('.sheet textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
+      await p.locator('.write-view textarea').pressSequentially('hamro ghar ', { delay: 90 });
+      await p.waitForFunction(() => document.querySelector('.write-view textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
     });
     await step('voice to text', async () => {
-      await p.fill('.sheet textarea', ''); await p.click('.sheet .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
-      await p.waitForFunction(() => /समुद्र/.test(document.querySelector('.sheet textarea').value), null, { timeout: 50000 });
+      await p.fill('.write-view textarea', ''); await p.click('.write-view .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
+      await p.waitForFunction(() => /समुद्र/.test(document.querySelector('.write-view textarea').value), null, { timeout: 50000 });
     });
     await step('reading aloud', async () => {
-      await p.fill('.sheet textarea', SAID.replace(' ।', '।')); await p.click('.sheet .form > .gold'); await p.waitForSelector('.para');
+      await p.fill('.write-view textarea', SAID.replace(' ।', '।')); await p.click('.write-view header .gold'); await p.waitForSelector('.para');
       await p.click('.act >> nth=1');
       await p.waitForSelector('.word.good', { timeout: 40000 });
       assert((await p.locator('.word.good').count()) >= 2, 'most words are followed');
@@ -234,7 +238,8 @@ const tests = {
     try {
       await step('a whole document is translated while the reader is elsewhere, with pause', async () => {
         const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file); await p.waitForSelector('.para', { timeout: 40000 });
-        await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click(); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
+        await p.evaluate(async () => { const { get } = await import('/js/tools.js'); await get('en-ne'); });
+        await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click();
         await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
         await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
         await p.click('#dock .job .icon-button >> nth=0'); await p.waitForFunction(() => /Paused/.test(document.querySelector('#dock .job')?.innerText));

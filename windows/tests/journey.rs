@@ -154,8 +154,8 @@ fn published() {
     k.app.mirror.clear(); k.app.state.online = false; k.app.state.ready = true;
     assert!(!k.app.offers("ne-en") && !k.app.offers("en-ne"));
     for id in ["voice", "ear", "eye", "keys", "dict"] { assert!(k.app.offers(id), "{id}"); }
-    k.app.go(View::Pages); k.app.go_on(async { aangan::ui::parts::can_translate("ne", false).await; }); k.rest(600);
-    assert!(k.app.ui.act_of(&t("tr.net")).is_none() == false || k.app.sheet() > 0); k.shot("translate");
+    k.app.go(View::Pages); k.app.go_on(async { assert!(aangan::ui::parts::can_translate("ne", false).await); }); k.rest(600);
+    assert!(k.app.state.online && k.app.sheet() == 0); k.shot("translate");
 }
 
 #[test]

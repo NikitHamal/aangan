@@ -16,19 +16,11 @@ import { set, site, sizeText, state, t } from '../state.js';
 
 hands.app.canTranslate = canTranslate;
 
-/** Lets the reader choose how to translate, the first time. */
-export async function canTranslate(from, patient) {
+/** Translates directly on tap: uses on-device model if installed, otherwise enables online translation immediately. */
+export async function canTranslate(from) {
   if (await way(from)) return true;
-  const info = (await tools.list()).find(x => x.id === tool(from));
-  let ok = false;
-  const box = sheet(t('tr.title'), el('div', { class: 'two-ways' },
-    el('button', { type: 'button', onclick: async () => { box.close(); ok = await need(tool(from), patient); done(); } }, icon('download'), el('strong', {}, t('tr.device')), el('span', {}, t('tr.device.text', { size: sizeText(info.size) }))),
-    el('button', { type: 'button', onclick: () => { set({ online: true }); ok = true; box.close(); done(); } }, icon('link'), el('strong', {}, t('tr.net')), el('span', {}, t('tr.net.text')))));
-  let done;
-  const chosen = new Promise(r => { done = r; });
-  box.addEventListener('close', () => setTimeout(() => { if (!document.querySelector('dialog[open]') && !jobs.find('download', tool(from))) done(); }, 50));
-  await chosen;
-  return ok;
+  set({ online: true });
+  return true;
 }
 
 export default async function page({ id, extra, go, back }) {
