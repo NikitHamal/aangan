@@ -8,7 +8,7 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 pub struct Hands { pub call: Option<Rc<Call>>, pub reply: Option<Rc<Message>> }
 type Sorry = String;
 type Answer = Result<(Value, String), Sorry>;
-const TOOLS: [&str; 7] = ["eye", "voice", "ear", "keys", "ne-en", "en-ne", "dict"];
+const TOOLS: [&str; 8] = ["eye", "voice", "voice-hq", "ear", "keys", "ne-en", "en-ne", "dict"];
 
 fn cut(s: &str, n: usize) -> String { let mut c = s.char_indices(); match c.nth(n) { Some((i, _)) => format!("{}…", &s[..i]), None => s.into() } }
 fn text<'a>(o: &'a Value, k: &str) -> &'a str { o[k].as_str().unwrap_or("") }
@@ -155,7 +155,8 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             if yes(o, "stop") { on(|a| if let Some(p) = a.page() { p.stop(a) }); return said("Stopped.") }
             let p = on_screen(&Value::Null).await?;
             let from = para(&p, o, "from")?;
-            mine("voice").await?;
+            let v = on(tools::active_voice);
+            mine(v).await?;
             let _held = hands.hold().await;
             said(if p.hear_paragraph(from, yes(o, "only")).await { "Done." } else { "It was stopped." })
         }
@@ -194,7 +195,8 @@ async fn work(name: &str, o: &Value, hands: &Hands) -> Answer {
             ok(with(about(&d, 0), if d.at(0).read.get() { json!({"paragraphs": numbered(&d.at(0), 4000)}) } else { json!({"note": "It is open. read_page gives its text."}) }))
         }
         "say" => {
-            mine("voice").await?;
+            let v = on(tools::active_voice);
+            mine(v).await?;
             let mut all = vec![];
             for p in paras(&cut(text(o, "text"), 3000)).await { all.extend(ask("read", json!([p])).await.as_array().cloned().unwrap_or_default()) }
             if all.is_empty() { return Err("There was nothing to say.".into()) }

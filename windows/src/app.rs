@@ -17,7 +17,7 @@ pub trait Shell {
     fn notify(&self, text: &str);
 }
 
-pub enum View { Start, Pages, Scan(Rc<scan::Scanner>), Read(Rc<read::Reading>), Words, Practise(Rc<words::Practice>), Teacher, Call, Settings }
+pub enum View { Start, Pages, Scan(Rc<scan::Scanner>), Read(Rc<read::Reading>), Write(Rc<write::Draft>), Words, Practise(Rc<words::Practice>), Teacher, Call, Settings }
 #[derive(Clone)] pub struct Screen { pub serial: u64, pub view: Rc<View> }
 type Build = Rc<dyn Fn(&mut App) -> Vec<El>>;
 struct Sheet { serial: u64, title: String, build: Build, closed: Option<Box<dyn FnOnce(&mut App)>> }
@@ -118,7 +118,7 @@ impl App {
         let wide = self.ui.wide();
         let Screen { serial, view } = self.stack.last().unwrap().clone();
         let tab = tab_of(&view);
-        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
+        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Write(d) => write::view(self, d), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
         let come = self.ui.enter(id((serial, "screen")), 0.0, 420.0);
         let inside = stack(vec![inside]).full().tall().fade(come).moved(0.0, (1.0 - come) * if tab.is_some() { 10.0 } else { 28.0 });
         let screen = match tab {
@@ -206,4 +206,4 @@ impl App {
 
 fn tab_of(v: &View) -> Option<&'static str> { match v { View::Pages => Some("pages"), View::Words => Some("words"), View::Teacher => Some("teacher"), View::Settings => Some("settings"), _ => None } }
 /// The name of a screen, as the teacher knows it.
-pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Scan(_) => "scan", View::Practise(_) => "practice", View::Start => "start", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }
+pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Scan(_) => "scan", View::Write(_) => "write", View::Practise(_) => "practice", View::Start => "start", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }

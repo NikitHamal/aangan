@@ -124,7 +124,7 @@ private class Reader(val context: Context, override val doc: Doc, start: Int, va
     fun hear(from: Int = 0, count: Int = Int.MAX_VALUE) {
         stop(); pointed = -1; whole = false
         sound = scope.launch {
-            if (!need("voice")) return@launch
+            if (!need(Tools.activeVoice())) return@launch
             clean(); hearing = true
             try { coroutineScope {
                 val line = sents.let { it.subList(0, minOf(it.size.toLong(), from.toLong() + count).toInt()) }
