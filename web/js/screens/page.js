@@ -138,7 +138,7 @@ export default async function page({ id, extra, go, back }) {
     const nodes = (p.paras || []).map((para, i) => {
       const b = { para, sents: [] }, node = el('p', { lang: langOf(para.t) });
       for (const s of sentences(para.t)) {
-        const spans = words(s).map(w => el('span', { class: 'word' }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
+        const spans = words(s).map(w => el('button', { type: 'button', class: 'word' }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
         spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, demo: Boolean(doc.demo), onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
         node.append(...spans.flatMap(x => [x, ' ']));
         b.sents.push({ text: s, spans });
@@ -148,7 +148,7 @@ export default async function page({ id, extra, go, back }) {
       b.show = x => { words2.textContent = x; };
       b.view = el('div', { class: 'para' + (para.t.length < 34 && !/[।?.]$/.test(para.t) && i < 2 ? ' head' : '') }, node, b.tr);
       if (para.tr) b.show(para.tr);
-      if (para.b) picture.firstChild?.append(b.box = el('i', { style: { left: para.b[0] / p.w * 100 + '%', top: para.b[1] / p.h * 100 + '%', width: para.b[2] / p.w * 100 + '%', height: para.b[3] / p.h * 100 + '%' }, onclick: () => { stop(); mark(b, b.sents[0]?.spans[0]); view.classList.remove('photo-first'); } }));
+      if (para.b) picture.firstChild?.append(b.box = el('button', { type: 'button', 'aria-label': t('page.para', { n: i + 1 }), style: { left: para.b[0] / p.w * 100 + '%', top: para.b[1] / p.h * 100 + '%', width: para.b[2] / p.w * 100 + '%', height: para.b[3] / p.h * 100 + '%' }, onclick: () => { stop(); const first = b.sents[0]?.spans[0]; view.classList.remove('photo-first'); swap?.replaceChildren(icon('image')); mark(b, first); (first || text).focus(); } }));
       blocks.push(b);
       return b.view;
     });
@@ -196,7 +196,7 @@ export default async function page({ id, extra, go, back }) {
     let value = para.t;
     const field = writing(value, x => { value = x; }, { label: t('page.correct'), lang: langOf(value) }), box = sheet(t('page.correct'), el('div', { class: 'form' }, field, button(t('save'), async () => {
       const p = now(), at = p.paras.indexOf(para), fresh = typed(value).map((x, i) => (i ? x : { ...x, b: para.b }));
-      p.paras.splice(at, 1, ...fresh); await docs.save(doc); box.close(); picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation();
+      p.paras.splice(at, 1, ...fresh); await docs.save(doc); box.close(); picture.querySelectorAll('button').forEach(x => x.remove()); drawText(); drawTranslation();
     }, { kind: 'gold' })));
     box.done.then(field.close);
   };
@@ -205,7 +205,7 @@ export default async function page({ id, extra, go, back }) {
     const field = writing(p.note || '', x => { p.note = x.trim() ? x : ''; clearTimeout(note.timer); note.timer = setTimeout(() => docs.save(doc), 400); }, { label: t('page.note'), rows: 6 }), box = sheet(t('page.note'), field);
     box.done.then(() => { field.close(); docs.save(doc); if (p === now()) drawText2(); });
   };
-  const drawText2 = () => { const at = text.scrollTop; picture.querySelectorAll('i').forEach(x => x.remove()); drawText(); drawTranslation(); text.scrollTop = at; };
+  const drawText2 = () => { const at = text.scrollTop; picture.querySelectorAll('button').forEach(x => x.remove()); drawText(); drawTranslation(); text.scrollTop = at; };
   const turn = way => { if (n + way < 0 || n + way >= doc.pages.length) return; n += way; history.replaceState(history.state, '', `#/page/${doc.id}/${n + 1}`); draw(); if (!calm()) move(text, [{ opacity: 0, transform: `translateX(${way * 30}px)` }, { opacity: 1, transform: 'none' }], 350); };
   const more = () => {
     const out = () => doc.pages.map(p => (p.paras || []).map(x => x.t + (state.both && x.tr ? '\n' + x.tr : '')).join('\n\n') + (p.note ? `\n\n[${p.note}]` : '')).join('\n\n\n');
