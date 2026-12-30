@@ -39,7 +39,52 @@ function options(redraw) {
       el('p', { class: 'fine' }, t('teacher.used.next', { time: clock })), el('a', { class: 'fine', href: LIMITS, target: '_blank', rel: 'noopener noreferrer' }, t('teacher.limits'))),
     el('div', { class: 'actions' }, button(t('teacher.new'), async () => { await teacher.clear(); box.close(); redraw(); }), button(t('teacher.key.remove'), async () => { await teacher.forget(); box.close(); say(t('teacher.key.removed')); redraw(); }, { kind: 'quiet' }))));
 }
-export const blocks = text => marks(text).map(b => el('p', { class: b.kind, lang: langOf(b.runs.map(r => r.t).join('')) }, b.kind === 'li' && el('i', {}, b.n ? b.n + '.' : '–'), el('span', {}, b.runs.map(r => (r.b ? el('b', {}, r.t) : r.t)))));
+const LIST_ITEM = /^(?:[-*•]|\d+[.)])\s+/;
+const blockNode = b => el('p', { class: b.kind, lang: langOf(b.runs.map(r => r.t).join('')) }, b.kind === 'li' && el('i', {}, b.n ? b.n + '.' : '–'), el('span', {}, b.runs.map(r => (r.b ? el('b', {}, r.t) : r.t))));
+export const blocks = text => marks(text).map(blockNode);
+
+function settledEnd(tail) {
+  let cut = 0, from = 0;
+  for (let nl = tail.indexOf('\n'); nl !== -1; nl = tail.indexOf('\n', from)) {
+    const s = tail.slice(from, nl).trim();
+    if (!s || LIST_ITEM.test(s)) cut = nl + 1;
+    from = nl + 1;
+  }
+  return cut;
+}
+function patchRuns(span, runs) {
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i], cur = span.childNodes[i];
+    if (r.b) {
+      if (cur && cur.nodeType === 1 && cur.tagName.toUpperCase() === 'B') { if (cur.textContent !== r.t) cur.textContent = r.t; }
+      else { const b = el('b', {}, r.t); if (cur) span.replaceChild(b, cur); else span.append(b); }
+    } else if (cur && cur.nodeType === 3) {
+      if (cur.nodeValue !== r.t) cur.nodeValue = r.t;
+    } else {
+      const n = document.createTextNode(r.t);
+      if (cur) span.replaceChild(n, cur); else span.append(n);
+    }
+  }
+  while (span.childNodes.length > runs.length) span.lastChild.remove();
+}
+function patchBlocks(words, from, list) {
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i], cur = words.childNodes[from + i];
+    if (cur && cur.className === b.kind) {
+      const lang = langOf(b.runs.map(r => r.t).join(''));
+      if (cur.getAttribute('lang') !== lang) cur.setAttribute('lang', lang);
+      if (b.kind === 'li') {
+        const mark = b.n ? b.n + '.' : '–';
+        if (cur.firstChild.textContent !== mark) cur.firstChild.textContent = mark;
+        patchRuns(cur.lastChild, b.runs);
+      } else patchRuns(cur.firstChild, b.runs);
+    } else {
+      const next = blockNode(b);
+      if (cur) words.replaceChild(next, cur); else words.append(next);
+    }
+  }
+  while (words.childNodes.length > from + list.length) words.lastChild.remove();
+}
 
 export default async function screen({ go }) {
   const again = () => go('teacher', true);
@@ -51,35 +96,58 @@ export default async function screen({ go }) {
   let photo = '', text = '';
   const message = m => {
     const node = el('div', { class: 'msg ' + m.who }), words = el('div', { class: 'said' }), used = el('p', { class: 'fine did' }), extra = el('div', { class: 'drawn' });
-    let had = null, board = null;
+    let drawn = false, prevText = null, prevError, prevUsed, prevBusy, prevBoard, prevFound, board = null, wrong = null, tools = false, frozen = 0, frozenNodes = 0;
     node.append(words, extra, used);
     node.draw = () => {
-      const busy = teacher.answer?.reply === m, key = [m.text, m.error, m.used?.length, busy, !!m.board, !!m.found].join('\n');
-      if (key === had) return; had = key;
-      words.replaceChildren(...(m.who === 'me' ? [m.photo ? icon('image') : '', el('span', { lang: langOf(m.text) }, m.text)] : blocks(m.text)));
+      const busy = teacher.answer?.reply === m, usedLen = m.used?.length, hasBoard = !!m.board, hasFound = !!m.found;
+      if (drawn && m.text === prevText && m.error === prevError && usedLen === prevUsed && busy === prevBusy && hasBoard === prevBoard && hasFound === prevFound) return;
+      const textChanged = !drawn || m.text !== prevText, errorChanged = !drawn || m.error !== prevError;
+      drawn = true; prevError = m.error; prevUsed = usedLen; prevBusy = busy; prevBoard = hasBoard; prevFound = hasFound;
+      if (textChanged) {
+        if (m.who === 'me') words.replaceChildren(m.photo ? icon('image') : '', el('span', { lang: langOf(m.text) }, m.text));
+        else if (prevText !== null && m.text.startsWith(prevText)) {
+          const tail = m.text.slice(frozen), cut = settledEnd(tail);
+          if (cut > 0) {
+            const settled = marks(tail.slice(0, cut)), active = cut < tail.length ? marks(tail.slice(cut)) : [];
+            patchBlocks(words, frozenNodes, settled.concat(active));
+            frozen += cut; frozenNodes += settled.length;
+          } else patchBlocks(words, frozenNodes, marks(tail));
+        } else {
+          words.replaceChildren(...blocks(m.text));
+          frozen = 0; frozenNodes = 0;
+        }
+        prevText = m.text;
+      }
       if (m.board && !board) { extra.append(board = boardView(m.board)); node.close = board.close; }
       if (m.found && node.found !== m.found) { node.querySelector('.found')?.remove(); extra.before(rows(node.found = m.found, go)); }
-      used.textContent = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : ''; used.hidden = !used.textContent;
-      node.querySelector('.wrong')?.remove(); if (m.error) words.after(el('p', { class: 'wrong' }, t('teacher.error.' + m.error)));
-      if (m.who === 'teacher' && !busy && m.text && !node.querySelector('.tools')) node.append(el('div', { class: 'tools' },
+      const did = busy && teacher.answer.view.state === 'working' ? t('did.' + m.used[m.used.length - 1]) : '';
+      if (used.textContent !== did) used.textContent = did; used.hidden = !did;
+      if (errorChanged) { wrong?.remove(); wrong = m.error ? el('p', { class: 'wrong' }, t('teacher.error.' + m.error)) : null; if (wrong) words.after(wrong); }
+      if (m.who === 'teacher' && !busy && m.text && !tools) { tools = true; node.append(el('div', { class: 'tools' },
         iconButton('speaker', t('reader.listen'), () => sayIt(m.text.replace(/\*\*/g, ''))), iconButton('copy', t('page.copy'), () => navigator.clipboard?.writeText(m.text).then(() => say(t('page.copied')), () => {})),
-        iconButton('plus', t('page.keep'), async () => { const d = await bring.text('', m.text.replace(/\*\*/g, '')); go('page/' + d.id); })));
+        iconButton('plus', t('page.keep'), async () => { const d = await bring.text('', m.text.replace(/\*\*/g, '')); go('page/' + d.id); }))); }
     };
     return node;
   };
   const thinking = el('div', { class: 'msg teacher' }, avatar(72, teacher.mood));
   const hello = el('div', { class: 'hello' }, avatar(190, () => 'idle'), el('h2', {}, t('teacher.hello')), el('p', { class: 'lead' }, t('teacher.hello.text')), el('div', { class: 'chips wrap' }, [1, 2, 3].map(n => el('button', { type: 'button', onclick: () => teacher.ask(t('teacher.ask' + n)) }, t('teacher.ask' + n)))));
-  let count = -1, wasBusy = null;
+  let count = -1, wasBusy = null, lastTail = null, scrollFrame = 0;
+  const pin = () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; scrollTo(0, 1e7); }); };
   const draw = () => {
-    for (const [m, n] of nodes) if (!teacher.thread.includes(m)) { n.close?.(); n.remove(); nodes.delete(m); }
+    const near = innerHeight + scrollY > document.documentElement.scrollHeight - 260;
+    const tail = teacher.thread[teacher.thread.length - 1];
+    if (nodes.size !== teacher.thread.length || tail !== lastTail) {
+      const live = new Set(teacher.thread);
+      for (const [m, n] of nodes) if (!live.has(m)) { n.close?.(); n.remove(); nodes.delete(m); }
+    }
+    lastTail = tail;
     for (const m of teacher.thread) { let n = nodes.get(m); if (!n) { nodes.set(m, n = message(m)); list.append(n); if (count >= 0) move(n, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 380, { fill: 'backwards' }); } n.draw(); }
     hello.hidden = teacher.thread.length > 0;
     const busy = !!teacher.answer;
     if (busy) { if (!thinking.isConnected) list.append(thinking); } else thinking.remove();
     if (busy !== wasBusy) { wasBusy = busy; send.replaceChildren(icon(busy ? 'stop' : 'send')); send.setAttribute('aria-label', t(busy ? 'teacher.stop' : 'teacher.send')); can(); }
     const on = !!teacher.call; composer.hidden = on; back.hidden = !on; call.hidden = on;
-    const near = innerHeight + scrollY > document.documentElement.scrollHeight - 260;
-    if (count < 0 || near || teacher.thread.length !== count) requestAnimationFrame(() => scrollTo(0, 1e7));
+    if (count < 0 || near || teacher.thread.length !== count) pin();
     count = teacher.thread.length;
   };
   const can = () => { send.disabled = !teacher.answer && !(text.trim() || photo); };
@@ -99,5 +167,5 @@ export default async function screen({ go }) {
   const view = el('div', { class: 'page narrow teach' }, el('header', { class: 'top' }, el('h1', {}, t('teacher.name')), el('div', { class: 'actions' }, call, iconButton('settings', t('teacher.options'), () => options(again)))), hello, list, composer, back);
   const unwatch = teacher.watch(draw);
   draw();
-  return { view, title: t('nav.teacher'), shown: () => scrollTo(0, teacher.thread.length ? 1e7 : 0), close() { unwatch(); nodes.forEach(n => n.close?.()); field.close(); } };
+  return { view, title: t('nav.teacher'), shown: () => scrollTo(0, teacher.thread.length ? 1e7 : 0), close() { unwatch(); if (scrollFrame) { cancelAnimationFrame(scrollFrame); scrollFrame = 0; } nodes.forEach(n => n.close?.()); field.close(); } };
 }
