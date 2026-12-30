@@ -44,13 +44,16 @@ export default async function page({ id, extra, go, back }) {
   const mark = (b = null, span = null) => { view.querySelectorAll('.now').forEach(x => x.classList.remove('now')); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
   /** Reads aloud from a sentence on. The next sentence is made while this one is heard. */
   async function hear(from = 0, only = false) {
-    const hasVoice = await tools.has('voice');
-    if (!hasVoice && !doc.demo && !await need('voice')) return false;
+    sound.unlock();
+    const voiceId = await tools.activeVoice();
+    const hasVoice = await tools.has(voiceId);
+    const offlineDemo = !hasVoice && doc.demo && navigator.onLine === false;
+    if (!hasVoice && !offlineDemo && !await need(voiceId)) return false;
     stop();
     const me = playing, line = blocks.flatMap(b => b.sents.map(s => ({ b, ...s }))).slice(from, only ? from + (+only || 1) : undefined);
     if (!line.length) return false;
     listen.classList.add('on'); listen.querySelector('span').replaceChildren(icon('stop')); listen.lastChild.textContent = t('reader.stop');
-    if (!hasVoice && doc.demo) {
+    if (offlineDemo) {
       for (let i = 0; i < line.length && me === playing; i++) {
         const s = line[i];
         mark(s.b, s.spans[0]);
@@ -81,13 +84,14 @@ export default async function page({ id, extra, go, back }) {
     stop();
     return true;
   }
-  const speak = async x => { if (await need('voice')) { stop(); const s = await tools.say(x, langOf(x)); await sound.playSpeech(s); } };
+  const speak = async x => { sound.unlock(); const v = await tools.activeVoice(); if (await need(v)) { stop(); const s = await tools.say(x, langOf(x)); await sound.playSpeech(s); } };
 
   // Reading back
   const back2 = el('div', { class: 'message', 'aria-live': 'polite' });
   let recorder = null;
   async function aloud(index) {
     if (recorder) return;
+    sound.unlock();
     if (!await need('ear')) return;
     stop(); tools.warm('ear');
     const all = blocks.flatMap(b => b.sents), s = all[index], list = words(s.text);

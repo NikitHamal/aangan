@@ -18,6 +18,7 @@ export function dictation(onText) {
   };
   const b = iconButton('mic', t('write.speak'), async () => {
     if (recorder) return end();
+    sound.unlock();
     if (!await need('ear')) return;
     tools.warm('ear');
     try { recorder = await sound.record({ onLevel: v => b.style.setProperty('--loud', v), onQuiet: () => recorder && end(), most: 20 }); b.classList.add('on'); } catch { say(t('mic.denied')); }
