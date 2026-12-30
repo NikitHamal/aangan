@@ -83,7 +83,8 @@ fun PractiseScreen() {
                         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) { Text(w.word, Type.title.copy(fontSize = if (wide()) 68.sp else 48.sp, lineHeight = if (wide()) 84.sp else 62.sp), modifier = Modifier.weight(1f, false)); IconButton("speaker", t("reader.listen"), size = 56.dp, look = Look.plain) { scope.launch { sayIt(w.word) } } }
                         if (!shown) Button(t("words.show"), look = Look.gold) { shown = true }
                         else {
-                            val answer = { right: Boolean -> if (at == n) { Words.answer(w.word, right); answers += if (right) HomeGreen else SchoolAmber; at++ } }
+                            val p = palette
+                            val answer = { right: Boolean -> if (at == n) { Words.answer(w.word, right); answers += if (right) p.translit.ink else p.recognition.ink; at++ } }
                             Text(w.means, Type.body.copy(fontSize = 22.sp, lineHeight = 33.sp), modifier = Modifier.arrive(0))
                             if (w.sentence.isNotEmpty()) Lead(w.sentence, Modifier.arrive(1))
                             Row(Modifier.arrive(2), Arrangement.spacedBy(10.dp)) { Button(t("words.no")) { answer(false) }; Button(t("words.yes"), look = Look.gold) { answer(true) } }

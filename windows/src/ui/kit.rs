@@ -3,18 +3,16 @@ use super::{canvas::*, text::*, *};
 use crate::app::App;
 
 #[derive(Clone, Copy)] pub struct Tone { pub fill: Color, pub ink: Color, pub tide: Color }
-#[derive(Clone, Copy)] pub struct Palette { pub ground: Color, pub surface: Color, pub surface2: Color, pub surface3: Color, pub ink: Color, pub second: Color, pub third: Color, pub line: Color, pub strong: Color, pub accent: Color, pub select: Color, pub scrim: Color, pub wall: Color, pub translit: Tone, pub voice: Tone, pub recognition: Tone, pub indigo: Tone }
+#[derive(Clone, Copy)] pub struct Palette { pub ground: Color, pub surface: Color, pub surface2: Color, pub surface3: Color, pub ink: Color, pub second: Color, pub third: Color, pub line: Color, pub strong: Color, pub line_control: Color, pub accent: Color, pub select: Color, pub scrim: Color, pub wall: Color, pub translit: Tone, pub voice: Tone, pub recognition: Tone, pub indigo: Tone }
 
 const fn tone(fill: u32, ink: u32, tide: u32) -> Tone { Tone { fill: rgb(fill), ink: rgb(ink), tide: rgb(tide) } }
-const LIGHT: Palette = Palette { ground: rgb(0xFFFFFF), surface: rgb(0xF6F6F8), surface2: rgb(0xEDEDF1), surface3: rgb(0xDEDFE5), ink: rgb(0x16120E), second: rgb(0x484951), third: rgb(0x676873), line: rgb(0xDEDFE5), strong: rgb(0xC3C5CE), accent: rgb(0xC4391D), select: rgb(0xF7D58E), scrim: Color(0x16120E, 0.42), wall: rgb(0xFFFFFF),
+const LIGHT: Palette = Palette { ground: rgb(0xFFFFFF), surface: rgb(0xF6F6F8), surface2: rgb(0xEDEDF1), surface3: rgb(0xDEDFE5), ink: rgb(0x16120E), second: rgb(0x484951), third: rgb(0x676873), line: rgb(0xDEDFE5), strong: rgb(0xC3C5CE), line_control: rgb(0x767885), accent: rgb(0xC4391D), select: rgb(0xF7D58E), scrim: Color(0x16120E, 0.42), wall: rgb(0xFFFFFF),
     translit: tone(0xE4F0E3, 0x2C6741, 0xBFDFC1), voice: tone(0xFBE5E6, 0xA3384E, 0xF5C3D0), recognition: tone(0xFCF0D5, 0x9A5E08, 0xF7DC9C), indigo: tone(0xDDE5F8, 0x1C3276, 0xC3D1F3) };
-const NIGHT: Palette = Palette { ground: rgb(0x0B0C10), surface: rgb(0x17181E), surface2: rgb(0x212229), surface3: rgb(0x30323B), ink: rgb(0xF4EFE7), second: rgb(0xC6C7CD), third: rgb(0xA6A8B4), line: rgb(0x32343E), strong: rgb(0x4A4C58), accent: rgb(0xF07454), select: rgb(0x6B4B12), scrim: Color(0x000000, 0.6), wall: rgb(0xFBF8F3),
+const NIGHT: Palette = Palette { ground: rgb(0x0B0C10), surface: rgb(0x17181E), surface2: rgb(0x212229), surface3: rgb(0x30323B), ink: rgb(0xF4EFE7), second: rgb(0xC6C7CD), third: rgb(0xA6A8B4), line: rgb(0x32343E), strong: rgb(0x4A4C58), line_control: rgb(0x727585), accent: rgb(0xF07454), select: rgb(0x6B4B12), scrim: Color(0x000000, 0.6), wall: rgb(0xFBF8F3),
     translit: tone(0x162419, 0x9AD2A8, 0x234A30), voice: tone(0x2D1A20, 0xF3A8B8, 0x56273A), recognition: tone(0x2C2311, 0xF1C267, 0x4F3B14), indigo: tone(0x1E2C4E, 0xB4CBFF, 0x2B4070) };
 pub const fn palette(dark: bool) -> Palette { if dark { NIGHT } else { LIGHT } }
 pub const ACTION: Color = rgb(0x171411);
 pub const GOLD: Color = rgb(0xC08B33);
-pub const HOME: Color = rgb(0x4FA96A);
-pub const SCHOOL: Color = rgb(0xE6A52E);
 /// Light on a picture of a page.
 pub const LIT: Color = Color(0xE6A52E, 0.302);
 pub const WHITE: Color = rgb(0xFFFFFF);
@@ -77,7 +75,7 @@ impl App {
         self.ui.typed.insert(name, Rc::new(move |a, i| { let s = a.ui.edits[&i].text.clone(); typed(a, s) }));
         match f.enter { Some(x) => { self.ui.enters.insert(name, x); } None => { self.ui.enters.remove(&name); } }
         let color = self.ui.anim(id((name, "line")), f32::from(self.ui.focus == Some(name)), 160.0);
-        let mut e = el(Kind::Edit { style: f.style, color: p.ink, multi: f.multi, hide: f.hide, hint: f.hint }, vec![]).full().pad(16.0, 10.0).round(14.0).border(1.5, p.line.mix(p.ink, color));
+        let mut e = el(Kind::Edit { style: f.style, color: p.ink, multi: f.multi, hide: f.hide, hint: f.hint }, vec![]).full().pad(16.0, 10.0).round(14.0).border(1.5, p.line_control.mix(p.ink, color));
         e.id = name; e.name = Some(f.name);
         let h = if f.multi { let w = self.ui.edits[&name].text.clone(); (self.ui.lines(&w, f.style, name) * f.style.size * f.style.line + 20.0).clamp(f.least, f.most) } else { f.least };
         e.high(h)

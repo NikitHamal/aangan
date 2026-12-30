@@ -179,7 +179,7 @@ fun Field(label: String?, value: String, modifier: Modifier = Modifier, single: 
 fun Boxed(source: MutableInteractionSource, single: Boolean, least: Dp = if (single) 52.dp else 112.dp, content: @Composable () -> Unit) {
     var focus by remember { mutableStateOf(false) }
     LaunchedEffect(source) { source.interactions.collect { if (it is androidx.compose.foundation.interaction.FocusInteraction) focus = it is androidx.compose.foundation.interaction.FocusInteraction.Focus } }
-    Box(Modifier.fillMaxWidth().border(1.5.dp, if (focus) palette.ink else palette.line, RoundedCornerShape(12.dp)).heightIn(min = least).padding(16.dp, 12.dp), if (single) Alignment.CenterStart else Alignment.TopStart) { content() }
+    Box(Modifier.fillMaxWidth().border(1.5.dp, if (focus) palette.ink else palette.lineControl, RoundedCornerShape(12.dp)).heightIn(min = least).padding(16.dp, 12.dp), if (single) Alignment.CenterStart else Alignment.TopStart) { content() }
 }
 
 // Messages and sheets, shown above whatever screen is open

@@ -72,7 +72,7 @@ pub fn practise(app: &mut App, r: &Rc<Practice>) -> El {
             let mut both = vec![];
             for (right, key, look) in [(false, "words.no", Btn::Plain), (true, "words.yes", Btn::Gold)] {
                 let (me, w) = (r.clone(), w.word.clone());
-                both.push(app.button(id((key, n)), t(key), look, None, move |a| if me.at.get() == n { a.words.answer(&w, right); me.answers.borrow_mut().push(if right { HOME } else { SCHOOL }); me.at.set(n + 1); me.shown.set(false); a.ui.live = true }));
+                both.push(app.button(id((key, n)), t(key), look, None, move |a| if me.at.get() == n { a.words.answer(&w, right); me.answers.borrow_mut().push(if right { a.p.translit.ink } else { a.p.recognition.ink }); me.at.set(n + 1); me.shown.set(false); a.ui.live = true }));
             }
             kids.push(row(10.0, both).arrive(&mut app.ui, id(("answer", n)), 2));
         }

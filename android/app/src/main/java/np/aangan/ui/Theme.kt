@@ -24,23 +24,22 @@ class Tone(val fill: Color, val ink: Color, val tide: Color)
 
 @Immutable
 class Palette(
-    val dark: Boolean, val ground: Color, val surface: Color, val surface2: Color, val surface3: Color, val ink: Color, val second: Color, val third: Color, val line: Color,
+    val dark: Boolean, val ground: Color, val surface: Color, val surface2: Color, val surface3: Color, val ink: Color, val second: Color, val third: Color, val line: Color, val lineControl: Color,
     val accent: Color, val scrim: Color, val wall: Color, val translit: Tone, val voice: Tone, val recognition: Tone, val indigo: Tone,
 )
 
 private val Light = Palette(
-    false, Color.White, Color(0xFFF6F6F8), Color(0xFFEDEDF1), Color(0xFFDEDFE5), Color(0xFF16120E), Color(0xFF484951), Color(0xFF676873), Color(0xFFDEDFE5), Color(0xFFC4391D), Color(0x6B16120E), Color.White,
+    false, Color.White, Color(0xFFF6F6F8), Color(0xFFEDEDF1), Color(0xFFDEDFE5), Color(0xFF16120E), Color(0xFF484951), Color(0xFF676873), Color(0xFFDEDFE5), Color(0xFF767885), Color(0xFFC4391D), Color(0x6B16120E), Color.White,
     Tone(Color(0xFFE4F0E3), Color(0xFF2C6741), Color(0xFFBFDFC1)), Tone(Color(0xFFFBE5E6), Color(0xFFA3384E), Color(0xFFF5C3D0)), Tone(Color(0xFFFCF0D5), Color(0xFF9A5E08), Color(0xFFF7DC9C)), Tone(Color(0xFFDDE5F8), Color(0xFF1C3276), Color(0xFFC3D1F3)),
 )
 private val Night = Palette(
-    true, Color(0xFF0B0C10), Color(0xFF17181E), Color(0xFF212229), Color(0xFF30323B), Color(0xFFF4EFE7), Color(0xFFC6C7CD), Color(0xFFA6A8B4), Color(0xFF32343E), Color(0xFFF07454), Color(0x99000000), Color(0xFFFBF8F3),
+    true, Color(0xFF0B0C10), Color(0xFF17181E), Color(0xFF212229), Color(0xFF30323B), Color(0xFFF4EFE7), Color(0xFFC6C7CD), Color(0xFFA6A8B4), Color(0xFF32343E), Color(0xFF727585), Color(0xFFF07454), Color(0x99000000), Color(0xFFFBF8F3),
     Tone(Color(0xFF162419), Color(0xFF9AD2A8), Color(0xFF234A30)), Tone(Color(0xFF2D1A20), Color(0xFFF3A8B8), Color(0xFF56273A)), Tone(Color(0xFF2C2311), Color(0xFFF1C267), Color(0xFF4F3B14)), Tone(Color(0xFF1E2C4E), Color(0xFFB4CBFF), Color(0xFF2B4070)),
 )
 val Action = Color(0xFF171411)
 val Gold = Color(0xFFC08B33)
 /** Over print that is being read. Old devices draw blended colours wrongly, so it is only see-through. */
 val Lit = Color(0x4DE6A52E)
-val HomeGreen = Color(0xFF4FA96A)
 val SchoolAmber = Color(0xFFE6A52E)
 
 val LocalPalette = staticCompositionLocalOf { Light }

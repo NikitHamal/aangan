@@ -9,15 +9,16 @@ impl App {
     pub fn menu(&mut self, mark: &'static str, label: impl Into<String>, color: Color, f: impl Fn(&mut App) + 'static) -> El { let label: String = label.into(); row(16.0, vec![icon(mark, color, 24.0), text(label.clone(), BODY, color).grow()]).full().least(0.0, 52.0).pad(0.0, 8.0).on(&mut self.ui, id(("menu", mark, label)), f) }
     pub fn dots(&mut self, name: Id, count: usize, at: usize, done: &[Color]) -> El {
         let p = self.p;
-        row(if self.ui.w < 360.0 { 6.0 } else { 8.0 }, (0..count).map(|i| { let v = self.ui.anim(id((name, i)), if i == at { 28.0 } else if i < done.len() { 14.0 } else { 8.0 }, 350.0); space(v, 8.0).fill(if i == at { p.ink } else { done.get(i).copied().unwrap_or(p.surface3) }, 4.0) }).collect())
+        row(if self.ui.w < 360.0 { 6.0 } else { 8.0 }, (0..count).map(|i| { let v = self.ui.anim(id((name, i)), if i == at { 28.0 } else if i < done.len() { 14.0 } else { 8.0 }, 350.0); space(v, 8.0).fill(if i == at { p.ink } else { done.get(i).copied().unwrap_or(p.line_control) }, 4.0) }).collect())
     }
     /// A gold line that runs along the foot while something is being opened.
     pub fn busy(&mut self, e: El, on: bool) -> El {
         if !on { return e }
         self.ui.live = true;
+        let bar = self.p.recognition.ink;
         let at = ease(((self.ui.now % 1200.0) / 1200.0) as f32) * 2.0 - 1.0;
         let (radius, full, grow, min) = (e.radius[0], e.full, e.grow, (e.min_w, e.min_h));
-        let mut o = stack(vec![e, stack(vec![draw(move |d, r| d.clipped(r, |d| d.fill(Rect::new(r.x + r.w * at, r.b() - 4.0, r.w, 4.0), 0.0, SCHOOL))).full().tall()]).full().tall()]).round(radius).clip();
+        let mut o = stack(vec![e, stack(vec![draw(move |d, r| d.clipped(r, |d| d.fill(Rect::new(r.x + r.w * at, r.b() - 4.0, r.w, 4.0), 0.0, bar))).full().tall()]).full().tall()]).round(radius).clip();
         o.kind = Kind::Over; o.full = full; o.grow = grow; (o.min_w, o.min_h) = min;
         o
     }

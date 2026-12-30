@@ -49,15 +49,16 @@ fun pagePadding(side: Dp = gutter()): PaddingValues {
 
 @Composable
 fun Dots(count: Int, at: Int, done: List<Color> = emptyList()) = Row(horizontalArrangement = Arrangement.spacedBy(if (LocalSpace.current.width < 360) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    for (i in 0 until count) { val w by motionDpAsState(if (i == at) 28.dp else if (i < done.size) 14.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else done.getOrElse(i) { palette.surface3 })) }
+    for (i in 0 until count) { val w by motionDpAsState(if (i == at) 28.dp else if (i < done.size) 14.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else done.getOrElse(i) { palette.lineControl })) }
 }
 
 /** A gold line that runs along the foot while something is being opened. */
 @Composable
 fun Modifier.busy(on: Boolean): Modifier {
     if (!on) return this
+    val bar = palette.recognition.ink
     val at by motionInfiniteFloat(-1f, 1f, infiniteRepeatable(tween(1200, easing = Ease)), restingValue = 0f, label = "busy")
-    return drawWithContent { drawContent(); drawRect(SchoolAmber, Offset(size.width * at, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) }
+    return drawWithContent { drawContent(); drawRect(bar, Offset(size.width * at, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) }
 }
 
 /** A row in a menu. */
