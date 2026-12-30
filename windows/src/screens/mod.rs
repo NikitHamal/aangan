@@ -2,6 +2,7 @@ pub mod call;
 pub mod dock;
 pub mod pages;
 pub mod read;
+pub mod scan;
 pub mod settings;
 pub mod start;
 pub mod teacher;

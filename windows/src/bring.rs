@@ -35,6 +35,25 @@ pub async fn pictures(all: Vec<Vec<u8>>) -> Result<Rc<Doc>, Wrong> {
     let shots = away(move || all.iter().map(|d| photo(d)).collect::<Option<Vec<_>>>()).await.ok_or("bad")?;
     add(Fresh { from: "scan", pages: shots.iter().map(|s| Page::new(s.w, s.h)).collect(), pictures: shots.into_iter().map(|s| s.jpeg).collect(), ..Fresh::default() })
 }
+/// Flattens captured photos and appends them to an existing document. Returns the index of the first added page.
+pub async fn append(doc: Rc<Doc>, all: Vec<Vec<u8>>) -> Result<usize, Wrong> {
+    if all.is_empty() { return Err("bad") }
+    let shots = away(move || all.iter().map(|d| photo(d)).collect::<Option<Vec<_>>>()).await.ok_or("bad")?;
+    let pages = shots.iter().map(|s| Page::new(s.w, s.h)).collect();
+    let pictures = shots.into_iter().map(|s| s.jpeg).collect();
+    on(|a| a.docs.append(&doc, pages, pictures)).map_err(|_| "bad")
+}
+/// Reads picked image files, flattens them, and appends them to an existing document.
+pub async fn append_files(doc: Rc<Doc>, paths: Vec<PathBuf>) -> Result<usize, Wrong> {
+    let mut all = vec![];
+    for p in paths.into_iter().take(60) {
+        let d = away(move || std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() < 300 << 20).and_then(|_| std::fs::read(&p).ok())).await.ok_or("bad")?;
+        if !is_picture(&d) { return Err("bad") }
+        all.push(d);
+    }
+    if all.is_empty() { return Err("") }
+    append(doc, all).await
+}
 fn add(f: Fresh) -> Result<Rc<Doc>, Wrong> { on(|a| a.docs.add(f)).map_err(|_| "bad") }
 
 async fn one(name: String, d: Vec<u8>) -> Result<Rc<Doc>, Wrong> {

@@ -17,7 +17,7 @@ pub trait Shell {
     fn notify(&self, text: &str);
 }
 
-pub enum View { Start, Pages, Read(Rc<read::Reading>), Write(Rc<write::Draft>), Words, Practise(Rc<words::Practice>), Teacher, Call, Settings }
+pub enum View { Start, Pages, Scan(Rc<scan::Scanner>), Read(Rc<read::Reading>), Write(Rc<write::Draft>), Words, Practise(Rc<words::Practice>), Teacher, Call, Settings }
 #[derive(Clone)] pub struct Screen { pub serial: u64, pub view: Rc<View> }
 type Build = Rc<dyn Fn(&mut App) -> Vec<El>>;
 struct Sheet { serial: u64, title: String, build: Build, closed: Option<Box<dyn FnOnce(&mut App)>> }
@@ -63,7 +63,7 @@ impl App {
     }
     pub fn back(&mut self) { if self.stack.len() > 1 { self.quiet(); self.stack.pop(); self.arrived() } }
     fn arrived(&mut self) { self.ui.focus = None; self.ui.live = true; if let View::Call = &*self.view() { if self.teacher.call.is_none() { self.go(View::Teacher) } } }
-    fn quiet(&mut self) { match &*self.view() { View::Read(r) => r.quiet(self), View::Call => if let Some(c) = &self.teacher.call { c.camera.set(false) }, _ => {} } }
+    fn quiet(&mut self) { match &*self.view() { View::Read(r) => r.quiet(self), View::Scan(s) => s.leave(self), View::Call => if let Some(c) = &self.teacher.call { c.camera.set(false) }, _ => {} } }
     pub fn view(&self) -> Rc<View> { self.stack.last().unwrap().view.clone() }
     pub fn serial(&self) -> u64 { self.stack.last().unwrap().serial }
     /// The page that is on the screen.
@@ -118,7 +118,11 @@ impl App {
         let wide = self.ui.wide();
         let Screen { serial, view } = self.stack.last().unwrap().clone();
         let tab = tab_of(&view);
+<<<<<<< HEAD
         let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Read(r) => read::view(self, r, serial), View::Write(d) => write::view(self, d), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
+=======
+        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
+>>>>>>> origin/stitch/windows-webcam-scan-append-jm0-14538777-131c-49fe-ade1-9c6020b7ba80
         let come = self.ui.enter(id((serial, "screen")), 0.0, 420.0);
         let inside = stack(vec![inside]).full().tall().fade(come).moved(0.0, (1.0 - come) * if tab.is_some() { 10.0 } else { 28.0 });
         let screen = match tab {
@@ -130,7 +134,7 @@ impl App {
                 else { col(0.0, vec![inside.grow(), stack(vec![]).high(1.0).full().fill(p.line, 0.0), row(0.0, tabs.into_iter().map(El::grow).collect()).full().pad(8.0, 8.0)]).full().tall() }
             }
         };
-        let foot = match &*view { View::Start => 76.0, View::Read(_) => 72.0, View::Call => 96.0, _ if tab.is_some() && !wide => 80.0, _ => 0.0 };
+        let foot = match &*view { View::Start => 76.0, View::Read(_) => 72.0, View::Scan(_) => 108.0, View::Call => 96.0, _ if tab.is_some() && !wide => 80.0, _ => 0.0 };
         let mut layers = vec![screen];
         if let Some(d) = dock::view(self, &view) { layers.push(stack(vec![d]).align(Side::End).justify(Side::End).full().tall().pads([self.ui.gutter(), 0.0, self.ui.gutter(), foot + 12.0])) }
         self.overlay(&mut layers, foot + dock::high(self));
@@ -191,10 +195,19 @@ impl App {
     /// The window is minimised or closing, or it came back.
     pub fn hidden(&mut self, away: bool) {
         Teach::hidden(self, away);
-        if away { if let View::Read(r) = &*self.view() { r.quiet(self); } if self.works.list.is_empty() { self.tools.rest() } }
+        if away {
+            match &*self.view() {
+                View::Read(r) => r.quiet(self),
+                View::Scan(s) => s.stop(self),
+                _ => {}
+            }
+            if self.works.list.is_empty() { self.tools.rest() }
+        } else if let View::Scan(s) = &*self.view() {
+            s.resume(self);
+        }
     }
 }
 
 fn tab_of(v: &View) -> Option<&'static str> { match v { View::Pages => Some("pages"), View::Words => Some("words"), View::Teacher => Some("teacher"), View::Settings => Some("settings"), _ => None } }
 /// The name of a screen, as the teacher knows it.
-pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Write(_) => "write", View::Practise(_) => "practice", View::Start => "start", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }
+pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Scan(_) => "scan", View::Write(_) => "write", View::Practise(_) => "practice", View::Start => "start", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }

@@ -120,7 +120,9 @@ fn engines() {
     k.app.go(View::Pages);
     fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/art/sample.jpg"), k.dir.join("photo.jpg")).unwrap();
     k.app.state.ready = true;
+    aangan::camera::OFF.with(|o| o.set(true));
     k.tap(&t("bring.scan")); k.wait("the photo read", |a| a.page().is_some_and(|p| p.settled())); k.shot("photo");
+    aangan::camera::OFF.with(|o| o.set(false));
     let r = k.page();
     let s = r.doc.at(0).text(); println!("{s}");
     assert!(s.contains("पानीको चक्र") && s.contains("बादल"), "{s}");
@@ -279,4 +281,111 @@ fn speed() {
     let t0 = Instant::now();
     for i in 0..60 { event(&mut k.app, Event::Move(600.0, 500.0)); event(&mut k.app, Event::Wheel(if i % 2 == 0 { 90.0 } else { -60.0 }, false)); k.frame() }
     println!("one frame of a long page: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0 / 60.0);
+}
+
+#[test]
+fn scan_and_append() {
+    let raw = aangan::ui::image::decode(&fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/art/sample.jpg")).unwrap()).unwrap();
+    aangan::camera::SAMPLE.with(|s| *s.borrow_mut() = Some((raw.w, raw.h, raw.rgba)));
+    aangan::camera::OFF.with(|o| o.set(false));
+
+    let mut k = Walk::new("scan", 1280.0, 800.0, 1.0);
+    k.app.state.ready = true;
+    k.app.go(View::Pages);
+    // 1. Live webcam scan: capture 3 pages, remove 1, confirm Done, 2
+    k.tap(&t("bring.scan"));
+    k.wait("camera preview", |a| matches!(&*a.view(), View::Scan(s) if s.active() && s.ready()));
+    for want in 1..=3 {
+        k.tap(&t("scan.take"));
+        k.wait("captured page", move |a| matches!(&*a.view(), View::Scan(s) if s.count() == want));
+    }
+    k.tap(&tf("scan.remove", &[("n", number(2))]));
+    k.wait("removed page", |a| matches!(&*a.view(), View::Scan(s) if s.count() == 2));
+    k.shot("wide-light-en");
+    k.tap(&tf("scan.done", &[("n", number(2))]));
+    k.wait("saved scan doc", |a| a.page().is_some_and(|p| p.doc.from == "scan" && p.doc.count() == 2 && p.n() == 0));
+    k.wait("ocr sheet", |a| a.sheet() > 0);
+    k.key(Key::Escape);
+
+    // 2. More menu on scan doc shows Scan more pages; append 2 pages and land on first added page (index 2)
+    k.tap(&t("page.menu"));
+    k.wait("scan more menu item", |a| a.ui.act_of(&t("page.more")).is_some());
+    k.tap(&t("page.more"));
+    k.wait("append scanner preview", |a| matches!(&*a.view(), View::Scan(s) if s.active() && s.ready() && s.doc.is_some()));
+    for want in 1..=2 {
+        k.tap(&t("scan.take"));
+        k.wait("captured append page", move |a| matches!(&*a.view(), View::Scan(s) if s.count() == want));
+    }
+    k.tap(&tf("scan.done", &[("n", number(2))]));
+    k.wait("appended pages", |a| a.page().is_some_and(|p| p.doc.count() == 4 && p.n() == 2));
+    k.wait("ocr sheet 2", |a| a.sheet() > 0);
+    k.key(Key::Escape);
+    let doc_id = k.page().doc.id.clone();
+    assert!(k.app.docs.picture(&k.page().doc, 2).exists());
+    assert!(k.app.docs.picture(&k.page().doc, 3).exists());
+    assert_eq!(aangan::docs::Docs::load(&k.dir).find(&doc_id).unwrap().count(), 4);
+
+    // 3. Camera lifecycle: minimize drops camera, restore resumes it, Escape closes and drops camera
+    k.tap(&t("page.menu"));
+    k.tap(&t("page.more"));
+    k.wait("scanner active", |a| matches!(&*a.view(), View::Scan(s) if s.active()));
+    let scanner = match &*k.app.view() { View::Scan(s) => s.clone(), _ => panic!("expected Scan") };
+    k.app.hidden(true);
+    assert!(!scanner.active(), "camera must drop on minimize");
+    k.app.hidden(false);
+    assert!(scanner.active(), "camera should resume when window returns");
+    k.key(Key::Escape);
+    assert!(!scanner.active(), "camera must drop on Escape");
+    assert!(k.app.page().is_some());
+
+    // 4. Non-scan documents omit Scan more pages from More menu
+    let text_doc = k.app.docs.add(Fresh { title: "Note".into(), from: "text", pages: vec![Page::written(vec![Rc::new(Para { text: "Hello".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    pages::show(&mut k.app, &text_doc, None);
+    k.wait("text doc", |a| a.page().is_some_and(|p| p.doc.from == "text" && p.settled()));
+    k.tap(&t("page.menu"));
+    k.wait("rename in menu", |a| a.ui.act_of(&t("page.rename")).is_some());
+    assert!(k.app.ui.act_of(&t("page.more")).is_none(), "text doc must omit Scan more pages");
+    k.key(Key::Escape);
+
+    // 5. No-camera fallback for both Scan pages and Scan more pages
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/art/sample.jpg"), k.dir.join("photo.jpg")).unwrap();
+    aangan::camera::OFF.with(|o| o.set(true));
+    k.app.go(View::Pages);
+    k.tap(&t("bring.scan"));
+    k.wait("fallback new scan", |a| a.page().is_some_and(|p| p.doc.from == "scan" && p.doc.count() == 1));
+    assert_eq!(k.app.note(), Some(t("scan.denied").as_str()));
+    k.wait("ocr sheet 3", |a| a.sheet() > 0);
+    k.key(Key::Escape);
+    let fallback_doc = k.page().doc.clone();
+    k.tap(&t("page.menu"));
+    k.tap(&t("page.more"));
+    k.wait("fallback append", move |a| a.page().is_some_and(|p| Rc::ptr_eq(&p.doc, &fallback_doc) && p.doc.count() == 2 && p.n() == 1));
+    assert_eq!(k.app.note(), Some(t("scan.denied").as_str()));
+    aangan::camera::OFF.with(|o| o.set(false));
+
+    // 6. Visual verification screenshots across sizes, themes, and languages
+    if std::env::var_os("AANGAN_SHOTS").is_some() {
+        let was_en = english();
+        for (tag, w, h, scale, night, en) in [
+            ("scan-wide-dark-en", 1280.0, 800.0, 1.0, true, true),
+            ("scan-small-light-en", 340.0, 600.0, 1.5, false, true),
+            ("scan-small-dark-ne", 340.0, 600.0, 1.5, true, false),
+        ] {
+            let mut s = Walk::new(tag, w, h, scale);
+            s.app.night = night;
+            set_english(en);
+            s.app.state.ready = true;
+            s.app.go(View::Pages);
+            s.tap(&t("bring.scan"));
+            s.wait("preview", |a| matches!(&*a.view(), View::Scan(sc) if sc.active() && sc.ready()));
+            for want in 1..=2 {
+                s.tap(&t("scan.take"));
+                s.wait("shot", move |a| matches!(&*a.view(), View::Scan(sc) if sc.count() == want));
+            }
+            s.shot("view");
+            s.key(Key::Escape);
+        }
+        set_english(was_en);
+    }
+    aangan::camera::SAMPLE.with(|s| *s.borrow_mut() = None);
 }

@@ -3,10 +3,18 @@
 use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc};
 
 /// A picture to show, and once a second a larger one to send, as base64 JPEG.
-pub struct Frame { pub small: Arc<Vec<u8>>, pub large: Option<String>, /** the whole picture as JPEG, when it was wanted */ pub full: Option<Vec<u8>> }
+pub struct Frame { pub small: Arc<Vec<u8>>, pub w: usize, pub h: usize, pub large: Option<String>, /** the whole picture as JPEG, when it was wanted */ pub full: Option<Vec<u8>> }
 /// Closes when it is dropped.
 pub struct Camera(Arc<AtomicBool>);
 impl Drop for Camera { fn drop(&mut self) { self.0.store(false, Relaxed) } }
+
+#[cfg(not(windows))]
+thread_local! {
+    /// Tests may set this to simulate a computer with no camera.
+    pub static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Tests may place a decoded picture (w, h, rgba) here for the simulated camera to show.
+    pub static SAMPLE: std::cell::RefCell<Option<(usize, usize, Vec<u8>)>> = const { std::cell::RefCell::new(None) };
+}
 
 impl Camera {
     /// `take` gets the pictures, or None when there is no camera to be had. It says false when nobody looks any more.
@@ -14,16 +22,31 @@ impl Camera {
         use crate::ui::image::{jpeg, smaller, Raw};
         let going = Arc::new(AtomicBool::new(true));
         let on = going.clone();
+        #[cfg(not(windows))]
+        let (off, sample) = (OFF.with(|o| o.get()), SAMPLE.with(|s| s.borrow().clone()));
         std::thread::spawn(move || {
             let (mut shown, mut sent) = (None::<std::time::Instant>, None::<std::time::Instant>);
-            let r = look(&mut |w, h, rgba| {
+            #[cfg(not(windows))]
+            let r = look_test(off, sample, &mut |w, h, rgba| {
                 if !on.load(Relaxed) { return false }
-                if shown.is_some_and(|t| t.elapsed().as_millis() < 160) { return true }
+                let take_full = want.load(Relaxed);
+                if !take_full && shown.is_some_and(|t| t.elapsed().as_millis() < 160) { return true }
                 shown = Some(std::time::Instant::now());
                 let raw = Raw { w, h, rgba: rgba() };
                 let large = if sent.map_or(true, |t| t.elapsed().as_millis() >= 1000) { sent = shown; Some(crate::net::to_base64(&jpeg(&smaller(Raw { w, h, rgba: raw.rgba.clone() }, 768)))) } else { None };
                 let full = want.swap(false, Relaxed).then(|| jpeg(&smaller(Raw { w, h, rgba: raw.rgba.clone() }, 2400)));
-                take(Some(Frame { small: Arc::new(jpeg(&smaller(raw, 280))), large, full }))
+                take(Some(Frame { small: Arc::new(jpeg(&smaller(raw, 960))), w, h, large, full }))
+            });
+            #[cfg(windows)]
+            let r = look(&mut |w, h, rgba| {
+                if !on.load(Relaxed) { return false }
+                let take_full = want.load(Relaxed);
+                if !take_full && shown.is_some_and(|t| t.elapsed().as_millis() < 160) { return true }
+                shown = Some(std::time::Instant::now());
+                let raw = Raw { w, h, rgba: rgba() };
+                let large = if sent.map_or(true, |t| t.elapsed().as_millis() >= 1000) { sent = shown; Some(crate::net::to_base64(&jpeg(&smaller(Raw { w, h, rgba: raw.rgba.clone() }, 768)))) } else { None };
+                let full = want.swap(false, Relaxed).then(|| jpeg(&smaller(Raw { w, h, rgba: raw.rgba.clone() }, 2400)));
+                take(Some(Frame { small: Arc::new(jpeg(&smaller(raw, 960))), w, h, large, full }))
             });
             if r.is_none() { take(None); }
         });
@@ -33,9 +56,19 @@ impl Camera {
 
 /// Gives every picture to `f` until that says false. None when there is no camera.
 #[cfg(not(windows))]
-fn look(f: &mut dyn FnMut(usize, usize, &dyn Fn() -> Vec<u8>) -> bool) -> Option<()> {
+fn look_test(off: bool, sample: Option<(usize, usize, Vec<u8>)>, f: &mut dyn FnMut(usize, usize, &dyn Fn() -> Vec<u8>) -> bool) -> Option<()> {
+    if off { return None }
     let mut n = 0usize;
-    loop { n += 1; let at = n; if !f(320, 240, &|| (0..320 * 240).flat_map(|i| [(i % 320) as u8, (at * 4) as u8, 120, 255]).collect()) { return Some(()) } std::thread::sleep(std::time::Duration::from_millis(33)) }
+    loop {
+        n += 1;
+        let at = n;
+        let going = match &sample {
+            Some((w, h, px)) => f(*w, *h, &|| px.clone()),
+            None => f(320, 240, &|| (0..320 * 240).flat_map(|i| [(i % 320) as u8, (at * 4) as u8, 120, 255]).collect()),
+        };
+        if !going { return Some(()) }
+        std::thread::sleep(std::time::Duration::from_millis(33));
+    }
 }
 
 #[cfg(windows)]
