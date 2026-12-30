@@ -13,7 +13,7 @@ import * as hands from './hands.js';
 import { drawDock } from './dock.js';
 
 const SCREENS = {
-  start: () => import('./screens/start.js'), pages: () => import('./screens/pages.js'), page: () => import('./screens/page.js'), scan: () => import('./screens/scan.js'),
+  pages: () => import('./screens/pages.js'), page: () => import('./screens/page.js'), scan: () => import('./screens/scan.js'),
   write: () => import('./screens/write.js'), words: () => import('./screens/words.js'), settings: () => import('./screens/settings.js'),
   teacher: () => import('./screens/teacher.js'), chat: () => import('./screens/chat.js'), call: () => import('./screens/call.js'),
 };
@@ -44,11 +44,11 @@ async function show() {
     const doc = await openSample(id);
     if (mine !== turn) return;
     history.replaceState(history.state, '', '#/page/' + doc.id);
-    if (!state.ready || !state.both) { set({ ready: true, both: true }); return; }
+    if (!state.both) set({ both: true });
     return show();
   }
-  if (name === 'call' && !teacher.call && state.ready) return go('teacher', true);
-  const wanted = state.ready ? (SCREENS[name] && name !== 'start' ? name : 'pages') : 'start';
+  if (name === 'call' && !teacher.call) return go('teacher', true);
+  const wanted = SCREENS[name] ? name : 'pages';
   stop();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   let screen;
@@ -79,10 +79,10 @@ hands.app.ask = async text => { if (teacher.call) return teacher.write2(text); i
   const root = new URL('../data/', import.meta.url);
   await Promise.all([styled, loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
   listen(() => { const dark = document.documentElement.dataset.theme === 'dark', row = (i, label, run) => ({ icon: icon(i), label, run }); return [
-    state.ready && history.state?.inside && row('back', t('back'), () => history.back()), state.ready && row('camera', t('bring.scan'), () => go('scan')), state.ready && row('write', t('bring.text'), () => go('write')),
-    row('eye', t(dark ? 'menu.light' : 'menu.dark'), () => set({ theme: dark ? 'light' : 'dark' })), state.ready && row('settings', t('nav.settings'), () => go('settings'))]; });
+    history.state?.inside && row('back', t('back'), () => history.back()), row('camera', t('bring.scan'), () => go('scan')), row('write', t('bring.text'), () => go('write')),
+    row('eye', t(dark ? 'menu.light' : 'menu.dark'), () => set({ theme: dark ? 'light' : 'dark' })), row('settings', t('nav.settings'), () => go('settings'))]; });
   addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
-  watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
+  watch(change => { if ('app' in change || 'server' in change) show(); });
   await show();
   document.body.classList.remove('loading');
   navigator.storage?.persist?.();
