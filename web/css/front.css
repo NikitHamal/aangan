@@ -108,8 +108,7 @@ h1 span { display:inline-block; line-height:1.04; padding:0 .1em .06em; margin:0
 
 /* The end: the yard itself. Light is day; in the dark the lamp is on. */
 .close { padding-top:clamp(5rem,7vw,8rem); text-align:center; } .close h2 { font-size:clamp(1.875rem,1.5rem + 1.2vw,3.25rem); line-height:1.12; } .close p { margin-top:.75rem; } .close .actions { margin-top:clamp(1.25rem,1.6vw,1.75rem); }
-.yard { position:relative; max-width:1760px; margin:clamp(.5rem,1.4vw,1.5rem) auto 0; } .yard canvas { width:100%; aspect-ratio:1600/760; }
-.lamp { position:absolute; right:clamp(1rem,5vw,6rem); bottom:3%; display:inline-flex; align-items:center; gap:10px; min-height:46px; padding:0 20px 0 14px; border:1px solid var(--line); border-radius:99px; background:var(--bg); font-size:.9375rem; font-weight:500; white-space:nowrap; transition:background-color .2s; } .lamp:hover { background:var(--s1); } .lamp i { width:18px; height:18px; border-radius:50%; background:var(--m-sun); opacity:.45; transition:opacity .4s,box-shadow .4s; } [data-theme=dark] .lamp i { opacity:1; box-shadow:0 0 0 4px color-mix(in srgb,var(--m-sun) 30%,transparent); } .lamp:hover i { opacity:1; }
+.yard { max-width:1760px; margin:clamp(.5rem,1.4vw,1.5rem) auto 0; } .yard canvas { width:100%; aspect-ratio:1600/760; }
 .foot { overflow:hidden; padding-top:clamp(40px,4vw,72px); } .foot-top { display:flex; justify-content:space-between; gap:48px; } .foot-about { max-width:360px; display:flex; flex-direction:column; align-items:flex-start; } .foot-about p { margin:14px 0 20px; font-size:15px; line-height:1.65; color:var(--ink2); }
 .foot-links { display:grid; grid-template-columns:repeat(3,auto); gap:32px 56px; } .foot-links > div { display:flex; flex-direction:column; gap:10px; } .foot-links span { margin-bottom:6px; font-size:13px; font-weight:500; letter-spacing:.02em; color:var(--ink3); } .foot-links a { font-size:15px; line-height:1.6; transition:color .2s; } .foot-links a:hover { color:var(--cs-accent); }
 .credits { margin-top:36px; max-width:64rem; font-size:13px; line-height:1.65; color:var(--ink2); } .foot-end { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; margin-top:18px; border-top:1px solid var(--line); padding-top:18px; font-size:13px; color:var(--ink2); }
@@ -127,7 +126,7 @@ h1 span { display:inline-block; line-height:1.04; padding:0 .1em .06em; margin:0
 }
 @media (max-width:699px) {
   .hero h1 { font-size:clamp(29px,9.2vw,58px); } :lang(ne) .hero h1 { font-size:clamp(27px,8.4vw,52px); } .sentence { font-size:clamp(23px,6.7vw,44px); } .lesson { width:100%; aspect-ratio:860/640; margin-top:clamp(1.25rem,5svh,3.5rem); } .hero { min-height:0; padding-top:clamp(18px,4.4svh,44px); }
-  .yard canvas { aspect-ratio:900/860; } .lamp { right:auto; left:50%; translate:-50%; bottom:1%; }
+  .yard canvas { aspect-ratio:900/860; }
   .logo { font-size:1.375rem; } .tongue { padding:0 12px; }
 }
 @media (max-width:620px) {

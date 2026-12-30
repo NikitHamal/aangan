@@ -40,7 +40,7 @@ function paint() {
   document.querySelector('.theme').setAttribute('aria-label', t(dark() ? 'theme.light' : 'theme.dark'));
   document.querySelector('meta[name=theme-color]').content = dark() ? '#0b0c10' : '#ffffff';
 }
-const setTheme = mode => { page.dataset.theme = mode; page.style.colorScheme = mode; keep({ theme: mode }); paint(); wick(); };
+const setTheme = mode => { page.dataset.theme = mode; page.style.colorScheme = mode; keep({ theme: mode }); paint(); };
 document.querySelector('.theme').onclick = () => setTheme(dark() ? 'light' : 'dark');
 for (const b of modes) { b.onclick = () => setTheme(b.dataset.mode); b.onkeydown = e => { const to = { ArrowLeft: 'light', Home: 'light', ArrowRight: 'dark', End: 'dark' }[e.key]; if (to) { e.preventDefault(); setTheme(to); b.parentNode.querySelector(`[data-mode=${to}]`).focus(); } }; }
 retell.push(paint);
@@ -183,10 +183,6 @@ async function downloads() {
   const say = () => { for (const a of all('[data-app]')) { const f = list[a.dataset.app]; if (f) a.querySelector('small').textContent = digits((f.size / 1e6).toFixed(1)) + ' MB'; } $('version').textContent = t('version', list.version); };
   retell.push(say); say();
 }
-
-// ---- The end: the yard. Its lamp is the dark theme.
-const lamp = document.querySelector('.lamp'), wick = () => { lamp.lastElementChild.textContent = t(dark() ? 'day' : 'lamp'); };
-lamp.onclick = () => setTheme(dark() ? 'light' : 'dark'); retell.push(wick);
 
 // ---- The headline is read like a page: a marker goes over it word by word and stays on the word that matters.
 const big = $('big'); en.hero = 'Making Nepal’s textbooks *speak*'; let round = 0;
