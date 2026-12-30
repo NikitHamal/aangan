@@ -13,16 +13,17 @@ pub fn view(app: &mut App) -> El {
     let wide = w >= 900.0;
     let mood = app.teacher.mood();
     let state = if c.busy.borrow().is_empty() { t(&format!("state.{}", if mood == "happy" { c.state.borrow().clone() } else { mood.clone() })) } else { t(&format!("did.{}", c.busy.borrow())) };
-    let head = row(12.0, vec![app.round(id("away"), "down", t("call.away"), 44.0, None, |a| a.back()), app.name(t("teacher.name")), text(state, BODY, p.second).lines(1).grow(), text(clock(c.seconds()), SMALL, p.third)]).full().least(0.0, 64.0).pads([g - 10.0, 0.0, g, 0.0]);
-    let big = 320.0f32.min(w * 0.74).min(h * 0.44);
+    let head = row(12.0, vec![app.round(id("away"), "down", t("call.away"), 44.0, None, |a| a.back()), app.name(t("teacher.name")), text(state, SMALL, p.second).lines(1).grow(), text(clock(c.seconds()), SMALL, p.third)]).full().high(60.0).pads([g - 10.0, 0.0, g, 0.0]);
+    let big = 300.0f32.min(w * 0.7).min(h * 0.42);
     let size = app.ui.anim(id("face size"), match &board { Some(_) if wide => big.min(w * 0.28), Some(_) => 104.0, None => big }, 500.0);
     let who = who(app, &c, size, &mood);
     let name = id(("board", Rc::as_ptr(&c) as usize));
+    let ground = p.indigo.fill;
     let body = match board {
         Some(b) if is_big => stack(vec![app.board(name, &b, hands)]).full().tall().pads([g, 0.0, g, 12.0]),
-        Some(b) if wide => { let (b, s) = (app.board(name, &b, hands), captions(app, &c, true)); row(28.0, vec![stack(vec![b]).full().tall().pads([0.0, 0.0, 0.0, 12.0]).share(1.5), col(20.0, vec![who, s]).mid().full().tall().share(1.0)]).align(Side::Start).full().pad(g, 0.0) }
-        Some(b) => { let (b, s) = (app.board(name, &b, hands), captions(app, &c, false)); col(10.0, vec![row(14.0, vec![who, s.grow()]).full(), b.grow()]).full().pads([g, 0.0, g, 12.0]) }
-        None => { let s = captions(app, &c, true); col(20.0, vec![who, s]).mid().full().pad(g, 0.0) }
+        Some(b) if wide => { let (b, s) = (app.board(name, &b, hands), captions(app, &c, true)); row(12.0, vec![stack(vec![b]).full().tall().share(1.7), col(20.0, vec![who, s]).mid().full().tall().pad(20.0, 16.0).fill(ground, 26.0).share(1.0)]).align(Side::Start).full().tall().pads([g, 0.0, g, 12.0]) }
+        Some(b) => { let (b, s) = (app.board(name, &b, hands), captions(app, &c, false)); col(10.0, vec![row(14.0, vec![who, s.grow()]).full(), b.grow()]).full().pads([g, 0.0, g, 10.0]) }
+        None => { let s = captions(app, &c, true); stack(vec![col(20.0, vec![who, s]).mid().full().tall().pad(20.0, 16.0).fill(ground, 26.0)]).full().tall().pads([g, 0.0, g, 10.0]) }
     };
     let (muted, eye) = (c.muted.get(), c.camera.get());
     let acts = vec![
@@ -32,14 +33,13 @@ pub fn view(app: &mut App) -> El {
         deed(app, "board", "call.board", c.open.get(), false, |a| { if let Some(c) = &a.teacher.call { c.open.set(!c.open.get()) } a.ui.live = true }),
         deed(app, "phone-end", "call.end", false, true, hang_up),
     ];
-    let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pads([8.0, 10.0, 8.0, 14.0])]).align(Side::Mid).full();
+    let foot = stack(vec![row(if w < 420.0 { 8.0 } else { 14.0 }, acts)]).align(Side::Mid).full().pads([8.0, 4.0, 8.0, 14.0]);
     col(0.0, vec![head, body.grow(), foot]).full().tall()
 }
 fn deed(app: &mut App, mark: &'static str, name: &'static str, on: bool, end: bool, f: impl Fn(&mut App) + 'static) -> El {
     let p = app.p;
-    let shape = app.ui.anim(id((name, "shape")), f32::from(on || end), 350.0);
-    let (fill, ink) = if end { (p.accent, p.ground) } else if on { (p.voice.fill, p.voice.ink) } else { (p.surface2, p.ink) };
-    stack(vec![col(5.0, vec![stack(vec![icon(mark, ink, 24.0)]).mid().size(64.0, 48.0).fill(fill, 14.0 + 10.0 * shape), text(t(name), COMPACT, p.second).lines(1)]).align(Side::Mid)]).mid().named(t(name)).on(&mut app.ui, id(name), f)
+    let (fill, ink) = if end { (p.wall_red, WHITE) } else if on { (p.voice.fill, p.voice.ink) } else { (p.surface2, p.ink) };
+    stack(vec![icon(mark, ink, 24.0)]).mid().size(if app.ui.w < 360.0 { 52.0 } else { 58.0 }, 52.0).fill(fill, 26.0).named(t(name)).on(&mut app.ui, id(name), f)
 }
 fn write(app: &mut App) {
     let s = Rc::new(RefCell::new(String::new()));
@@ -62,8 +62,8 @@ fn captions(app: &mut App, c: &Rc<Call>, middle: bool) -> El {
     let heard = id(&theirs);
     if heard != app.chat.heard { app.chat.heard = heard; app.ui.rolls.entry(id("captions")).or_default().to = f32::MAX }
     let mut kids = vec![];
-    if middle && !mine.is_empty() { kids.push(text(mine, BODY, p.third).middle()) }
-    if !theirs.is_empty() { let e = text(theirs, if middle { BODY.at(20.0, 1.6) } else { BODY }, p.ink); kids.push(if middle { e.middle() } else { e }) }
+    if middle && !mine.is_empty() { kids.push(text(mine, SMALL, p.second).middle()) }
+    if !theirs.is_empty() { let e = text(theirs, if middle { BODY.at(18.0, 1.55) } else { BODY }, p.ink); kids.push(if middle { e.middle() } else { e }) }
     let mut e = scroll(id("captions"), col(10.0, kids).align(if middle { Side::Mid } else { Side::Start }).full()).most(672.0);
     // Never more than its share of the window
     e.max_h = if middle { app.ui.h * 0.34 } else { 104.0 };
@@ -74,7 +74,7 @@ fn who(app: &mut App, c: &Rc<Call>, size: f32, mood: &str) -> El {
     if c.camera.get() {
         let w = size * if size < 150.0 { 0.6 } else { 0.38 };
         let eyes = c.eye.borrow().clone();
-        let ground = app.p.ground;
+        let ground = app.p.indigo.fill;
         // The picture before stays under the new one until that is ready
         kids.push(stack(vec![draw(move |d, r| {
             d.fill(r, 18.0, rgb(0x0B0C10));

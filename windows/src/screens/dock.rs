@@ -1,9 +1,9 @@
 //! What goes on while the reader is somewhere else: long work, and a call or an answer from Habre.
 use super::*;
-use crate::{app::*, store::*, teacher::{hang_up, mute}, ui::{canvas::*, text::*}, work::{Is, Work}};
+use crate::{app::*, store::*, teacher::{hang_up, mute}, ui::{canvas::*, kit::WHITE, text::*}, work::{Is, Work}};
 use std::rc::Rc;
 
-fn talks(app: &App) -> bool { let v = app.view(); if app.teacher.call.is_some() { !matches!(&*v, View::Call) } else { app.teacher.answer.is_some() && !matches!(&*v, View::Teacher) } }
+fn talks(app: &App) -> bool { let v = app.view(); if app.teacher.call.is_some() { !matches!(&*v, View::Call) } else { app.teacher.answer.is_some() && !matches!(&*v, View::Teacher | View::Chat) } }
 /// How much room it takes above the foot of the window.
 pub fn high(app: &App) -> f32 { let n = app.works.list.len() as f32; let h = n * 68.0 + if talks(app) { 78.0 } else { 0.0 }; if h > 0.0 { h + 12.0 } else { 0.0 } }
 
@@ -38,13 +38,13 @@ fn talk(app: &mut App) -> El {
     let words = if !doing.is_empty() { t(&format!("did.{doing}")) } else if !said.is_empty() { let n = said.chars().count(); said.chars().skip(n.saturating_sub(110)).collect() } else { t(&format!("state.{}", match mood.as_str() { "happy" => "speaking", "idle" => "listening", m => m })) };
     let on = call.is_some();
     let face = app.face(id("dock face"), 56.0, &mood);
-    let who = row(12.0, vec![face, text(words, SMALL.at(15.0, 1.4), p.ink).lines(2).grow()]).full().named(t(if on { "call.back" } else { "nav.teacher" })).on(&mut app.ui, id("dock talk"), move |a| a.go(if on { View::Call } else { View::Teacher }));
+    let who = row(12.0, vec![face, text(words, SMALL.at(13.5, 1.4), p.ink).lines(2).grow()]).full().named(t(if on { "call.back" } else { "nav.teacher" })).on(&mut app.ui, id("dock talk"), move |a| if on { a.go(View::Call) } else { a.above(View::Chat) });
     let mut kids = vec![who.grow()];
     let mut button = |mark: &'static str, name: &'static str, fill: Color, ink: Color, f: Act| kids.push(stack(vec![icon(mark, ink, 24.0)]).mid().size(44.0, 44.0).fill(fill, 22.0).named(t(name)).on(&mut app.ui, id(("dock", mark)), move |a| f(a)));
     if let Some(c) = call {
         let off = c.muted.get();
         if off { button("mic-off", "call.unmute", p.voice.fill, p.voice.ink, act(|a| mute(a, false))) } else { button("mic", "call.mute", CLEAR, p.ink, act(|a| mute(a, true))) }
-        button("phone-end", "call.end", p.accent, p.ground, act(hang_up));
+        button("phone-end", "call.end", p.wall_red, WHITE, act(hang_up));
     } else if let Some(x) = answer { button("stop", "teacher.stop", CLEAR, p.ink, act(move |a| x.stop(a))) }
-    row(4.0, kids).full().pad(6.0, 6.0).fill(p.ground, 36.0).border(1.0, p.line)
+    row(4.0, kids).full().pad(6.0, 6.0).fill(p.ground, 34.0).border(1.0, p.line)
 }

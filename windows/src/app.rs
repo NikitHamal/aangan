@@ -17,23 +17,24 @@ pub trait Shell {
     fn notify(&self, text: &str);
 }
 
-pub enum View { Start, Pages, Scan(Rc<scan::Scanner>), Read(Rc<read::Reading>), Write(Rc<write::Draft>), Words, Practise(Rc<words::Practice>), Teacher, Call, Settings }
+pub enum View { Start, Pages, Scan(Rc<scan::Scanner>), Read(Rc<read::Reading>), Write(Rc<write::Draft>), Words, Practise(Rc<words::Practice>), Teacher, Chat, Call, Settings }
 #[derive(Clone)] pub struct Screen { pub serial: u64, pub view: Rc<View> }
 type Build = Rc<dyn Fn(&mut App) -> Vec<El>>;
-struct Sheet { serial: u64, title: String, build: Build, closed: Option<Box<dyn FnOnce(&mut App)>> }
+struct Sheet { serial: u64, title: String, large: bool, build: Build, closed: Option<Box<dyn FnOnce(&mut App)>> }
 
 pub struct App {
     pub ui: Ui, pub jobs: Jobs, inbox: Receiver<Done>, pub shell: Rc<dyn Shell>, pub tasks: Tasks,
-    pub p: Palette, pub night: bool,
+    pub p: Palette, pub night: bool, /** Windows asks for less motion */ pub calm_here: bool,
     pub state: State, pub docs: Docs, pub words: Words, pub tools: Tools, pub works: Works, pub teacher: Teach,
     /// Sentences that were translated before.
     pub translated: HashMap<String, String>,
     pub stack: Vec<Screen>, serial: u64,
     sheet: Option<Sheet>, last_sheet: Option<Sheet>, note: Option<(String, f64)>,
     pub writings: HashMap<Id, Rc<parts::Writing>>, pub faces: HashMap<Id, face::Face>, pub boards: HashMap<Id, board::Seen>,
+    pub hand: Option<at_hand::AtHand>,
     /// Something is being opened.
     pub opening: bool, /** the address in a list that is being opened */ pub opening_of: String, /** set by the tests only */ pub mirror: String,
-    pub start: usize, pub library: pages::Library, pub find: words::Find, pub chat: teacher::Chat,
+    pub library: pages::Library, pub find: words::Find, pub chat: teacher::Chat,
     /// The page that was open last.
     pub last: Option<(String, usize)>,
 }
@@ -44,7 +45,8 @@ impl App {
         let jobs = Jobs { tx, wake: wake.clone() };
         let state = State::load(dir);
         let first = if state.ready { View::Pages } else { View::Start };
-        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), opening: false, opening_of: String::new(), mirror: String::new(), start: 0, library: pages::Library::default(), find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
+        let mut a = App { ui: Ui::new(jobs.clone()), jobs, inbox, shell, tasks: Tasks::new(wake), p: palette(false), night: false, calm_here: false, docs: Docs::load(dir), words: Words::load(dir), tools: Tools::load(dir), works: Works::default(), teacher: Teach::load(dir), translated: HashMap::new(), stack: vec![Screen { serial: 1, view: Rc::new(first) }], serial: 1, sheet: None, last_sheet: None, note: None, writings: HashMap::new(), faces: HashMap::new(), boards: HashMap::new(), hand: None, opening: false, opening_of: String::new(), mirror: String::new(), library: pages::Library::default(), find: words::Find::default(), chat: teacher::Chat::default(), last: None, state };
+        a.ui.still = a.state.calm;
         Teach::begin(&mut a);
         a
     }
@@ -53,7 +55,7 @@ impl App {
     pub fn offers(&self, id: &str) -> bool { self.tools.has(id) || !self.mirror.is_empty() || self.tools.tool(id).is_some_and(|t| t.public()) }
     // Where the reader is. Tabs replace each other; everything else is laid on top and taken off again.
     pub fn go(&mut self, view: View) {
-        self.close();
+        self.close(); self.hand = None;
         let tab = tab_of(&view).is_some();
         self.quiet();
         if tab { self.stack.clear(); if matches!(view, View::Pages) { self.library.reset(); self.ui.edits.remove(&id("pages search")); } else { self.serial += 1; self.stack.push(Screen { serial: self.serial, view: Rc::new(View::Pages) }) } }
@@ -62,7 +64,8 @@ impl App {
         self.arrived();
     }
     pub fn back(&mut self) { if self.stack.len() > 1 { self.quiet(); self.stack.pop(); self.arrived() } }
-    fn arrived(&mut self) { self.ui.focus = None; self.ui.live = true; if let View::Call = &*self.view() { if self.teacher.call.is_none() { self.go(View::Teacher) } } }
+    pub fn above(&mut self, view: View) { self.go(View::Teacher); self.go(view) }
+    fn arrived(&mut self) { self.ui.focus = None; self.ui.live = true; if let View::Call = &*self.view() { if self.teacher.call.is_none() { self.above(View::Chat) } } }
     fn quiet(&mut self) { match &*self.view() { View::Read(r) => r.quiet(self), View::Scan(s) => s.leave(self), View::Call => if let Some(c) = &self.teacher.call { c.camera.set(false) }, _ => {} } }
     pub fn view(&self) -> Rc<View> { self.stack.last().unwrap().view.clone() }
     pub fn serial(&self) -> u64 { self.stack.last().unwrap().serial }
@@ -78,10 +81,12 @@ impl App {
     pub fn show(&mut self, title: impl Into<String>, closed: impl FnOnce(&mut App) + 'static, build: impl Fn(&mut App) -> Vec<El> + 'static) {
         let old = self.sheet.take();
         self.serial += 1;
-        self.sheet = Some(Sheet { serial: self.serial, title: title.into(), build: Rc::new(build), closed: Some(Box::new(closed)) });
+        self.sheet = Some(Sheet { serial: self.serial, title: title.into(), large: false, build: Rc::new(build), closed: Some(Box::new(closed)) });
         self.last_sheet = None; self.ui.focus = None; self.ui.live = true;
         if let Some(f) = old.and_then(|mut s| s.closed.take()) { f(self) }
     }
+    /// The same, with its title as the main thing on it.
+    pub fn show_large(&mut self, title: impl Into<String>, closed: impl FnOnce(&mut App) + 'static, build: impl Fn(&mut App) -> Vec<El> + 'static) { self.show(title, closed, build); if let Some(s) = &mut self.sheet { s.large = true } }
     pub fn close(&mut self) { if let Some(mut s) = self.sheet.take() { let f = s.closed.take(); self.last_sheet = Some(s); self.ui.focus = None; self.ui.live = true; if let Some(f) = f { f(self) } } }
     /// Names the sheet that is open, for work that wants to close it later.
     pub fn sheet(&self) -> u64 { self.sheet.as_ref().map_or(0, |s| s.serial) }
@@ -104,6 +109,7 @@ impl App {
     pub fn frame(&mut self, c: &mut Canvas, scale: f32, now: f64) {
         self.ui.live = false;
         self.ui.now = now; self.ui.scale = scale; self.ui.w = c.w as f32 / scale; self.ui.h = c.h as f32 / scale;
+        if let Some((x, y)) = self.ui.held() { event(self, Event::Menu(Some((x, y)))) }
         let dark = match self.state.theme { Look::Dark => true, Look::Light => false, Look::Auto => self.night };
         self.ui.dark = dark; self.p = palette(dark);
         let root = self.root();
@@ -118,7 +124,7 @@ impl App {
         let wide = self.ui.wide();
         let Screen { serial, view } = self.stack.last().unwrap().clone();
         let tab = tab_of(&view);
-        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Write(d) => write::view(self, d), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
+        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Write(d) => write::view(self, d), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Chat => teacher::chat(self), View::Call => call::view(self), View::Settings => settings::view(self) };
         let come = self.ui.enter(id((serial, "screen")), 0.0, 420.0);
         let inside = stack(vec![inside]).full().tall().fade(come).moved(0.0, (1.0 - come) * if tab.is_some() { 10.0 } else { 28.0 });
         let screen = match tab {
@@ -126,24 +132,33 @@ impl App {
             Some(tab) => {
                 let offered = self.teacher.offered;
                 let tabs: Vec<El> = ["pages", "words", "teacher", "settings"].into_iter().filter(|n| *n != "teacher" || offered).map(|name| self.tab(name, name == tab)).collect();
-                if wide { row(0.0, vec![col(16.0, tabs).mid().tall().width(104.0), inside.grow()]).align(Side::Start).full().tall() }
-                else { col(0.0, vec![inside.grow(), stack(vec![]).high(1.0).full().fill(p.line, 0.0), row(0.0, tabs.into_iter().map(El::grow).collect()).full().pad(8.0, 8.0)]).full().tall() }
+                if wide {
+                    let high = self.ui.h >= 560.0;
+                    let mut l = vec![];
+                    if high { l.push(col(0.0, vec![look::logo(36.0, &p)]).align(Side::Mid).pads([0.0, 4.0, 0.0, (self.ui.h * 0.06).clamp(8.0, 48.0)])) }
+                    l.extend(tabs);
+                    row(0.0, vec![col(if high { 16.0 } else { 6.0 }, l).align(Side::Mid).tall().width(RAIL).pads([0.0, 22.0, 0.0, 0.0]), inside.grow()]).align(Side::Start).full().tall()
+                }
+                else { col(0.0, vec![inside.grow(), row(0.0, tabs.into_iter().map(|t| stack(vec![t]).mid().grow()).collect()).full().pad(8.0, 10.0).fill(p.surface, 0.0)]).full().tall() }
             }
         };
-        let foot = match &*view { View::Start => 76.0, View::Read(_) => 72.0, View::Scan(_) => 108.0, View::Call => 96.0, _ if tab.is_some() && !wide => 80.0, _ => 0.0 };
+        let foot = match &*view { View::Read(_) => 76.0, View::Scan(_) => 108.0, View::Call => 80.0, View::Chat => 76.0, _ if tab.is_some() && !wide => 64.0, _ => 0.0 };
         let mut layers = vec![screen];
         if let Some(d) = dock::view(self, &view) { layers.push(stack(vec![d]).align(Side::End).justify(Side::End).full().tall().pads([self.ui.gutter(), 0.0, self.ui.gutter(), foot + 12.0])) }
         self.overlay(&mut layers, foot + dock::high(self));
+        self.draw_menu(&mut layers);
         stack(layers).full().tall().fill(p.ground, 0.0)
     }
 
     fn tab(&mut self, name: &'static str, on: bool) -> El {
-        let p = self.p;
-        let shape = self.ui.anim(id(("tab", name)), f32::from(on), 350.0);
-        let ink = p.second.mix(p.recognition.ink, shape);
-        let label = text(t(&format!("nav.{name}")), if on { COMPACT_ON } else { COMPACT }, if on { p.ink } else { p.second }).lines(1);
-        col(4.0, vec![stack(vec![icon(name, ink, 24.0)]).mid().size(64.0, 36.0).fill(p.ground.mix(p.recognition.fill, shape), 10.0 + 8.0 * shape), label]).align(Side::Mid)
-            .on(&mut self.ui, id(("go", name)), move |a| if tab_of(&a.view()) != Some(name) { a.go(match name { "pages" => View::Pages, "words" => View::Words, "teacher" => View::Teacher, _ => View::Settings }) })
+        let (p, wide) = (self.p, self.ui.wide());
+        let shape = self.ui.anim(id(("tab", name)), f32::from(on), 300.0);
+        let over = self.ui.over(id(("go", name))) * (1.0 - shape);
+        let pill = stack(vec![icon(name, p.ink.mix(p.ground, shape), 24.0)]).mid().size(if wide { 60.0 } else { 64.0 }, if wide { 38.0 } else { 44.0 }).fill(p.ink.fade(0.07 * over).mix(p.ink, shape), 22.0);
+        let label = t(&format!("nav.{name}"));
+        // On a phone a well-known sign stands alone
+        let e = if wide { col(4.0, vec![pill, text(label, if on { COMPACT_ON } else { COMPACT }, p.ink).lines(1)]).align(Side::Mid).least(76.0, 0.0) } else { pill.named(label) };
+        e.on(&mut self.ui, id(("go", name)), move |a| if tab_of(&a.view()) != Some(name) { a.go(match name { "pages" => View::Pages, "words" => View::Words, "teacher" => View::Teacher, _ => View::Settings }) }).plain()
     }
 
     // One message and one sheet at a time, above whatever is open
@@ -153,13 +168,13 @@ impl App {
         let open = self.sheet.is_some();
         let at = self.ui.anim(id("sheet"), f32::from(open), if open { 450.0 } else { 220.0 });
         if at > 0.0 || open {
-            if let Some((serial, title, build)) = self.sheet.as_ref().or(self.last_sheet.as_ref()).map(|s| (s.serial, s.title.clone(), s.build.clone())) {
-                let title = self.head(title).grow();
+            if let Some((serial, title, large, build)) = self.sheet.as_ref().or(self.last_sheet.as_ref()).map(|s| (s.serial, s.title.clone(), s.large, s.build.clone())) {
+                let title = if large { text(title, TITLE.at(if wide { 34.0 } else { 29.0 }, 1.35), p.ink) } else { self.head(title) }.grow();
                 let x = self.round(id("sheet close"), "close", t("close"), 44.0, None, |a| a.close());
-                let mut kids = vec![row(8.0, vec![title, x]).align(Side::Start).full()];
+                let mut kids = vec![row(8.0, vec![title, x]).full()];
                 kids.extend(build(self));
                 let h = self.ui.h;
-                let mut card = scroll(id(("sheet scroll", serial)), col(20.0, kids).full().pad(if wide { 24.0 } else { 16.0 }, 20.0)).most(680.0).fill(p.ground, 26.0);
+                let mut card = scroll(id(("sheet scroll", serial)), col(18.0, kids).full().pads(if wide { [26.0, 18.0, 26.0, 26.0] } else { [18.0, 14.0, 18.0, 20.0] })).most(600.0).fill(p.ground, 26.0);
                 card.modal = true;
                 if !wide { card.radius = [26.0, 0.0] }
                 let card = if wide { card.fade(at).moved(0.0, (1.0 - at) * 40.0) } else { card.moved(0.0, (1.0 - at) * h) };
@@ -173,14 +188,14 @@ impl App {
             if self.ui.now - from > 5000.0 { self.note = None; return }
             let rise = self.ui.enter(id(("note", from.to_bits())), 0.0, 350.0);
             self.ui.live = true;
-            layers.push(stack(vec![text(s, BODY, p.ground).pad(20.0, 14.0).most(540.0).fill(p.ink, 18.0).fade(rise).moved(0.0, (1.0 - rise) * 30.0)]).align(Side::Mid).justify(Side::End).full().tall().pads([16.0, 0.0, 16.0, 16.0 + bottom + if matches!(&*self.view(), View::Teacher) && self.teacher.ready() { 118.0 } else { 0.0 }]));
+            layers.push(stack(vec![text(s, SMALL, p.ground).pad(20.0, 13.0).most(480.0).fill(p.ink, 22.0).fade(rise).moved(0.0, (1.0 - rise) * 30.0)]).align(Side::Mid).justify(Side::End).full().tall().pads([16.0, 0.0, 16.0, 16.0 + bottom]));
         }
     }
 
     /// Keys that no field or button took. True when it was used.
     pub fn key(&mut self, k: Key) -> bool {
         if k == Key::Escape {
-            if self.sheet.is_some() { self.close() } else if matches!(&*self.view(), View::Start) { self.start = self.start.saturating_sub(1); self.ui.live = true } else { self.back() }
+            if self.hand.is_some() { self.close_menu() } else if self.sheet.is_some() { self.close() } else { self.back() }
             return true;
         }
         if self.sheet.is_some() { return false }
@@ -204,6 +219,8 @@ impl App {
     }
 }
 
+/// How wide the bar at the side is.
+pub const RAIL: f32 = 96.0;
 fn tab_of(v: &View) -> Option<&'static str> { match v { View::Pages => Some("pages"), View::Words => Some("words"), View::Teacher => Some("teacher"), View::Settings => Some("settings"), _ => None } }
 /// The name of a screen, as the teacher knows it.
-pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Scan(_) => "scan", View::Write(_) => "write", View::Practise(_) => "practice", View::Start => "start", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }
+pub fn name_of(v: &View) -> &'static str { match v { View::Read(_) => "page", View::Scan(_) => "scan", View::Write(_) => "write", View::Practise(_) => "practice", View::Start => "start", View::Chat => "teacher", View::Call => "call", v => tab_of(v).unwrap_or("pages") } }

@@ -5,8 +5,12 @@ use serde_json::{json, Value};
 use std::{cell::{Cell, RefCell}, collections::HashMap, fs, path::{Path, PathBuf}, rc::Rc};
 
 /// One message of the conversation. who is me or teacher.
-#[derive(Default)] pub struct Message { pub who: &'static str, pub text: RefCell<String>, pub photo: bool, pub error: RefCell<String>, pub board: RefCell<Option<Rc<Board>>>, /** what was found on the internet, to choose from */ pub found: RefCell<Vec<Value>>, /** the text cut into blocks, and which text that was */ pub blocks: RefCell<(String, Value)> }
+#[derive(Default)] pub struct Message { pub who: &'static str, pub text: RefCell<String>, pub photo: bool, /** it was said in a call */ pub spoken: bool, pub error: RefCell<String>, pub board: RefCell<Option<Rc<Board>>>, /** what was found on the internet, to choose from */ pub found: RefCell<Vec<Value>>, /** the text cut into blocks, and which text that was */ pub blocks: RefCell<(String, Value)> }
 impl Message { fn of(who: &str, text: impl Into<String>) -> Rc<Message> { Rc::new(Message { who: if who == "me" { "me" } else { "teacher" }, text: RefCell::new(text.into()), ..Message::default() }) } }
+
+/// A chat as the list shows it.
+pub struct Talked { pub id: u64, pub title: String, pub last: String, pub spoken: bool }
+const MOST: usize = 30;
 
 /// One voice or writing-model choice from `core/js/teacher.js`.
 #[derive(Clone)] pub struct Choice { pub id: String, pub label: String, pub about: String }
@@ -17,9 +21,18 @@ pub struct Preview {
 }
 
 pub struct Teach {
-    folder: PathBuf, key: String, about: Value, pub offered: bool, pub thread: Vec<Rc<Message>>, pub used: Value, pub call: Option<Rc<Call>>, pub answer: Option<Rc<Answer>>, pub preview: Option<Rc<Preview>>, pub preview_error: String, samples: HashMap<String, Vec<i16>>, away: Task, /** the photo that was sent last, so that it can still be read a question later */ pub shown: String, /** what Habre found last, and the sheet that shows it */ pub results: Vec<Value>, pub offer: u64,
+    folder: PathBuf, key: String, about: Value, /** the chats before this one, newest first: their number and their messages */ past: Vec<(u64, Value)>, /** the number of the open one */ here: u64, pub offered: bool, pub thread: Vec<Rc<Message>>, pub used: Value, pub call: Option<Rc<Call>>, pub answer: Option<Rc<Answer>>, pub preview: Option<Rc<Preview>>, pub preview_error: String, samples: HashMap<String, Vec<i16>>, away: Task, /** the photo that was sent last, so that it can still be read a question later */ pub shown: String, /** what Habre found last, and the sheet that shows it */ pub results: Vec<Value>, pub offer: u64,
     /// Other addresses, for the tests.
     pub live: Option<String>, pub chat: Option<String>,
+}
+
+fn alive(all: &Value) -> Vec<Rc<Message>> { all.as_array().into_iter().flatten().map(|m| Rc::new(Message { who: if m["who"] == "me" { "me" } else { "teacher" }, text: RefCell::new(m["text"].as_str().unwrap_or("").into()), photo: m["photo"] == true, spoken: m["spoken"] == true, error: RefCell::new(m["error"].as_str().unwrap_or("").into()), board: RefCell::new((!m["board"].is_null()).then(|| Board::of(m["board"].clone()))), ..Message::default() })).collect() }
+fn raw(all: &[Rc<Message>]) -> Value { all.iter().skip(all.len().saturating_sub(120)).map(|m| json!({"who": m.who, "text": *m.text.borrow(), "photo": m.photo, "spoken": m.spoken, "error": *m.error.borrow(), "board": m.board.borrow().as_ref().map(|b| b.raw())})).collect::<Vec<_>>().into() }
+fn about(id: u64, thread: &Value) -> Talked {
+    let all = thread.as_array().map(Vec::as_slice).unwrap_or_default();
+    let words = |m: &Value| m["text"].as_str().unwrap_or("").lines().find(|l| !l.trim().is_empty()).unwrap_or("").replace("**", "").split_whitespace().filter(|w| !matches!(*w, "-" | "*" | "#" | "##" | "###")).collect::<Vec<_>>().join(" ");
+    let first = all.iter().find(|m| m["who"] == "me" && !words(m).is_empty()).or_else(|| all.iter().find(|m| !words(m).is_empty()));
+    Talked { id, title: first.map_or_else(|| t("teacher.name"), |m| words(m).chars().take(120).collect()), last: all.iter().rev().find(|m| m["who"] != "me" && !words(m).is_empty()).map_or(String::new(), |m| words(m).chars().take(160).collect()), spoken: all.first().is_some_and(|m| m["spoken"] == true) }
 }
 
 fn read(dir: &Path, name: &str) -> Value { fs::read(dir.join(name)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
@@ -28,9 +41,11 @@ impl Teach {
     pub fn load(dir: &Path) -> Teach {
         let folder = dir.join("teacher");
         let key = fs::read(folder.join("key.bin")).ok().and_then(|b| locked(&b, false)).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-        let thread = read(&folder, "thread.json")["all"].as_array().into_iter().flatten().map(|m| Rc::new(Message { who: if m["who"] == "me" { "me" } else { "teacher" }, text: RefCell::new(m["text"].as_str().unwrap_or("").into()), photo: m["photo"] == true, error: RefCell::new(m["error"].as_str().unwrap_or("").into()), board: RefCell::new((!m["board"].is_null()).then(|| Board::of(m["board"].clone()))), ..Message::default() })).collect();
+        let thread = alive(&read(&folder, "thread.json")["all"]);
+        let past: Vec<(u64, Value)> = read(&folder, "chats.json").as_array().into_iter().flatten().map(|c| (c["id"].as_u64().unwrap_or(0), c["thread"].clone())).collect();
+        let here = past.iter().map(|c| c.0).max().unwrap_or(0) + 1;
         let used = match read(&folder, "used.json") { Value::Null => json!({}), v => v };
-        Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, thread, used, call: None, answer: None, preview: None, preview_error: String::new(), samples: HashMap::new(), away: Task::default(), shown: String::new(), results: vec![], offer: 0, live: None, chat: None, folder }
+        Teach { offered: net::site()["teacher"] == true, key, about: Value::Null, past, here, thread, used, call: None, answer: None, preview: None, preview_error: String::new(), samples: HashMap::new(), away: Task::default(), shown: String::new(), results: vec![], offer: 0, live: None, chat: None, folder }
     }
     pub fn begin(app: &mut App) {
         if !app.teacher.offered { return }
@@ -49,9 +64,14 @@ impl Teach {
     /// The models for writing, from `core/js/teacher.js`.
     pub fn models(&self) -> Vec<Choice> { self.choices("models") }
     fn live_model(&self) -> String { self.about["live"].as_str().unwrap_or("").into() }
-    fn keep(&self) {
-        let all: Vec<Value> = self.thread.iter().skip(self.thread.len().saturating_sub(120)).map(|m| json!({"who": m.who, "text": *m.text.borrow(), "photo": m.photo, "error": *m.error.borrow(), "board": m.board.borrow().as_ref().map(|b| b.raw())})).collect();
-        let _ = write(&self.folder.join("thread.json"), json!({"all": all}).to_string().as_bytes());
+    fn keep(&self) { let _ = write(&self.folder.join("thread.json"), json!({"all": raw(&self.thread)}).to_string().as_bytes()); }
+    fn keep_past(&self) { let all: Vec<Value> = self.past.iter().map(|c| json!({"id": c.0, "thread": c.1})).collect(); let _ = write(&self.folder.join("chats.json"), Value::from(all).to_string().as_bytes()); }
+    /// All chats, the open one first.
+    pub fn chats(&self) -> Vec<Talked> {
+        let mut all = vec![];
+        if !self.thread.is_empty() { all.push(about(self.here, &raw(&self.thread))) }
+        all.extend(self.past.iter().map(|c| about(c.0, &c.1)));
+        all
     }
     pub fn keep_key(&mut self, k: &str) { self.key = k.into(); if let Some(b) = locked(k.as_bytes(), true) { let _ = write(&self.folder.join("key.bin"), &b); } }
     /// The face Habre makes now.
@@ -86,7 +106,27 @@ fn locked(d: &[u8], lock: bool) -> Option<Vec<u8>> {
 fn locked(d: &[u8], _: bool) -> Option<Vec<u8>> { Some(d.to_vec()) }
 
 pub fn forget(a: &mut App) { stop_preview(a); hang_up(a); if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.key.clear(); a.teacher.samples.clear(); let _ = fs::remove_file(a.teacher.folder.join("key.bin")); }
-pub fn clear(a: &mut App) { if let Some(x) = a.teacher.answer.clone() { x.stop(a) } a.teacher.shown.clear(); a.teacher.thread.clear(); a.teacher.keep() }
+/// Ends an answer that is still being written, at once.
+fn hush(a: &mut App) { if let Some(x) = a.teacher.answer.clone() { x.stop(a); a.teacher.answer = None; x.talk.end(); x.net.borrow().cancel(a); if x.reply.text.borrow().is_empty() { a.teacher.thread.retain(|m| !Rc::ptr_eq(m, &x.reply)) } } }
+fn swap(a: &mut App, next: &Value, id: u64) {
+    hush(a);
+    let me = &mut a.teacher;
+    if !me.thread.is_empty() { let all = raw(&me.thread); me.past.insert(0, (me.here, all)) }
+    me.past.retain(|c| c.0 != id); me.past.truncate(MOST);
+    me.thread = alive(next); me.here = id; me.shown.clear();
+    me.keep_past(); me.keep();
+    a.ui.live = true;
+}
+/// Starts an empty chat. The one before it stays in the list. While a call goes on, its own chat stays open.
+pub fn fresh(a: &mut App) { if a.teacher.call.is_none() && !a.teacher.thread.is_empty() { let id = a.teacher.past.iter().map(|c| c.0).max().unwrap_or(0).max(a.teacher.here) + 1; swap(a, &Value::Null, id) } }
+pub fn open_chat(a: &mut App, id: u64) { if a.teacher.call.is_some() || id == a.teacher.here { return } if let Some(c) = a.teacher.past.iter().find(|c| c.0 == id).cloned() { swap(a, &c.1, id) } }
+/// Takes a chat away for good.
+pub fn drop_chat(a: &mut App, id: u64) {
+    if id == a.teacher.here { hush(a); a.teacher.shown.clear(); a.teacher.thread.clear(); a.teacher.keep() } else { a.teacher.past.retain(|c| c.0 != id); a.teacher.keep_past() }
+    a.ui.live = true;
+}
+/// The number of the open chat.
+pub fn chat_now(a: &App) -> u64 { a.teacher.here }
 pub async fn count(add: Value) {
     let was = on(|a| a.teacher.used.clone());
     let v = own("talk", "count", if add.is_null() { json!([was, now()]) } else { json!([was, now(), add]) }).await;
@@ -334,11 +374,11 @@ fn finish(a: &mut App, me: &Rc<Call>, why: &str) {
     let s = me.seconds();
     let model = a.teacher.live_model();
     spend(a, json!({"model": model, "seconds": s, "requests": 1, "full": why == "limit"}));
-    for (who, text) in me.lines.borrow().iter() { if !text.trim().is_empty() { a.teacher.thread.push(Message::of(who, text.trim())) } }
+    for (who, text) in me.lines.borrow().iter() { if !text.trim().is_empty() { a.teacher.thread.push(Rc::new(Message { who: if who == "me" { "me" } else { "teacher" }, text: RefCell::new(text.trim().into()), spoken: true, ..Message::default() })) } }
     if me.board.some() { let m = Message::of("teacher", ""); *m.board.borrow_mut() = Some(me.board.clone()); a.teacher.thread.push(m) }
     a.teacher.keep();
     a.say(if why.is_empty() { tf("call.ended", &[("time", clock(s))]) } else { t(&format!("teacher.error.{why}")) });
-    if matches!(&*a.view(), View::Call) { a.go(View::Teacher) }
+    if matches!(&*a.view(), View::Call) { a.back(); if !matches!(&*a.view(), View::Teacher | View::Chat) { a.go(View::Teacher) } }
 }
 pub fn hang_up(a: &mut App) { if let Some(c) = a.teacher.call.clone() { c.talk.step(a, "end", vec![]) } }
 pub fn mute(a: &mut App, on: bool) { if let Some(c) = &a.teacher.call { c.muted.set(on); c.sound.mute(on) } a.ui.live = true }

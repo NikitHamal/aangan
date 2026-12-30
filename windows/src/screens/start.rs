@@ -1,77 +1,86 @@
-//! Getting started: one printed page, and what Aangan does with it.
+//! The first start: one screen. What Aangan does, the language it speaks, and straight in. Tools, camera and microphone are asked for
+//! when they are first needed, and not here.
 use super::*;
 use crate::{app::*, docs::{Fresh, Page, Para}, store::*, ui::{canvas::*, kit::*, text::*}};
 use serde_json::Value;
-use std::{cell::{Cell, RefCell}, rc::Rc, sync::Arc};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
 const PAPER: &[u8] = include_bytes!("../../../web/art/sample.jpg");
-fn sample() -> &'static Value { static S: std::sync::OnceLock<Value> = std::sync::OnceLock::new(); S.get_or_init(|| serde_json::from_str(include_str!("../../../spec/sample/sample.json")).unwrap()) }
-fn num(v: &Value) -> f32 { v.as_f64().unwrap_or(0.0) as f32 }
+fn all() -> &'static Value { static S: std::sync::OnceLock<Value> = std::sync::OnceLock::new(); S.get_or_init(|| serde_json::from_str(include_str!("../../../spec/sample/samples.json")).unwrap()) }
+
+/// The sample pages, as the shelf shows them: name, what it is about, and the picture on the cover.
+pub struct Sample { pub title: String, pub about: String, pub cover: &'static str }
+fn cover(id: &str) -> &'static str { match id { "water-cycle" => "c-water", "sudurpashchim" => "c-place", _ => "c-parts" } }
+pub fn samples() -> Vec<Sample> {
+    let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+    all()["pages"].as_array().into_iter().flatten().map(|o| Sample { title: s(&o[if english() { "titleEn" } else { "title" }]), about: s(&o["subject"][if english() { "en" } else { "ne" }]), cover: cover(o["id"].as_str().unwrap_or("")) }).collect()
+}
+/// The picture on the cover of a sample page that was opened before.
+pub fn cover_of(d: &crate::docs::Doc) -> Option<&'static str> { if d.pictured() || !d.sample { return None } all()["pages"].as_array().into_iter().flatten().find(|o| o["title"] == d.title.borrow().as_str()).map(|o| cover(o["id"].as_str().unwrap_or(""))) }
 
 fn done(app: &mut App) { app.state.ready = true; app.state.save(); app.go(View::Pages) }
-/// Opens the printed page of the first screen as a document.
-pub fn open_sample(app: &mut App) {
-    let o = sample();
-    let doc = app.docs.list().into_iter().find(|d| d.sample).map(Ok).unwrap_or_else(|| {
-        let page = Rc::new(Page { w: Cell::new(num(&o["w"]) as usize), h: Cell::new(num(&o["h"]) as usize), read: Cell::new(true), paras: RefCell::new(o["paras"].as_array().unwrap().iter().map(Para::of).collect()), ..Page::default() });
-        app.docs.add(Fresh { title: o["title"].as_str().unwrap().into(), from: "scan", pages: vec![page], pictures: vec![PAPER.to_vec()], sample: true, ..Fresh::default() })
+/// Opens the first sample page.
+pub fn open_sample(app: &mut App) { open(app, 0) }
+/// Opens a sample page as a document. Its translation comes with it.
+pub fn open(app: &mut App, n: usize) {
+    let o = &all()["pages"][n];
+    let title = o["title"].as_str().unwrap_or("");
+    let pictured = o["image"].is_string();
+    let doc = app.docs.list().into_iter().find(|d| d.sample && *d.title.borrow() == title).map(Ok).unwrap_or_else(|| {
+        let size = |k: &str| Cell::new(o[k].as_u64().unwrap_or(0) as usize);
+        let paras = o["paras"].as_array().into_iter().flatten().map(|p| { let x = Para::of(p); *x.tr.borrow_mut() = p["en"].as_str().map(Into::into); x }).collect();
+        let page = Rc::new(Page { w: size("w"), h: size("h"), read: Cell::new(true), paras: RefCell::new(paras), ..Page::default() });
+        app.docs.add(Fresh { title: title.into(), from: if pictured { "scan" } else { "text" }, pages: vec![page], pictures: if pictured { vec![PAPER.to_vec()] } else { vec![] }, sample: true, ..Fresh::default() })
     });
     done(app);
     match doc { Ok(d) => pages::show(app, &d, Some(0)), Err(_) => app.say(t("error.file")) }
 }
 
-pub fn view(app: &mut App) -> El {
+/// A line of the sample page in the app's language, read word by word.
+fn spoken(app: &mut App) -> El {
     let p = app.p;
-    let (g, at, wide) = (app.ui.gutter(), app.start.min(2), app.ui.wide());
-    let seg = app.segments(id("app language"), vec![(false, "नेपाली".into()), (true, "English".into())], &english(), |a, v| { set_english(v); a.state.save() });
-    let head = row(0.0, vec![text(t("app"), HEAD, p.ink), seg]).justify(Side::Between).full().pad(g, 10.0);
-    let name = ["hello", "two", "four"][at];
-    let mut words = vec![app.title(t(&format!("{name}.title"))).arrive(&mut app.ui, id(("start title", at)), 0)];
-    words.push(if at < 2 { app.lead(t(&format!("{name}.text"))) } else { app.button(id("sample"), t("four.sample"), Btn::Gold, None, open_sample) }.arrive(&mut app.ui, id(("start text", at)), 2));
-    let words = col(0.0, vec![col(18.0, words).full().most(840.0).least(0.0, 144.0)]).align(Side::Mid).full().pad(g, 20.0);
-    let stage = stage(app, at);
-    let back = if at > 0 { app.round(id("back"), "back", t("back"), 52.0, None, |a| a.start -= 1) } else { space(52.0, 52.0) };
-    let dots = app.dots(id("start dots"), 3, at, &[]);
-    let next = app.button(id(("next", at)), t(match at { 0 => "hello.start", 2 => "four.own", _ => "next" }), if at == 2 { Btn::Plain } else { Btn::Gold }, None, |a| if a.start < 2 { a.start += 1; a.ui.live = true } else { done(a) }).least(if wide { 112.0 } else { 96.0 }, 48.0);
-    let foot = row(8.0, vec![stack(vec![back]).share(if app.ui.w < 360.0 { 0.4 } else if wide { 1.0 } else { 0.6 }), dots, stack(vec![next]).align(Side::End).share(1.0)]).full().pad(g, 12.0);
-    col(0.0, vec![head, stage.grow(), words, foot]).full().tall()
+    let o = &all()["pages"][0]["paras"][1];
+    let (s, end) = if english() { (o["en"].as_str().unwrap_or(""), '.') } else { (o["t"].as_str().unwrap_or(""), '।') };
+    let s = s.split_inclusive(end).next().unwrap_or("").trim().to_string();
+    let words: Vec<(usize, usize)> = s.split(' ').scan(0, |at, w| { let a = *at; *at += w.len() + 1; Some((a, a + w.len())) }).collect();
+    let since = if app.ui.still { -1.0 } else { app.ui.live = true; app.ui.since(id("spoken")) - 900.0 };
+    let n = words.len() + 5;
+    let now = if since < 0.0 { usize::MAX } else { (since / 330.0) as usize % n };
+    let marks = words.get(now).map(|w| (w.0, w.1, p.voice.tide)).into_iter().collect();
+    let mut e = text(s, BODY.at(if app.ui.w < 420.0 { 14.0 } else { 16.0 }, 1.6), p.ink);
+    if let Kind::Text { marks: m, .. } = &mut e.kind { *m = marks }
+    row(14.0, vec![stack(vec![icon("speaker", p.voice.ink, 20.0)]).mid().size(40.0, 40.0).fill(p.voice.fill, 20.0), e.grow()]).full().pads([14.0, 12.0, 30.0, 12.0]).fill(p.sheet, 18.0).fold(20.0, p.blue.deep, p.blue.fill)
 }
 
-/// The page is read from top to bottom, its first lines are spoken, and then they stand beside their English.
-fn stage(app: &mut App, at: usize) -> El {
+pub fn view(app: &mut App) -> El {
     let p = app.p;
-    let o = sample();
-    let (w, h, wide, low) = (num(&o["w"]), num(&o["h"]), app.ui.wide(), app.ui.h < 640.0);
-    let first = &o["paras"][1];
-    // The first sentence is enough for a low window
-    let part = |k: &str, end: char| { let s = first[k].as_str().unwrap(); if low { s.split_inclusive(end).next().unwrap().to_string() } else { s.to_string() } };
-    let said = part("t", '।');
-    let since = if at > 0 || app.ui.still { f64::MAX } else { app.ui.since(id("stage")) };
-    let beam = (since / 2200.0).min(1.0) as f32;
-    let n = if since > 1200.0 { ((since - 1200.0) / 220.0) as usize } else { usize::MAX };
-    let mut to = 0;
-    let marks: Vec<_> = said.split(' ').enumerate().filter_map(|(i, x)| { let a = to; to += x.len() + 1; (i == n).then_some((a, a + x.len(), p.voice.tide)) }).collect();
-    if since < 1200.0 || !marks.is_empty() { app.ui.live = true }
-    let room = app.ui.w - 2.0 * app.ui.gutter();
-    let tall = (app.ui.h - 64.0 - 76.0 - 16.0 - if wide { 200.0 } else if low { 200.0 } else { 236.0 }).clamp(120.0, 560.0);
-    let paper = if wide { tall * w / h } else { (tall * w / h).min(room * if at == 2 { 0.7 } else { 0.42 }) };
-    let lines: Vec<[f32; 4]> = o["lines"].as_array().unwrap().iter().map(|b| [0, 1, 2, 3].map(|i| num(&b[i]))).collect();
-    let page = draw(move |d, r| {
-        d.fill(r, 14.0, WHITE);
-        d.image(&Pic { key: "sample".into(), read: Arc::new(|| Some(PAPER.to_vec())), crop: false }, r, 14.0);
-        let k = r.w / w;
-        for b in &lines { let part = ((beam * (h + 160.0) - b[1]) / 160.0).clamp(0.0, 1.0); if part > 0.0 { d.fill(Rect::new(r.x + b[0] * k, r.y + b[1] * k, b[2] * k * part, b[3] * k), 4.0, LIT) } }
-        if beam < 1.0 { d.fill(Rect::new(r.x, r.y + beam * r.h, r.w, 4.0), 0.0, p.accent) }
-    }).size(paper, paper * h / w).round(14.0).border(1.0, p.line).clip();
-    let mut kids = vec![page];
-    if at < 2 {
-        let mut words = text(said, if wide { BODY.at(23.0, 1.7) } else if low { BODY.at(14.0, 1.64) } else { BODY.at(16.0, 1.69) }, p.ink);
-        if let Kind::Text { marks: m, .. } = &mut words.kind { *m = marks }
-        let mut side = vec![words];
-        if at == 1 { let come = app.ui.enter(id("stage english"), 0.0, 600.0); side.push(text(part("en", '.'), if wide { BODY } else if low { COMPACT } else { SMALL }, p.indigo.ink).pad(if wide { 18.0 } else { 13.0 }, if wide { 16.0 } else { 11.0 }).fill(p.indigo.fill, 20.0).fade(come).moved(0.0, (1.0 - come) * 16.0)) }
-        let gap = if wide { 48.0 } else { 14.0 };
-        kids.push(col(14.0, side).width((room - paper - gap).min(416.0)));
-        return stack(vec![row(gap, kids)]).mid().full().pad(app.ui.gutter(), 8.0).clip();
+    let (w, h, g) = (app.ui.w, app.ui.h, app.ui.gutter());
+    let side = w >= 820.0 && h >= 420.0;
+    let mut art = vec![app.plate("yard-tall").grow()];
+    if h >= 560.0 { let s = spoken(app); art.push(stack(vec![s.most(520.0)]).mid().full()) }
+    let pad = if side { 28.0 } else { 14.0 };
+    let art = col(8.0, art).full().tall().pads([pad, pad * 0.6, pad, pad]).fill(p.blue.fill, 26.0);
+
+    let big = if side { (w * 0.034).clamp(32.0, 50.0) } else if h < 640.0 { 25.0 } else { 30.0 };
+    let title = text(t("hello.title"), TITLE.at(big, if english() { 1.14 } else { 1.34 }), p.ink);
+    let words = col(12.0, vec![title.arrive(&mut app.ui, id("start title"), 1), text(t("hello.text"), BODY.at(if side { 17.0 } else { 15.0 }, 1.55), p.second).most(420.0).arrive(&mut app.ui, id("start text"), 2)]);
+    // The language is the one thing worth asking here
+    let tongues = [(true, "English"), (false, "नेपाली")].into_iter().map(|(v, name)| {
+        let on = english() == v;
+        let mark = stack(if on { vec![icon("check", p.ground, 14.0)] } else { vec![] }).mid().size(22.0, 22.0).fill(if on { p.ink } else { CLEAR }, 11.0).border(1.0, if on { p.ink } else { p.strong });
+        row(10.0, vec![text(name, NAME, p.ink).grow(), mark]).full().high(54.0).pad(18.0, 0.0).fill(if on { p.amber.fill } else { p.surface }, 18.0).border(1.0, if on { p.amber.deep } else { CLEAR }).named(name).on(&mut app.ui, id(("tongue", v)), move |a| { set_english(v); a.state.save(); a.ui.live = true }).grow()
+    }).collect();
+    let tongues = row(8.0, tongues).full().most(420.0).arrive(&mut app.ui, id("start tongues"), 3);
+    let start = app.button(id("start"), t("hello.start"), Btn::Gold, None, done).least(132.0, 50.0);
+    let sample = app.button(id("sample"), t("four.sample"), Btn::Quiet, None, open_sample).least(0.0, 50.0);
+    let acts = flow(6.0, 6.0, vec![start, sample]).arrive(&mut app.ui, id("start acts"), 4);
+    let mark = row(10.0, vec![look::logo(34.0, &p), text(t("app"), HEAD, p.ink)]);
+    let come = app.ui.enter(id("start art"), 80.0, 900.0);
+    let art = art.fade(come);
+
+    if side {
+        let words = col(0.0, vec![mark, stack(vec![]).grow(), col(26.0, vec![words, tongues, acts]).full(), stack(vec![]).grow(), space(0.0, 34.0)]).full().tall();
+        return row(g.max(28.0), vec![words.pads([g, g * 0.5, 0.0, 0.0]).share(0.8), art.share(1.2)]).align(Side::Start).full().tall().pad(g, g);
     }
-    stack(kids).mid().full().pad(app.ui.gutter(), 8.0).clip()
+    col(if h < 640.0 { 12.0 } else { 18.0 }, vec![mark, art.grow(), words, tongues, acts]).full().tall().pads([g, 14.0, g, 16.0])
 }

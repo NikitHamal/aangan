@@ -6,7 +6,6 @@ use std::{cell::{Cell, RefCell}, future::Future};
 
 impl App {
     pub fn go_on(&mut self, f: impl Future<Output = ()> + 'static) -> Task { self.tasks.start(f) }
-    pub fn menu(&mut self, mark: &'static str, label: impl Into<String>, color: Color, f: impl Fn(&mut App) + 'static) -> El { let label: String = label.into(); row(16.0, vec![icon(mark, color, 24.0), text(label.clone(), BODY, color).grow()]).full().least(0.0, 52.0).pad(0.0, 8.0).on(&mut self.ui, id(("menu", mark, label)), f) }
     pub fn dots(&mut self, name: Id, count: usize, at: usize, done: &[Color]) -> El {
         let p = self.p;
         row(if self.ui.w < 360.0 { 6.0 } else { 8.0 }, (0..count).map(|i| { let v = self.ui.anim(id((name, i)), if i == at { 28.0 } else if i < done.len() { 14.0 } else { 8.0 }, 350.0); space(v, 8.0).fill(if i == at { p.ink } else { done.get(i).copied().unwrap_or(p.surface3) }, 4.0) }).collect())
@@ -21,10 +20,10 @@ impl App {
         o.kind = Kind::Over; o.full = full; o.grow = grow; (o.min_w, o.min_h) = min;
         o
     }
+    /// A button that stays pressed.
     pub fn toggle(&mut self, name: Id, label: String, on: bool, f: impl Fn(&mut App) + 'static) -> El {
         let p = self.p;
-        let shape = self.ui.anim(id((name, "shape")), f32::from(on), 350.0);
-        stack(vec![text(label, LABEL, if on { p.translit.ink } else { p.ink })]).mid().least(0.0, 44.0).pad(14.0, 8.0).fill(if on { p.translit.fill } else { p.surface2 }, 12.0 + 10.0 * shape).on(&mut self.ui, name, f)
+        stack(vec![text(label, LABEL, if on { p.ground } else { p.ink })]).mid().least(0.0, 44.0).pad(18.0, 8.0).fill(if on { p.ink } else { p.surface2 }, 22.0).on(&mut self.ui, name, f)
     }
     pub fn credit(&mut self, tool: &Tool) -> El { let url = tool.link.clone(); let c = self.p.third; self.link(id(("credit", &tool.id)), tool.credit.clone(), COMPACT, c, move |a| a.shell.clone().open_link(&url)) }
     /// The words on the button that downloads a tool, and how much of it came.
@@ -43,11 +42,11 @@ impl App {
             if !about.is_empty() { l.push(text(about, COMPACT, p.second)) }
             let name = id(("found", &address));
             let (mark, open) = (address.clone(), opened.clone());
-            let e = row(14.0, vec![icon("link", p.third, 24.0), col(2.0, l).grow()]).full().least(0.0, 60.0).pad(16.0, 10.0).fill(p.surface, 18.0).named(title).on(&mut self.ui, name, move |a| { a.opening_of = mark.clone(); let (at, open) = (mark.clone(), open.clone()); a.go_on(async move { let d = crate::screens::pages::opening(crate::bring::link(&at)).await; on(|a| { a.opening_of.clear(); if d.is_some() { open(a) } }) }); });
+            let e = row(14.0, vec![icon("link", p.third, 24.0), col(2.0, l).grow()]).full().least(0.0, 60.0).pad(16.0, 10.0).fill(p.surface, 16.0).named(title).on(&mut self.ui, name, move |a| { a.opening_of = mark.clone(); let (at, open) = (mark.clone(), open.clone()); a.go_on(async move { let d = crate::screens::pages::opening(crate::bring::link(&at)).await; on(|a| { a.opening_of.clear(); if d.is_some() { open(a) } }) }); });
             let on = self.opening && self.opening_of == address;
             self.busy(e, on)
         }).collect();
-        col(8.0, rows).full().most(608.0)
+        col(6.0, rows).full().most(608.0)
     }
     pub fn hide_found(&mut self) { let n = std::mem::take(&mut self.teacher.offer); self.close_only(n) }
     pub fn show_found(&mut self, all: Vec<Value>) {
@@ -76,11 +75,14 @@ pub async fn need(key: &str, patient: bool) -> bool {
     on(|a| a.tools.has(key)) || patient && on(|a| a.works.find("download", key).is_some()) && work::download(key).await
 }
 
-/// Translates directly on tap: uses on-device model if installed, otherwise enables online translation immediately.
+/// Asks once before the first translation, because the text goes to a service on the internet.
 pub async fn can_translate(from: &str, _patient: bool) -> bool {
     if on(|a| translate::way(a, from)).is_some() { return true }
-    on(|a| { a.state.online = true; a.state.save() });
-    true
+    let (tell, told) = once::<()>();
+    on(|a| a.show(t("tr.title"), move |_| tell.tell(()), |a| vec![a.lead(t("tr.ask")), flow(10.0, 8.0, vec![
+        a.button(id("tr yes"), t("tr.yes"), Btn::Gold, Some("translate"), |a| { a.state.online = true; a.state.save(); a.close() }), a.button(id("tr no"), t("tr.no"), Btn::Plain, None, |a| a.close())])]));
+    told.await;
+    on(|a| a.state.online)
 }
 
 /// Plays a sound and tells which word is being said.
@@ -162,13 +164,11 @@ impl App {
         let f: Told1 = Rc::new(f);
         let w = self.writings.entry(name).or_default().clone();
         let (g, line, low, full) = (f.clone(), b.line, b.low, b.full);
-        let size = if line { 17.0 } else { 20.0 };
-        let field = self.field(name, Field { name: label.clone(), hint: label, first: b.first, multi: !line, style: BODY.at(size, 1.6), least: if full { 240.0 } else if line || low { 52.0 } else { 112.0 }, most: if full { 900.0 } else if low { 180.0 } else { 420.0 }, enter: b.enter, ..Field::default() }, move |a, s| typed(a, name, s, &g));
+        let field = self.field(name, Field { name: label.clone(), hint: label, first: b.first, multi: !line, bare: low, room: if line { 88.0 } else { 0.0 }, hide: false, style: BODY.at(if line || low { 15.0 } else { 16.0 }, 1.6), least: if full { (self.ui.h - 306.0).max(190.0) } else if low { 44.0 } else if line { 50.0 } else { 112.0 }, most: if full { (self.ui.h - 306.0).max(900.0) } else if low { 160.0 } else { 420.0 }, enter: b.enter }, move |a, s| typed(a, name, s, &g));
         let mut chips = vec![];
         for (i, c) in w.choices.borrow().iter().enumerate() {
             let (w, f, c2) = (w.clone(), f.clone(), c.clone());
-            let mut chip = stack(vec![text(c.clone(), BODY, p.translit.ink)]).mid().least(0.0, 44.0).pad(14.0, 8.0).fill(p.translit.fill, 12.0);
-            if i == 0 { chip = chip.border(1.5, p.translit.ink); }
+            let chip = stack(vec![text(c.clone(), BODY, p.translit.ink)]).mid().least(0.0, 44.0).pad(14.0, 8.0).fill(if i == 0 { p.translit.tide } else { p.translit.fill }, 22.0);
             chips.push(chip.on(&mut self.ui, id((name, "choice", i)), move |a| {
                 let e = &a.ui.edits[&name];
                 let head = e.text[..e.caret].to_string();
@@ -177,7 +177,9 @@ impl App {
             }));
         }
         let me = w.clone();
-        let roman = self.toggle(id((name, "roman")), t("write.roman"), w.roman.get(), move |a| {
+        let on_ = w.roman.get();
+        let (quiet, rest) = (line || low, if line || low { CLEAR } else { p.surface2 });
+        let roman = stack(vec![text("अ", NAME.at(18.0, 1.2), if on_ { p.ground } else { p.ink })]).mid().size(44.0, 44.0).fill(if on_ { p.ink } else { rest }, 22.0).named(t("write.roman")).on(&mut self.ui, id((name, "roman")), move |a| {
             let w = me.clone();
             w.choices.borrow_mut().clear();
             if w.roman.get() { w.roman.set(false); a.ui.focus = Some(name); return }
@@ -185,16 +187,36 @@ impl App {
         });
         let loud = w.mic.borrow().as_ref().map(Mic::loud);
         if loud.is_some() { self.ui.live = true }
-        let (fill, ink) = if loud.is_some() { (p.voice.ink, p.ground) } else { (p.voice.fill, p.voice.ink) };
+        let (fill, ink) = if loud.is_some() { (p.voice.ink, p.ground) } else { (if quiet { CLEAR } else { p.voice.fill }, p.voice.ink) };
         let mut m = icon("mic", ink, 24.0);
         m.scale = self.ui.anim(id((name, "loud")), 1.0 + loud.unwrap_or(0.0) * 0.6, 90.0);
         let me = w.clone();
         let mic = stack(vec![m]).mid().size(44.0, 44.0).fill(fill, 22.0).named(t("write.speak")).on(&mut self.ui, id((name, "mic")), move |a| dictate(a, name, &me, line, f.clone())).when(!w.busy.get());
+        let chips = (!chips.is_empty()).then(|| flow(6.0, 6.0, chips).full());
+        if line {
+            let signs = stack(vec![row(0.0, vec![roman, mic])]).align(Side::End).justify(Side::Mid).full().tall().pads([0.0, 0.0, 4.0, 0.0]);
+            let mut o = stack(vec![field, signs]).full();
+            o.kind = Kind::Over;
+            let mut all = vec![o];
+            all.extend(chips);
+            return col(10.0, all).full();
+        }
+        if low {
+            // A message: its signs stand in the same box, and the microphone gives way to what is written
+            let typed = self.ui.edits.get(&name).is_some_and(|e| !e.text.trim().is_empty());
+            let mut all = b.before;
+            all.push(field.grow()); all.push(roman);
+            if !typed || loud.is_some() || b.after.is_empty() { all.push(mic) }
+            all.extend(b.after);
+            let mut kids: Vec<El> = chips.map(|c| c.pads([6.0, 6.0, 6.0, 4.0])).into_iter().collect();
+            kids.push(row(2.0, all).align(Side::End).full());
+            return col(0.0, kids).full().pad(4.0, 4.0).fill(p.surface, 26.0);
+        }
         let mut foot = b.before;
-        foot.push(flow(6.0, 6.0, chips).grow());
+        foot.push(chips.unwrap_or_else(|| space(0.0, 44.0)).grow());
         foot.push(roman); foot.push(mic);
         foot.extend(b.after);
-        let bar = row(10.0, foot).align(Side::Start).full();
+        let bar = row(8.0, foot).align(Side::Start).full();
         col(8.0, if full { vec![bar, field] } else { vec![field, bar] }).full()
     }
 }
@@ -234,31 +256,37 @@ pub fn word_card(app: &mut App, word: String, clean: String, sentence: String, c
     let plain = if clean.is_empty() { word.clone() } else { clean };
     let card = Rc::new(RefCell::new(Found { entry: plain.clone(), had: app.tools.has("dict"), ..Found::default() }));
     app.go_on(find(card.clone(), word.clone(), plain.clone()));
-    app.show(plain.clone(), closed, move |a| {
+    app.show_large(plain.clone(), closed, move |a| {
         let p = a.p;
         let has = a.tools.has("dict");
         if has && !card.borrow().had { card.borrow_mut().had = true; a.go_on(find(card.clone(), word.clone(), plain.clone())); }
         let c = card.borrow();
         let s = plain.clone();
-        let mut kids = vec![stack(vec![icon("speaker", p.indigo.ink, 24.0)]).mid().size(44.0, 44.0).fill(p.indigo.fill, 22.0).named(t("reader.listen")).on(&mut a.ui, id("card speaker"), move |a| { let s = s.clone(); a.go_on(async move { say_it(&s).await }); })];
-        if !has { kids.push(a.button(id("card dict"), t("dict.get"), Btn::Plain, Some("download"), |a| { a.go_on(async { need("dict", false).await; }); })) }
+        let hear = stack(vec![icon("speaker", p.voice.ink, 22.0)]).mid().size(46.0, 46.0).fill(p.voice.fill, 23.0).named(t("reader.listen")).on(&mut a.ui, id("card speaker"), move |a| { let s = s.clone(); a.go_on(async move { say_it(&s).await }); });
+        let mut kids = vec![];
+        let mut acts = vec![hear];
+        if !has { acts.push(a.button(id("card dict"), t("dict.get"), Btn::Plain, Some("download"), |a| { a.go_on(async { need("dict", false).await; }); })) }
         if let Some(rows) = &c.rows {
-            if c.entry.to_lowercase() != plain.to_lowercase() { kids.push(text(c.entry.clone(), BODY, p.second)) }
-            if rows.is_empty() { kids.push(a.lead(t("dict.none"))) } else { kids.push(col(10.0, rows.iter().map(|(x, under)| { let mut l = vec![text(x.clone(), BODY.at(19.0, 1.48), p.ink)]; if !under.is_empty() { l.push(a.fine(under.clone())) } col(0.0, l).full() }).collect()).full()) }
+            let mut l = vec![];
+            if c.entry.to_lowercase() != plain.to_lowercase() { l.push(text(c.entry.clone(), NAME, p.translit.ink)) }
+            if rows.is_empty() { l.push(a.lead(t("dict.none"))) }
+            l.extend(rows.iter().map(|(x, under)| { let mut l = vec![text(x.clone(), BODY.at(17.0, 1.5), p.ink)]; if !under.is_empty() { l.push(text(under.clone(), COMPACT, p.second)) } col(0.0, l).full() }));
+            kids.push(col(10.0, l).full().pad(20.0, 16.0).fill(p.green.fill, 22.0));
             if !c.line.is_empty() {
                 let kept = a.words.has(&c.entry);
                 let w = Word { word: c.entry.clone(), means: c.line.clone(), sentence: sentence.clone(), lang: c.lang.clone(), ..Word::default() };
-                kids.push(a.toggle(id("card save"), t(if kept { "word.saved" } else { "word.save" }), kept, move |a| if a.words.has(&w.word) { a.words.remove(&w.word) } else { a.words.add(w.clone()) }));
+                acts.push(a.toggle(id("card save"), t(if kept { "word.saved" } else { "word.save" }), kept, move |a| if a.words.has(&w.word) { a.words.remove(&w.word) } else { a.words.add(w.clone()) }).least(0.0, 46.0));
             }
         }
+        kids.push(flow(8.0, 8.0, acts));
         if let Some(x) = &there {
-            let mut l = vec![stack(vec![]).full().high(1.0).fill(p.line, 0.0)];
-            if a.teacher.offered && !sentence.is_empty() { let q = tf("ask.word", &[("word", plain.clone()), ("sentence", sentence.clone())]); l.push(a.menu("teacher", t("page.ask"), p.ink, move |a| { a.close(); ask_habre(a, q.clone()) })) }
+            let mut l = vec![];
             let (one, two, three) = (x.clone(), x.clone(), x.clone());
-            l.push(a.menu("play", t("word.from"), p.ink, move |a| { a.close(); one.page.hear(a, one.sentence, usize::MAX) }));
-            l.push(a.menu("mic", t("word.aloud"), p.ink, move |a| { a.close(); two.page.aloud(a, two.sentence) }));
-            l.push(a.menu("write", t("page.correct"), p.ink, move |a| { a.close(); three.page.correct(a, three.block) }));
-            kids.push(col(0.0, l).full());
+            l.push(a.tile("play", t("word.from"), false, move |a| { a.close(); one.page.hear(a, one.sentence, usize::MAX) }));
+            l.push(a.tile("mic", t("word.aloud"), false, move |a| { a.close(); two.page.aloud(a, two.sentence) }));
+            if a.teacher.offered && !sentence.is_empty() { let q = tf("ask.word", &[("word", plain.clone()), ("sentence", sentence.clone())]); l.push(a.tile("teacher", t("page.ask"), false, move |a| { a.close(); ask_habre(a, q.clone()) })) }
+            l.push(a.tile("write", t("page.correct"), false, move |a| { a.close(); three.page.correct(a, three.block) }));
+            kids.push(a.tiles(l));
         }
         kids
     });

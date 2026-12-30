@@ -63,7 +63,7 @@ impl Stage {
 }
 
 #[test]
-fn hover_and_leave_do_not_mark_live_and_update_cursor() {
+fn moving_on_one_thing_does_not_mark_live_and_updates_the_cursor() {
     let mut s = Stage::new("hover", 1280.0, 800.0);
     s.app.go(View::Words);
     s.settle();
@@ -85,7 +85,7 @@ fn hover_and_leave_do_not_mark_live_and_update_cursor() {
     for yi in (40..360).step_by(6) {
         let pt = (420.0, yi as f32);
         s.send(Event::Move(pt.0, pt.1));
-        assert!(!s.app.ui.live, "hover probe must not set ui.live");
+        s.settle(); // what is under the pointer shows it
         if s.app.ui.cursor == Cursor::Text {
             edit_pt = Some(pt);
             break;
@@ -94,38 +94,29 @@ fn hover_and_leave_do_not_mark_live_and_update_cursor() {
     let edit_pt = edit_pt.expect("search text field should produce Cursor::Text on hover");
     let empty_pt = (1270.0, 790.0);
 
-    // Dispatch 100+ Event::Move and Event::Leave events across buttons, text, and empty space.
+    // A thing shows once that the pointer is on it. Moving about on the same thing asks for no new picture.
     for i in 0..40 {
         let dx = (i % 5) as f32;
-        s.send(Event::Move(btn_pt.0 + dx, btn_pt.1));
-        assert!(!s.app.ui.live);
-        assert_eq!(s.app.ui.cursor, Cursor::Hand);
-
-        s.send(Event::Move(edit_pt.0 + dx, edit_pt.1));
-        assert!(!s.app.ui.live);
-        assert_eq!(s.app.ui.cursor, Cursor::Text);
-
-        s.send(Event::Move(empty_pt.0 - dx, empty_pt.1));
-        assert!(!s.app.ui.live);
-        assert_eq!(s.app.ui.cursor, Cursor::Arrow);
-
+        for (pt, cursor) in [(btn_pt, Cursor::Hand), (edit_pt, Cursor::Text), ((empty_pt.0 - 5.0, empty_pt.1), Cursor::Arrow)] {
+            s.send(Event::Move(pt.0 + dx, pt.1));
+            assert_eq!(s.app.ui.cursor, cursor);
+            s.settle();
+            s.send(Event::Move(pt.0 + dx + 1.0, pt.1));
+            assert!(!s.app.ui.live);
+        }
         s.send(Event::Leave);
-        assert!(!s.app.ui.live);
         assert_eq!(s.app.ui.cursor, Cursor::Arrow);
+        s.settle();
     }
 
-    // Verify 1,000 simulated hover Event::Move calls trigger zero ui.live transitions.
+    // Many moves on one thing never ask for a new picture.
     let mut live_count = 0usize;
-    for i in 0..1000 {
-        let pt = match i % 3 {
-            0 => btn_pt,
-            1 => edit_pt,
-            _ => empty_pt,
-        };
-        s.send(Event::Move(pt.0 + (i % 4) as f32, pt.1));
-        if s.app.ui.live {
-            live_count += 1;
-            s.app.ui.live = false;
+    for pt in [btn_pt, edit_pt, empty_pt] {
+        s.send(Event::Move(pt.0, pt.1));
+        s.settle();
+        for i in 0..400 {
+            s.send(Event::Move(pt.0 + (i % 4) as f32, pt.1));
+            if s.app.ui.live { live_count += 1; s.app.ui.live = false }
         }
     }
     assert_eq!(live_count, 0, "plain hover Event::Move should never mark ui.live");

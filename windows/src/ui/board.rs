@@ -1,6 +1,6 @@
 //! The board. Teacher and reader draw on it, and core/js/board.js turns that into strokes. New ones are drawn in one after the
 //! other; what is there stays still.
-use super::{canvas::*, face::curve, kit::{palette, Palette}, text::*, *};
+use super::{canvas::*, face::curve, kit::{palette, Palette, SLATE}, text::*, *};
 use crate::{app::App, store::t, task::*, tools::own};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -159,13 +159,15 @@ fn stroke(l: &[(f32, f32)], w: f32, k: f32) -> Vec<Vec<(f32, f32)>> { let big: V
 impl App {
     /// `name` tells one board from another. With `hands` it fills its place and can be drawn on; without them it is as high as it is.
     pub fn board(&mut self, name: Id, b: &Rc<Board>, hands: Option<Hands>) -> El {
-        let p = self.p;
+        // A blackboard, by day too
+        let ground = self.p;
+        let p = SLATE;
         let (some, roll, k0) = (b.some(), id((name, "roll")), if hands.is_some() { 1.7 } else { 1.35 });
         let v = self.boards.entry(name).or_default();
         if !v.open { v.open = true; v.fresh = b.fresh.get().0; if hands.is_some() && !some { v.tool = "pen" } }
         let (tool, ink) = (v.tool, v.ink);
         if !some && !v.asked && !b.raw.borrow().is_null() { v.asked = true; let b = b.clone(); self.tasks.start(async move { b.ready().await }); }
-        let first = self.ui.w.min(672.0) - 2.0 * self.ui.gutter() - 28.0;
+        let first = self.ui.w.min(672.0) - 2.0 * self.ui.gutter() - 42.0;
         let (bw, wide) = (b.w.get(), self.ui.width_of(name).unwrap_or(first));
         // As large as its place allows, all of it in sight if that needs no shrinking. It keeps its size while the pen is out.
         let room = self.ui.rolls.get(&roll).map_or(0.0, |r| r.room);
@@ -177,18 +179,18 @@ impl App {
 
         let mut top = vec![];
         if tool.is_empty() {
-            top.push(text(if some { b.title() } else { String::new() }, BODY.at(19.0, 1.3), p.ink).lines(2).grow().pads([6.0, 0.0, 0.0, 0.0]));
-            if hands.is_some() { top.push(self.round(id((name, "pen")), "pen", t("board.pen"), 44.0, None, move |a| a.pick(name, "pen", None))) }
-            if let Some(h) = hands.as_ref().filter(|_| some) { let f = h.look.clone(); top.push(self.round(id((name, "look")), "eye", t("board.look"), 44.0, None, move |a| f(a))) }
-            if some { let b = b.clone(); top.push(self.round(id((name, "save")), "download", t("board.save"), 44.0, None, move |a| save(a, &b))) }
-            if let Some(h) = &hands { let f = h.big.clone(); let (i, l) = if h.is_big { ("smaller", "board.smaller") } else { ("bigger", "board.bigger") }; top.push(self.round(id((name, "big")), i, t(l), 44.0, None, move |a| f(a))) }
+            top.push(text(if some { b.title() } else { String::new() }, BODY.at(16.0, 1.35), p.ink).lines(2).grow().pads([6.0, 0.0, 0.0, 0.0]));
+            if hands.is_some() { top.push(self.chalk(p, id((name, "pen")), "pen", t("board.pen"), 44.0, None, move |a| a.pick(name, "pen", None))) }
+            if let Some(h) = hands.as_ref().filter(|_| some) { let f = h.look.clone(); top.push(self.chalk(p, id((name, "look")), "eye", t("board.look"), 44.0, None, move |a| f(a))) }
+            if some { let b = b.clone(); top.push(self.chalk(p, id((name, "save")), "download", t("board.save"), 44.0, None, move |a| save(a, &b))) }
+            if let Some(h) = &hands { let f = h.big.clone(); let (i, l) = if h.is_big { ("smaller", "board.smaller") } else { ("bigger", "board.bigger") }; top.push(self.chalk(p, id((name, "big")), i, t(l), 44.0, None, move |a| f(a))) }
         } else if let Some(h) = &hands {
             let (f, chosen) = (h.drawn.clone(), |on: bool| if on { p.surface3 } else { CLEAR });
             for (c, l) in COLOURS { top.push(stack(vec![space(20.0, 20.0).fill(colour(&p, c, false), 10.0)]).mid().size(38.0, 44.0).fill(chosen(tool == "pen" && ink == c), 19.0).named(t(l)).on(&mut self.ui, id((name, "ink", c)), move |a| a.pick(name, "pen", Some(c)))) }
-            let mut e = self.round(id((name, "rub")), "rub", t("board.rub"), 44.0, None, move |a| a.pick(name, "rub", None)); e.fill = chosen(tool == "rub"); top.push(e);
+            let mut e = self.chalk(p, id((name, "rub")), "rub", t("board.rub"), 44.0, None, move |a| a.pick(name, "rub", None)); e.fill = chosen(tool == "rub"); top.push(e);
             let (b, g) = (b.clone(), f.clone());
-            top.push(self.round(id((name, "undo")), "undo", t("board.undo"), 44.0, None, move |a| { let b = b.clone(); a.tasks.start(async move { b.change("undo", json!({})).await; }); a.paused(name, &g) }));
-            top.push(self.round(id((name, "done")), "check", t("board.done"), 44.0, None, move |a| a.pick(name, "", None)));
+            top.push(self.chalk(p, id((name, "undo")), "undo", t("board.undo"), 44.0, None, move |a| { let b = b.clone(); a.tasks.start(async move { b.change("undo", json!({})).await; }); a.paused(name, &g) }));
+            top.push(self.chalk(p, id((name, "done")), "check", t("board.done"), 44.0, None, move |a| a.pick(name, "", None)));
         }
         let head = if tool.is_empty() { row(0.0, top).full().least(0.0, 48.0) } else { row(0.0, top).justify(Side::Between).full().most(360.0).least(0.0, 48.0) };
 
@@ -201,7 +203,7 @@ impl App {
             if d.marks(&marks, r.x + left, r.y + 6.0, k, &p, now, true) { d.ui.live = true }
             if !wet.is_empty() { let l: Vec<_> = wet.iter().map(|q| (r.x + left + q.0 * k, r.y + 6.0 + q.1 * k)).collect(); d.line(&l, 3.6 * k, colour(&p, ink, false)) }
         }).full().high(high).named(b.spoken());
-        let Some(h) = hands else { return col(0.0, vec![head, stack(vec![sheet]).full().pads([0.0, 0.0, 6.0, 0.0])]).full().pads([14.0, 8.0, 8.0, 14.0]).fill(p.surface, 26.0) };
+        let Some(h) = hands else { return col(0.0, vec![head, stack(vec![sheet]).full().pads([0.0, 0.0, 6.0, 0.0])]).full().pads([20.0, 14.0, 16.0, 18.0]).fill(p.surface, 14.0).border(8.0, ground.wood) };
         if !tool.is_empty() {
             let b = b.clone();
             sheet.id = id((name, "sheet"));
@@ -222,8 +224,10 @@ impl App {
             }));
         }
         let mut s = scroll(roll, sheet).grow(); s.tall = true;
-        col(0.0, vec![head, stack(vec![s]).full().tall().pads([0.0, 0.0, 6.0, 0.0]).grow()]).full().tall().pads([14.0, 8.0, 8.0, 14.0]).fill(p.surface, 26.0)
+        col(0.0, vec![head, stack(vec![s]).full().tall().pads([0.0, 0.0, 6.0, 0.0]).grow()]).full().tall().pads([20.0, 14.0, 16.0, 18.0]).fill(p.surface, 14.0).border(8.0, ground.wood)
     }
+    /// A round sign on the blackboard.
+    fn chalk(&mut self, p: Palette, name: Id, mark: &'static str, label: String, size: f32, _: Option<kit::Btn>, f: impl Fn(&mut App) + 'static) -> El { stack(vec![icon(mark, p.ink, 22.0)]).mid().size(size, size).round(size / 2.0).named(label).on(&mut self.ui, name, f) }
     fn pick(&mut self, name: Id, tool: &'static str, ink: Option<&'static str>) { let v = self.boards.entry(name).or_default(); v.tool = tool; if let Some(i) = ink { v.ink = i } self.ui.live = true }
     /// The reader lifted the pen. When they leave it for a moment, the teacher sees the board.
     fn paused(&mut self, name: Id, drawn: &Act) {

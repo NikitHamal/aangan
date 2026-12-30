@@ -11,15 +11,15 @@ impl Type {
     const fn new(size: f32, line: f32, weight: u8, track: f32) -> Type { Type { size, line, weight, track } }
     pub fn at(self, size: f32, line: f32) -> Type { Type { size, line, ..self } }
 }
-pub const TITLE: Type = Type::new(34.0, 1.25, 0, -0.03);
-pub const WIDE_TITLE: Type = Type::new(46.0, 1.22, 0, -0.035);
-pub const HEAD: Type = Type::new(26.0, 1.28, 0, -0.025);
-pub const BODY: Type = Type::new(17.0, 1.55, 1, -0.01);
-pub const NAME: Type = Type::new(17.0, 1.4, 2, -0.01);
-pub const SMALL: Type = Type::new(15.0, 1.45, 1, -0.01);
-pub const LABEL: Type = Type::new(15.0, 1.4, 2, -0.01);
-pub const COMPACT: Type = Type::new(13.0, 1.5, 1, -0.01);
-pub const COMPACT_ON: Type = Type::new(13.0, 1.5, 2, -0.01);
+pub const TITLE: Type = Type::new(24.0, 1.3, 0, -0.03);
+pub const WIDE_TITLE: Type = Type::new(33.0, 1.25, 0, -0.035);
+pub const HEAD: Type = Type::new(21.0, 1.32, 0, -0.025);
+pub const BODY: Type = Type::new(15.0, 1.55, 1, -0.01);
+pub const NAME: Type = Type::new(15.0, 1.4, 2, -0.01);
+pub const SMALL: Type = Type::new(14.0, 1.45, 1, -0.01);
+pub const LABEL: Type = Type::new(14.0, 1.4, 2, -0.01);
+pub const COMPACT: Type = Type::new(12.5, 1.5, 1, -0.01);
+pub const COMPACT_ON: Type = Type::new(12.5, 1.5, 2, -0.01);
 
 /// A shaped word. Lengths are parts of the letter size.
 pub struct Word { glyphs: Vec<(u16, f32, f32)>, wide: f32, /** where each cluster starts: byte, place */ cuts: Vec<(usize, f32)> }
@@ -49,6 +49,9 @@ impl Para {
         let h = self.line_height();
         self.lines.iter().enumerate().filter(|(_, l)| l.from < to && l.to > from).map(|(i, l)| { let (a, b) = (self.x_of(l, from.max(l.from)), self.x_of(l, to.min(l.to))); Rect::new(a, i as f32 * h, b - a, h) }).collect()
     }
+    /// How long the word is that begins at a byte, without the space behind it.
+    fn end_of(&self, from: usize) -> Option<usize> { self.lines.iter().flat_map(|l| &l.words).filter(|w| w.from >= from).map(|w| w.to).next() }
+    pub fn word_end(&self, from: usize, most: usize) -> usize { self.end_of(from).map_or(most, |e| e.min(most)) - from }
     /// Line and place of a caret.
     pub fn caret(&self, byte: usize) -> (f32, usize) {
         let i = self.lines.iter().rposition(|l| l.from <= byte).unwrap_or(0);
@@ -131,15 +134,42 @@ impl Fonts {
     }
 
     /// Breaks text into lines no wider than `most`. A text that needs more than `lines` ends in an ellipsis.
-    pub fn para(&mut self, text: &str, style: Type, most: f32, lines: usize) -> Rc<Para> { self.para_with(text, style, most, lines, &[]) }
+    pub fn para(&mut self, text: &str, style: Type, most: f32, lines: usize) -> Rc<Para> { self.para_with(text, style, most, lines, &[], false) }
     /// The same, with stretches of the text in a stronger weight.
-    pub fn para_with(&mut self, text: &str, style: Type, most: f32, lines: usize, bold: &[(usize, usize)]) -> Rc<Para> {
-        let key = (text.to_string(), [style.size, style.line, f32::from(style.weight), style.track, most.min(1e6)].map(f32::to_bits), lines, bold.to_vec());
+    pub fn para_with(&mut self, text: &str, style: Type, most: f32, lines: usize, bold: &[(usize, usize)], fair: bool) -> Rc<Para> {
+        let key = (text.to_string(), [style.size, style.line, f32::from(style.weight) + if fair { 8.0 } else { 0.0 }, style.track, most.min(1e6)].map(f32::to_bits), lines, bold.to_vec());
         if let Some(p) = self.paras.get(&key) { return p.clone() }
-        let p = Rc::new(self.lay(text, style, most + 0.01, lines, bold));
+        let p = Rc::new(if lines == usize::MAX && fair { self.fair(text, style, most + 0.01, bold) } else { self.lay(text, style, most + 0.01, lines, bold) });
         if self.paras.len() > 4000 { self.paras.clear() }
         self.paras.insert(key, p.clone());
         p
+    }
+
+    /// Breaks a text so that no line looks forgotten: titles and names have lines of about the same length, and no text ends in one
+    /// short word on a line of its own.
+    fn fair(&mut self, text: &str, mut style: Type, most: f32, bold: &[(usize, usize)]) -> Para {
+        // A title gets a little smaller before a long word of it is cut in two
+        if style.weight != 1 {
+            let long = text.split_whitespace().map(|x| { let w = self.word(style.weight, x); (w.wide + w.cuts.len() as f32 * style.track) * style.size }).fold(0.0f32, f32::max);
+            if long > most && most > 0.68 * long { style.size *= most / long * 0.995 }
+        }
+        let first = self.lay(text, style, most, usize::MAX, bold);
+        let n = first.lines.len();
+        if n < 2 || n > 12 || most > 1e5 || text.contains('\n') { return first }
+        if n <= 4 && style.weight != 1 {
+            let whole = |p: &Para| p.lines.iter().flat_map(|l| &l.words).all(|w| w.cut == (0, w.word.cuts.len()));
+            let (mut lo, mut hi, mut best) = (most * 0.4, most, first);
+            for _ in 0..7 { let m = (lo + hi) / 2.0; let p = self.lay(text, style, m, usize::MAX, bold); if p.lines.len() == n && p.w <= m && whole(&p) { hi = m; best = p } else { lo = m } }
+            return best;
+        }
+        let poor = |p: &Para| p.lines.last().is_some_and(|l| l.wide < most * 0.3 && l.words.len() < 3);
+        if !poor(&first) { return first }
+        for k in [0.96, 0.92, 0.88, 0.84, 0.8, 0.75, 0.7] { let p = self.lay(text, style, most * k, usize::MAX, bold); if p.lines.len() > n { break } if !poor(&p) { return p } }
+        first
+    }
+    /// Whether a word stays on the line of the word before it: a danda, a unit after its number, a dot between two names.
+    fn clings(before: &str, word: &str) -> bool {
+        matches!(word, "।" | "॥" | "?" | "!" | ":" | "·" | "–" | "MB" | "KB" | "एमबी" | "केबी") || matches!(before, "·" | "–") && word.chars().count() < 6
     }
 
     fn lay(&mut self, text: &str, style: Type, most: f32, max: usize, bold: &[(usize, usize)]) -> Para {
@@ -148,8 +178,12 @@ impl Fonts {
         let long = |w: &Word, cut: (usize, usize)| { let at = |i: usize| w.cuts.get(i).map_or(w.wide, |c| c.1); (at(cut.1) - at(cut.0)) * size + (cut.1 - cut.0) as f32 * style.track * size };
         let mut out: Vec<Line> = vec![Line { words: vec![], wide: 0.0, from: 0, to: 0 }];
         let mut from = 0;
-        for part in text.split_inclusive([' ', '\n']) {
+        let parts: Vec<&str> = text.split_inclusive([' ', '\n']).collect();
+        for (i, part) in parts.iter().copied().enumerate() {
             let word = part.trim_end_matches([' ', '\n']);
+            // The room that the words need which must not leave this one
+            let (mut tail, mut j) = (0.0, i);
+            while !parts[j].ends_with('\n') && j + 1 < parts.len() { let (a, b) = (parts[j].trim_end(), parts[j + 1].trim_end_matches([' ', '\n'])); if !Self::clings(a, b) { break } let w = self.word(style.weight, b); tail += gap + long(&w, (0, w.cuts.len())); j += 1 }
             if !word.is_empty() {
                 let weight = if bold.iter().any(|b| b.0 < from + word.len() && b.1 > from) { 2 } else { style.weight };
                 let w = self.word(weight, word);
@@ -159,7 +193,7 @@ impl Fonts {
                     let x = l.words.last().map_or(0.0, |p| p.x + long(&p.word, p.cut) + gap * (from - p.to) as f32);
                     let byte = |i: usize| from + w.cuts.get(i).map_or(word.len(), |c| c.0);
                     let whole = long(&w, cut);
-                    if x + whole <= most || (l.words.is_empty() && cut.1 - cut.0 <= 1) {
+                    if x + whole + if whole + tail <= most { tail } else { 0.0 } <= most || (l.words.is_empty() && cut.1 - cut.0 <= 1) {
                         l.wide = x + whole;
                         l.to = byte(cut.1);
                         l.words.push(Placed { word: w.clone(), x, from: byte(cut.0), to: byte(cut.1), cut, weight });
@@ -277,6 +311,9 @@ mod tests {
         assert!(p.lines.len() > 1 && p.lines.iter().all(|l| l.wide <= 160.1));
         assert_eq!(p.lines.iter().flat_map(|l| &l.words).map(|w| &text[w.from..w.to]).collect::<Vec<_>>().join(" "), text);
         assert_eq!(f.para(text, BODY, 160.0, 2).lines.len(), 2);
+        // A title gets smaller rather than have a word of it cut in two
+        let title = f.para_with("Sudurpashchim Province", TITLE, 130.0, usize::MAX, &[], true);
+        assert!(title.lines.len() == 2 && title.lines[0].to >= 13 && title.w <= 130.1);
         // Letters are never cut inside a joined sign
         let long = f.para("क्षेत्रीक्षेत्रीक्षेत्री", BODY, 40.0, 99);
         assert!(long.lines.len() > 1 && long.lines.iter().all(|l| l.to > l.from));

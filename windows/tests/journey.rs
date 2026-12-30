@@ -83,7 +83,7 @@ impl Walk {
 fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     let mut k = Walk::new(tag, w, h, scale);
     k.app.night = night;
-    k.rest(1500); k.shot("01-hello"); k.click(&t("hello.start")); k.shot("02-two"); k.click(&t("next")); k.shot("03-four"); k.click(&t("four.sample"));
+    k.rest(1500); k.shot("01-hello"); k.click(&t("four.sample"));
     assert!(k.app.state.ready);
     let r = k.page();
     k.wait("the page", |_| r.settled());
@@ -96,7 +96,7 @@ fn journey(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("page.menu")); k.rest(200); k.shot("07-menu"); k.tap(&t("page.export")); assert!(fs::read_to_string(k.dir.join("saved.txt")).unwrap().contains("[Ask about the clouds]"));
     k.tap(&t("page.menu")); k.tap(&t("page.rename")); k.write(" 2"); k.key(Key::Enter); assert!(r.doc.name().ends_with(" 2"), "{}", r.doc.name());
     r.correct(&mut k.app, 0); k.rest(300); k.app.ui.focus = Some(id("correct")); k.frame(); k.write("!"); k.tap(&t("save")); let d = r.doc.clone(); k.wait("the corrected line", move |_| d.at(0).paras()[0].text.ends_with('!'));
-    k.app.close(); k.tap(&t("page.translate")); k.wait("translation on", |a| a.state.both); k.shot("08-translate"); k.tap(&t("page.translate")); k.wait("no translation", |a| !a.state.both);
+    k.app.close(); k.tap(&t("page.translate")); k.wait("translation on", |a| a.state.both); k.wait("the question", |a| a.sheet() != 0); k.tap(&t("tr.yes")); k.wait("the answer", |a| a.sheet() == 0 && a.state.online); k.shot("08-translate"); k.tap(&t("page.translate")); k.wait("no translation", |a| !a.state.both);
     k.tap(&t("close")); k.shot("09-pages");
     // Text and a link
     k.tap(&t("bring.text")); k.rest(300); k.app.ui.focus = Some(id("write body")); k.frame(); k.write("The hen sits in the yard."); k.shot("10-text"); k.tap(&t("bring.read")); k.wait("the text", |a| a.page().is_some_and(|p| p.settled() && p.doc.from == "text")); k.shot("11-text"); k.key(Key::Escape);
@@ -130,7 +130,7 @@ fn engines() {
     assert!(s.contains("पानीको चक्र") && s.contains("बादल"), "{s}");
     k.tap(&t("page.listen")); k.wait("the voice", |a| a.ui.act_of(&t("reader.stop")).is_some()); k.rest(900); k.shot("hearing"); k.tap(&t("reader.stop"));
     k.wait("quiet", |a| a.ui.act_of(&t("page.listen")).is_some());
-    k.tap(&t("page.translate")); let d = r.doc.clone(); k.wait("the translation", move |_| d.at(0).paras().iter().all(|p| p.tr().is_some())); k.shot("translated");
+    k.tap(&t("page.translate")); k.wait("the question", |a| a.sheet() != 0); k.tap(&t("tr.yes")); let d = r.doc.clone(); k.wait("the translation", move |_| d.at(0).paras().iter().all(|p| p.tr().is_some())); k.shot("translated");
     println!("{:?}", r.doc.at(0).paras().iter().map(|p| p.tr()).collect::<Vec<_>>());
     // The reading helper listens to the voice as if it were a reader
     let first = r.doc.at(0).paras()[1].text.split_inclusive('।').next().unwrap().to_string();
@@ -157,7 +157,10 @@ fn published() {
     let mut k = Walk::new("published", 390.0, 844.0, 2.0);
     k.app.mirror.clear(); k.app.state.online = false; k.app.state.ready = true;
     for id in ["voice", "ear", "eye", "keys", "dict"] { assert!(k.app.offers(id), "{id}"); }
-    k.app.go(View::Pages); k.app.go_on(async { assert!(aangan::ui::parts::can_translate("ne", false).await); }); k.rest(600);
+    k.app.go(View::Pages); let asked = Rc::new(RefCell::new(vec![]));
+    // The reader is asked before a text goes to the internet, and a no is a no
+    for answer in ["tr.no", "tr.yes"] { let a = asked.clone(); k.app.go_on(async move { let r = aangan::ui::parts::can_translate("ne", false).await; a.borrow_mut().push(r) }); k.wait("the question", |a| a.sheet() != 0); k.shot(answer); k.tap(&t(answer)); let a = asked.clone(); let n = if answer == "tr.no" { 1 } else { 2 }; k.wait("the answer", move |_| a.borrow().len() == n); }
+    assert_eq!(*asked.borrow(), [false, true]);
     assert!(k.app.state.online && k.app.sheet() == 0); k.shot("translate");
 }
 
@@ -220,10 +223,13 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.wait("the refusal", |a| a.ui.act_of(&t("teacher.save")).is_some()); k.shot("2-wrong"); assert!(!k.app.teacher.ready());
     k.app.ui.focus = Some(id("key")); event(&mut k.app, Event::Key(Key::Letter('A'), Mods { ctrl: true, shift: false })); k.write("AIza-not-a-real-key-0000000"); k.key(Key::Enter); k.wait("the key", |a| a.teacher.ready()); k.shot("3-hello");
     // In writing: it looks, draws on the board and answers
-    k.tap(&t("teacher.ask1")); k.wait("the answer", |a| a.teacher.answer.is_none() && a.teacher.thread.len() == 2); k.shot("4-chat");
+    assert!(matches!(&*k.app.view(), View::Teacher)); k.tap(&t("teacher.do1")); assert!(matches!(&*k.app.view(), View::Chat)); k.wait("the answer", |a| a.teacher.answer.is_none() && a.teacher.thread.len() == 2); k.shot("4-chat");
     let last = k.app.teacher.thread[1].clone(); assert!(last.text.borrow().contains("vapour") && last.board.borrow().as_ref().unwrap().some(), "{}", last.text.borrow());
     let turn = k.app.ui.edits.keys().next().copied(); k.app.ui.focus = turn; k.write("And hail?"); k.key(Key::Enter); k.wait("the second answer", |a| a.teacher.answer.is_none() && a.teacher.thread.len() == 4);
-    k.tap(&t("teacher.options")); k.rest(300); k.shot("5-options"); k.key(Key::Escape);
+    // A chat has a screen of its own; Habre's screen lists it, and a new one leaves it there
+    k.tap(&t("back")); assert!(matches!(&*k.app.view(), View::Teacher)); assert_eq!(k.app.teacher.chats().len(), 1); k.shot("4-home"); k.tap(&t("teacher.new")); assert!(k.app.teacher.thread.is_empty() && k.app.teacher.chats().len() == 1); k.shot("4-new"); k.tap(&t("back"));
+    let id1 = k.app.teacher.chats()[0].id; aangan::teacher::open_chat(&mut k.app, id1); assert_eq!(k.app.teacher.thread.len(), 4);
+    k.tap(&t("teacher.options")); k.rest(300); k.shot("5-options"); k.key(Key::Escape); k.app.go(View::Chat);
     // A call
     k.tap(&t("teacher.call")); k.wait("the call", |a| a.teacher.call.as_ref().is_some_and(|c| *c.state.borrow() == "thinking"));
     g.say("[\"speak\",\"Hello. What are you reading today?\",2]"); k.wait("its voice", |a| a.teacher.call.as_ref().is_some_and(|c| c.voice() > 0.1)); k.shot("6-call");
@@ -264,7 +270,7 @@ fn teacher(tag: &str, w: f32, h: f32, scale: f32, night: bool) {
     k.tap(&t("call.back")); assert!(matches!(&*k.app.view(), View::Call)); k.tap(&t("call.write")); k.rest(300); k.write("Thank you"); k.tap(&t("teacher.send")); k.rest(400); assert_eq!(g.seen()["texts"].as_array().unwrap().last().unwrap(), "Thank you");
     // A lost line is found again
     g.say("[\"drop\"]"); k.rest(300); k.wait("the line again", |a| a.teacher.call.as_ref().is_some_and(|c| !matches!(c.state.borrow().as_str(), "connecting" | "again"))); assert!(g.seen()["setups"].as_array().unwrap().len() >= 2);
-    k.tap(&t("call.end")); k.wait("the end", |a| a.teacher.call.is_none()); assert!(matches!(&*k.app.view(), View::Teacher)); k.shot("10-after");
+    k.tap(&t("call.end")); k.wait("the end", |a| a.teacher.call.is_none()); assert!(matches!(&*k.app.view(), View::Teacher | View::Chat)); k.shot("10-after");
     assert!(k.app.teacher.thread.len() > 4 && k.app.teacher.used["models"].as_object().unwrap().len() == 2, "{}", k.app.teacher.used);
     // What was said is there the next time
     let again = App::new(&k.dir, Arc::new(|| {}), Rc::new(Desk { dir: k.dir.clone(), told: Rc::default() })); assert!(again.teacher.ready() && again.teacher.thread.len() == k.app.teacher.thread.len());
@@ -404,6 +410,8 @@ fn library_search_filter_sort() {
     assert_eq!(k.app.library.from, "all");
     assert_eq!(k.app.library.sort, "recent");
     // Sort A-Z
+    assert!(k.app.ui.act_of(&t("pages.sort.az")).is_none()); // the tools for looking wait behind one sign
+    k.tap(&t("pages.search"));
     k.tap(&t("pages.sort.az"));
     k.wait("A-Z order", |a| a.library.ids.as_deref() == Some(&[d2.id.clone(), d3.id.clone(), d1.id.clone()][..]));
     // Filter PDFs
@@ -419,4 +427,39 @@ fn library_search_filter_sort() {
     k.app.ui.focus = Some(id("pages search"));
     k.write("जलचक्र");
     k.wait("Nepali body match", |a| a.library.ids.as_deref() == Some(&[d1.id.clone()][..]));
+}
+
+/// Every screen with something on it, for the eye. AANGAN_SIZE is width, height, scale and a d for dark; AANGAN_LANG is en or ne.
+#[test]
+fn looks() {
+    let Some(size) = std::env::var("AANGAN_SIZE").ok() else { return };
+    let p: Vec<&str> = size.split('x').collect();
+    let n = |i: usize| p[i].parse::<f32>().unwrap();
+    let mut k = Walk::new(&format!("{size}-{}", std::env::var("AANGAN_LANG").unwrap_or("en".into())), n(0), n(1), n(2));
+    k.app.night = p.get(3) == Some(&"d");
+    k.app.mirror.clear();
+    k.shot("01-start");
+    k.app.state.ready = true; k.app.go(View::Pages); k.shot("02-home");
+    k.app.go(View::Words); k.shot("03-words-empty");
+    k.app.go(View::Teacher); k.shot("04-meet"); k.tap(&t("teacher.setup.start")); k.shot("05-setup"); k.app.close();
+    aangan::screens::start::open(&mut k.app, 1); k.app.state.both = false; k.rest(200); k.shot("06-text"); let r = k.page(); k.tap(&t("page.translate")); k.wait("translation", |a| a.state.both); r.hear(&mut k.app, 0, 0); k.shot("07-both");
+    aangan::screens::start::open(&mut k.app, 0); k.wait("the page", |a| a.page().is_some_and(|p| p.settled())); k.shot("08-page"); k.app.state.both = false; k.rest(100);
+    k.word(1); k.wait("the word", |a| a.ui.act_of(&t("word.save")).is_some()); k.shot("09-word"); k.app.close(); k.rest(300);
+    k.rest(300); let q = k.app.ui.names().into_iter().filter(|n| n.0.is_empty()).nth(1).unwrap().1; event(&mut k.app, Event::Menu(Some((q.x + 20.0, q.y + 18.0)))); assert!(k.app.has_menu()); k.shot("10-at-hand"); k.key(Key::Escape); assert!(!k.app.has_menu());
+    k.tap(&t("page.menu")); k.shot("11-more"); k.app.close();
+    k.app.docs.add(Fresh { title: "बिहानको टिपोट".into(), from: "text", pages: vec![Page::written(vec![Rc::new(Para { text: "आज बिहान आँगनमा घाम लाग्यो। हामीले फूलमा पानी हाल्यौँ र कथा पढ्यौँ।".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    k.app.docs.add(Fresh { title: "How bees find their way home".into(), from: "link", pages: vec![Page::written(vec![Rc::new(Para { text: "Bees remember where the sun stands and what the ground looks like. They fly in small loops before they leave, and learn the way.".into(), ..Para::default() })])], ..Fresh::default() }).unwrap();
+    k.app.go(View::Pages); k.shot("12-home-docs"); { let (x, y) = (k.app.ui.w * 0.6, k.app.ui.h * 0.7); event(&mut k.app, Event::Move(x, y)); event(&mut k.app, Event::Wheel(4000.0, false)); } k.shot("13-home-end");
+    k.tap(&t("pages.search")); k.shot("14-search");
+    for (i, (w, m)) in [("बादल", "cloud"), ("समुद्र", "sea; ocean"), ("थोपा", "drop"), ("चिसो", "cold"), ("vapour", "बाफ, वाष्प"), ("खोला", "river; stream")].into_iter().enumerate() { k.app.words.add(aangan::docs::Word { word: w.into(), means: m.into(), sentence: "धेरै थोपा मिलेर बादल बन्छ।".into(), ..Default::default() }); for _ in 0..i { k.app.words.answer(w, true) } }
+    k.app.go(View::Words); k.shot("15-words"); k.app.ui.focus = Some(id("find")); k.write("water"); k.wait("what was found", |a| a.ui.act_of("पानी").is_some()); k.shot("16-find");
+    aangan::screens::words::begin(&mut k.app); k.shot("17-practise"); if k.app.ui.act_of(&t("words.show")).is_some() { k.tap(&t("words.show")); k.shot("18-shown"); k.tap(&t("words.yes")); if k.app.ui.act_of(&t("done")).is_some() { k.shot("19-over") } }
+    k.app.go(View::Settings); k.shot("20-settings"); { let (x, y) = (k.app.ui.w * 0.6, k.app.ui.h * 0.6); event(&mut k.app, Event::Move(x, y)); event(&mut k.app, Event::Wheel(500.0, false)); } k.shot("21-settings-end");
+    k.app.go(View::Pages); aangan::screens::pages::ask_text(&mut k.app); k.shot("22-write"); k.app.back(); aangan::screens::pages::ask_link(&mut k.app); k.shot("23-link"); k.app.close();
+    fs::create_dir_all(k.dir.join("teacher")).unwrap();
+    k.app.teacher.keep_key("AIza-not-a-real-key-0000000");
+    fs::write(k.dir.join("teacher/thread.json"), serde_json::json!({"all": [{"who": "me", "text": "How is a cloud made?"}, {"who": "teacher", "text": "Your page says it in **three steps**.\n- The sun warms the sea\n- Vapour rises and cools\n- Small drops join into a cloud"}]}).to_string()).unwrap();
+    fs::write(k.dir.join("teacher/chats.json"), serde_json::json!([{"id": 2, "thread": [{"who": "me", "text": "३/४ र १/२ मा कुन ठूलो हो?", "spoken": true}, {"who": "teacher", "text": "राम्रो प्रश्न। दुवैलाई चार भागमा बाँडौँ।"}]}, {"id": 1, "thread": [{"who": "me", "text": "Test me on my saved words"}, {"who": "teacher", "text": "First word: वर्षा. What does it mean?"}]}]).to_string()).unwrap();
+    k.app.teacher = aangan::teacher::Teach::load(&k.dir); aangan::teacher::Teach::begin(&mut k.app);
+    k.app.go(View::Teacher); k.rest(500); k.shot("24-teacher"); k.app.go(View::Chat); k.shot("25-chat"); k.app.back(); aangan::teacher::fresh(&mut k.app); assert_eq!(k.app.teacher.chats().len(), 3); k.app.go(View::Chat); k.shot("26-chat-new"); k.app.back(); k.tap(&t("teacher.options")); k.shot("27-options");
 }

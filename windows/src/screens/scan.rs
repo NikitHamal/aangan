@@ -1,7 +1,7 @@
 //! Live webcam scanner: preview frames from Media Foundation, capture full-resolution pages, remove unwanted shots,
 //! and save a new scanned document or append pages to an existing one.
 use super::*;
-use crate::{app::*, bring::{self, Wrong}, camera::Camera, docs::Doc, store::*, task::*, ui::{canvas::*, kit::*, text::*}};
+use crate::{app::*, bring::{self, Wrong}, camera::Camera, docs::Doc, store::*, task::*, ui::{canvas::*, kit::*}};
 use std::{cell::{Cell, RefCell}, future::Future, rc::Rc, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc}};
 
 struct Captured { id: u64, jpeg: Vec<u8>, thumb: Arc<Vec<u8>> }
@@ -192,12 +192,11 @@ pub fn view(app: &mut App, s: &Rc<Scanner>) -> El {
     let wide = app.ui.wide();
     let narrow = app.ui.w < 520.0;
     let g = app.ui.gutter();
-    let line = || stack(vec![]).full().high(1.0).fill(p.line, 0.0);
 
     let head = row(12.0, vec![
         app.round(id("scan close"), "close", t("close"), 44.0, None, |a| a.back()),
         app.name(t("bring.scan")).lines(1).grow(),
-    ]).full().least(0.0, 64.0).pads([(g - 10.0).max(8.0), 0.0, g, 0.0]);
+    ]).full().least(0.0, 60.0).pads([(g - 10.0).max(8.0), 0.0, g, 0.0]);
 
     let frames = s.frames.borrow().clone();
     let ratio = s.ratio.get().clamp(0.4, 2.5);
@@ -234,7 +233,7 @@ pub fn view(app: &mut App, s: &Rc<Scanner>) -> El {
         if flash > 0.0 { d.fill(at, 12.0, WHITE.fade(flash)) }
     }).full().tall();
     let pad_f = if wide { 16.0 } else { 10.0 };
-    let finder = stack(vec![preview]).full().tall().pad(pad_f, pad_f).fill(ACTION, 18.0);
+    let finder = stack(vec![preview]).full().tall().pad(pad_f, pad_f).fill(ACTION, 26.0);
     let finder_wrap = stack(vec![finder]).mid().full().tall().most(896.0);
 
     let taken: Vec<(u64, Arc<Vec<u8>>)> = s.taken.borrow().iter().map(|c| (c.id, c.thumb.clone())).collect();
@@ -256,16 +255,14 @@ pub fn view(app: &mut App, s: &Rc<Scanner>) -> El {
         main_kids.push(stack(vec![strip]).align(Side::Mid).full().most(896.0));
     }
     let body = col(if wide { 16.0 } else { 12.0 }, main_kids)
-        .align(Side::Mid).full().pads([g, if wide { 20.0 } else { 12.0 }, g, if wide { 16.0 } else { 10.0 }]);
+        .align(Side::Mid).full().pads([g, 0.0, g, if wide { 12.0 } else { 10.0 }]);
 
     let (saving, capturing, active) = (s.saving.get(), s.capturing.get(), s.active());
     let ring = stack(vec![
         stack(vec![icon("camera", p.ground, 24.0)]).mid().size(48.0, 48.0).fill(p.ink, 24.0),
     ]).mid().size(64.0, 64.0).fill(p.ground, 32.0).border(2.0, p.ink);
     let me = s.clone();
-    let shutter = col(4.0, vec![ring, text(t("scan.take"), LABEL, p.ink).lines(1)])
-        .align(Side::Mid)
-        .named(t("scan.take"))
+    let shutter = ring.named(t("scan.take"))
         .on(&mut app.ui, id("scan take"), move |a| me.take(a))
         .when(!saving && !capturing && active);
 
@@ -286,5 +283,5 @@ pub fn view(app: &mut App, s: &Rc<Scanner>) -> El {
     };
     let foot = stack(vec![foot_inner]).align(Side::Mid).full().pad(g, if narrow { 10.0 } else { 14.0 });
 
-    col(0.0, vec![head, line(), body.grow(), line(), foot]).full().tall()
+    col(0.0, vec![head, body.grow(), foot]).full().tall()
 }

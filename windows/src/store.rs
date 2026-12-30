@@ -19,25 +19,25 @@ pub fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
 pub enum Look { Auto, Light, Dark }
 
 /// The choices of the reader.
-pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub slow: bool, pub notify: bool, pub voice: String, pub voice_model: String, pub model: String, pub ready: bool }
+pub struct State { file: PathBuf, pub theme: Look, pub both: bool, pub online: bool, pub slow: bool, pub notify: bool, /** less motion, also where Windows does not ask for it */ pub calm: bool, pub voice: String, pub voice_model: String, pub model: String, pub ready: bool }
 
 impl State {
     pub fn load(dir: &Path) -> State {
         let file = dir.join("state.json");
         let v: Value = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let text = |k: &str, or: &str| v[k].as_str().unwrap_or(or).to_string();
-        set_english(v["app"] == "en");
-        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, voice: text("voice", "Leda"), voice_model: text("voice_model", "voice"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
+        set_english(v["app"] != "ne");
+        State { theme: match v["theme"].as_str() { Some("light") => Look::Light, Some("dark") => Look::Dark, _ => Look::Auto }, both: v["both"] == true, online: v["online"] == true, slow: v["slow"] == true, notify: v["notify"] != false, calm: v["calm"] == true, voice: text("voice", "Leda"), voice_model: text("voice_model", "voice"), model: text("model", "gemini-helium"), ready: v["ready"] == true, file }
     }
     pub fn save(&self) {
-        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "voice": self.voice, "voice_model": self.voice_model, "model": self.model, "ready": self.ready});
+        let v = json!({"app": if english() { "en" } else { "ne" }, "theme": self.theme.name(), "both": self.both, "online": self.online, "slow": self.slow, "notify": self.notify, "calm": self.calm, "voice": self.voice, "voice_model": self.voice_model, "model": self.model, "ready": self.ready});
         let _ = write(&self.file, v.to_string().as_bytes());
     }
 }
 impl Look { pub fn name(self) -> &'static str { match self { Look::Auto => "auto", Look::Light => "light", Look::Dark => "dark" } } }
 
 // The app's own words, from spec/strings.json
-static ENGLISH: AtomicBool = AtomicBool::new(false);
+static ENGLISH: AtomicBool = AtomicBool::new(true);
 pub fn english() -> bool { ENGLISH.load(Ordering::Relaxed) }
 pub fn set_english(on: bool) { ENGLISH.store(on, Ordering::Relaxed) }
 

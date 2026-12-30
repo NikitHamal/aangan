@@ -1,6 +1,6 @@
 //! Read a page, hear it, see it in the other language, look up its words, and read it back.
 use super::*;
-use crate::{app::*, bring, docs::{Doc, Page, Para}, hand, sound::{self, Mic}, store::*, task::*, tools::{self, ask, lang_of, list}, translate, ui::{canvas::*, kit::*, parts::{can_translate, need, play, say_it, word_card, Box1, There}, text::*}};
+use crate::{app::*, bring, docs::{Doc, Page, Para}, hand, sound::{self, Mic}, store::*, task::*, tools::{self, ask, lang_of, list}, translate, ui::{at_hand::{deed, Deed}, canvas::*, kit::*, parts::{can_translate, need, play, say_it, word_card, Box1, There}, text::*}};
 use serde_json::json;
 use std::{cell::{Cell, RefCell}, collections::HashMap, rc::Rc, sync::Arc};
 
@@ -202,45 +202,60 @@ impl Reading {
         app.show(t("page.note"), move |a| a.docs.save(&d), move |a| { let q = p.clone(); let first = p.note.borrow().clone(); vec![a.writing(id("note"), t("page.note"), Box1 { first, ..Box1::default() }, move |_, s| *q.note.borrow_mut() = if s.trim().is_empty() { String::new() } else { s })] });
         app.ui.focus = Some(id("note"));
     }
-    /// The whole document as text, with what is shown under it.
-    fn out(&self, both: bool) -> String { self.doc.pages().iter().map(|p| { let s = p.paras().iter().map(|x| x.text.clone() + &x.tr().filter(|_| both).map_or(String::new(), |t| format!("\n{t}"))).collect::<Vec<_>>().join("\n\n"); let n = p.note.borrow(); if n.is_empty() { s } else { format!("{s}\n\n[{n}]") } }).collect::<Vec<_>>().join("\n\n\n") }
     fn long(&self, app: &mut App, translate: bool) { let d = self.doc.clone(); app.go_on(async move { if hand::whole(&d, translate).await == Some(false) { on(|a| a.say(t("job.nothing"))) } }); }
-    fn rename(&self, app: &mut App) {
-        let d = self.doc.clone();
-        app.ui.edits.remove(&id("rename"));
-        app.show(t("page.rename"), |_| {}, move |a| {
-            let first = d.title.borrow().clone();
-            let e = d.clone();
-            let save = act(move |a| { let s: String = a.ui.edits.get(&id("rename")).map(|e| e.text.trim().chars().take(80).collect()).unwrap_or_default(); *e.title.borrow_mut() = s; a.docs.save(&e); a.close() });
-            let go = save.clone();
-            vec![a.field(id("rename"), Field { name: t("page.rename"), first, enter: Some(save), ..Field::default() }, |_, _| {}), a.button(id("rename save"), t("save"), Btn::Gold, None, move |a| go(a))]
-        });
-        app.ui.focus = Some(id("rename"));
-    }
     fn more(self: &Rc<Self>, app: &mut App) {
         let me = self.clone();
         app.show(self.doc.name(), |_| {}, move |a| {
-            let (ink, d) = (a.p.ink, me.doc.clone());
+            let d = me.doc.clone();
             let mut l = vec![];
-            let m = || me.clone();
-            if a.teacher.offered { let q = tf("ask.page", &[("name", d.name())]); l.push(a.menu("teacher", t("page.ask"), ink, move |a| { a.close(); super::teacher::ask_habre(a, q.clone()) })) }
-            if d.count() > 1 && d.pages().iter().any(|p| !p.read.get()) { let r = m(); l.push(a.menu("text", t("page.readall"), ink, move |a| { a.close(); r.long(a, false) })) }
-            if d.count() > 1 { let r = m(); l.push(a.menu("translate", t("page.translateall"), ink, move |a| { a.close(); r.long(a, true) })) }
-            let r = m(); l.push(a.menu("write", t("page.rename"), ink, move |a| r.rename(a)));
-            if d.from == "scan" { let doc = d.clone(); l.push(a.menu("camera", t("page.more"), ink, move |a| { a.close(); super::scan::open(a, Some(doc.clone())) })) }
-            let r = m(); l.push(a.menu("copy", t("page.copy"), ink, move |a| { let s = r.out(a.state.both); (a.ui.clip_set)(&s); a.close(); a.say(t("page.copied")) }));
-            let r = m(); l.push(a.menu("share", t("page.export"), ink, move |a| {
-                a.close();
-                let mut name = String::new();
-                for c in r.doc.name().chars() { if c.is_whitespace() || "\\/:*?\"<>|".contains(c) { if !name.ends_with('-') { name.push('-') } } else { name.push(c) } }
-                if let Some(to) = a.shell.clone().save_as(&format!("{name}.txt")) { let s = format!("\u{feff}{}", r.out(a.state.both).replace('\n', "\r\n")); if std::fs::write(to, s).is_err() { a.say(t("error.file")) } }
-            }));
-            if let Some(s) = d.source.clone() { l.push(a.menu("link", t("page.source"), ink, move |a| { a.close(); a.shell.clone().open_link(&s) })) }
-            let red = a.p.accent;
-            l.push(a.menu("trash", t("page.delete"), red, move |a| { a.close(); let d = d.clone(); a.go_on(async move { hand::delete(&d).await; }); }));
-            vec![col(0.0, l).full()]
+            if a.teacher.offered { let q = tf("ask.page", &[("name", d.name())]); l.push(a.tile("teacher", t("page.ask"), false, move |a| { a.close(); super::teacher::ask_habre(a, q.clone()) })) }
+            if d.count() > 1 && d.pages().iter().any(|p| !p.read.get()) { let r = me.clone(); l.push(a.tile("text", t("page.readall"), false, move |a| { a.close(); r.long(a, false) })) }
+            if d.count() > 1 { let r = me.clone(); l.push(a.tile("translate", t("page.translateall"), false, move |a| { a.close(); r.long(a, true) })) }
+            let x = d.clone(); l.push(a.tile("write", t("page.rename"), false, move |a| rename(a, &x)));
+            if d.from == "scan" { let doc = d.clone(); l.push(a.tile("camera", t("page.more"), false, move |a| { a.close(); super::scan::open(a, Some(doc.clone())) })) }
+            let x = d.clone(); l.push(a.tile("copy", t("page.copy"), false, move |a| { a.close(); copy(a, &x) }));
+            let x = d.clone(); l.push(a.tile("share", t("page.export"), false, move |a| { a.close(); export(a, &x) }));
+            if let Some(s) = d.source.clone() { l.push(a.tile("link", t("page.source"), false, move |a| { a.close(); a.shell.clone().open_link(&s) })) }
+            l.push(a.tile("trash", t("page.delete"), true, move |a| { a.close(); let d = d.clone(); a.go_on(async move { hand::delete(&d).await; }); }));
+            vec![a.tiles(l)]
         });
     }
+    /// The menu at hand on this page, where no word is under the pointer.
+    fn at_hand(self: &Rc<Self>, app: &App) -> Vec<Deed> {
+        let (a, b, c, d, e) = (self.clone(), self.clone(), self.clone(), self.clone(), self.clone());
+        let mut all = vec![];
+        if !self.inside().blocks.is_empty() {
+            all.push(if self.hearing.get() { deed("stop", "reader.stop", move |x| a.stop(x)) } else { deed("speaker", "page.listen", move |x| a.hear(x, 0, usize::MAX)) });
+            all.push(deed("translate", "page.translate", move |x| b.both_or_not(x)));
+            all.push(deed("write", "page.note", move |x| c.note(x)));
+            all.push(deed("copy", "page.copy", move |x| copy(x, &d.doc)));
+            if app.teacher.offered { let q = tf("ask.page", &[("name", self.doc.name())]); all.push(deed("teacher", "page.ask", move |x| super::teacher::ask_habre(x, q.clone()))) }
+        }
+        all.push(deed("more", "page.menu", move |x| e.more(x)));
+        all
+    }
+    fn both_or_not(self: &Rc<Self>, app: &mut App) { app.state.both = !app.state.both; app.state.save(); self.translate(app) }
+}
+
+/// The whole document as text, with what is shown under it.
+fn out(d: &Doc, both: bool) -> String { d.pages().iter().map(|p| { let s = p.paras().iter().map(|x| x.text.clone() + &x.tr().filter(|_| both).map_or(String::new(), |t| format!("\n{t}"))).collect::<Vec<_>>().join("\n\n"); let n = p.note.borrow(); if n.is_empty() { s } else { format!("{s}\n\n[{n}]") } }).collect::<Vec<_>>().join("\n\n\n") }
+pub fn copy(app: &mut App, d: &Doc) { let s = out(d, app.state.both); (app.ui.clip_set)(&s); app.say(t("page.copied")) }
+pub fn export(app: &mut App, d: &Doc) {
+    let mut name = String::new();
+    for c in d.name().chars() { if c.is_whitespace() || "\\/:*?\"<>|".contains(c) { if !name.ends_with('-') { name.push('-') } } else { name.push(c) } }
+    if let Some(to) = app.shell.clone().save_as(&format!("{name}.txt")) { let s = format!("\u{feff}{}", out(d, app.state.both).replace('\n', "\r\n")); if std::fs::write(to, s).is_err() { app.say(t("error.file")) } }
+}
+pub fn rename(app: &mut App, d: &Rc<Doc>) {
+    let d = d.clone();
+    app.ui.edits.remove(&id("rename"));
+    app.show(t("page.rename"), |_| {}, move |a| {
+        let first = d.title.borrow().clone();
+        let e = d.clone();
+        let save = act(move |a| { let s: String = a.ui.edits.get(&id("rename")).map(|e| e.text.trim().chars().take(80).collect()).unwrap_or_default(); *e.title.borrow_mut() = s; a.docs.save(&e); a.close() });
+        let go = save.clone();
+        vec![a.field(id("rename"), Field { name: t("page.rename"), first, enter: Some(save), ..Field::default() }, |_, _| {}), a.button(id("rename save"), t("save"), Btn::Gold, None, move |a| go(a))]
+    });
+    app.ui.focus = Some(id("rename"));
 }
 
 pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
@@ -257,45 +272,49 @@ pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
     if count > 1 {
         let (a, b) = (r.clone(), r.clone());
         head.push(app.round(id("before"), "back", t("page.before"), 44.0, None, move |x| a.turn(x, -1)).when(r.n() > 0));
-        let label = if small { format!("{}/{}", number(r.n() + 1), number(count)) } else { tf("page.of", &[("n", number(r.n() + 1)), ("total", number(count))]) };
-        head.push(text(label, if small { COMPACT } else { SMALL }, p.third).lines(1));
+        let label = if app.ui.w < 420.0 { format!("{}/{}", number(r.n() + 1), number(count)) } else { tf("page.of", &[("n", number(r.n() + 1)), ("total", number(count))]) };
+        head.push(text(label, COMPACT, p.third).lines(1));
         head.push(app.round(id("after"), "next", t("page.after"), 44.0, None, move |x| b.turn(x, 1)).when(r.n() + 1 < count));
     }
     let me = r.clone();
     head.push(app.round(id("more"), "more", t("page.menu"), 44.0, None, move |a| me.more(a)));
-    let head = row(if wide { 12.0 } else if small { 0.0 } else { 2.0 }, head).full().least(0.0, 64.0).pad(g, 0.0);
-    let line = || stack(vec![]).full().high(1.0).fill(p.line, 0.0);
+    let head = row(if wide { 12.0 } else if small { 0.0 } else { 2.0 }, head).full().high(60.0).pad(g, 0.0);
+    let cover = start::cover_of(&r.doc).filter(|_| wide && app.ui.w >= 900.0);
+    let edge = app.ui.gutter();
     let body = if wide {
         let mut k = vec![];
-        if pictured { k.push(photo(app, r).tall().share(1.0)) }
-        k.push(written(app, r, serial).tall().share(1.1));
+        if pictured { k.push(photo(app, r).tall().pads([edge, 0.0, 0.0, 12.0]).share(0.92)) }
+        if let Some(c) = cover { k.push(stack(vec![stack(vec![app.plate(c).full().tall().most(440.0)]).mid().full().tall().pad(28.0, 28.0).fill(p.green.fill, 26.0)]).full().tall().pads([edge, 0.0, 0.0, 12.0]).share(0.66)) }
+        k.push(written(app, r, serial).tall().share(1.0));
         row(0.0, k).align(Side::Start).full()
     } else {
         let mut k = vec![];
-        if pictured && (r.photo.get() || busy) { k.push(photo(app, r).share(if busy && !r.photo.get() { 1.3 } else { 1.0 })) }
+        if pictured && (r.photo.get() || busy) { k.push(photo(app, r).pads([edge, 0.0, edge, 10.0]).share(if busy && !r.photo.get() { 1.3 } else { 1.0 })) }
         if !pictured || !r.photo.get() { k.push(written(app, r, serial).grow()) }
         col(0.0, k).full()
     };
     let (hearing, some) = (r.hearing.get(), r.stage.get() == Stage::Ready && !r.inside().blocks.is_empty());
     let (a, b, c, d) = (r.clone(), r.clone(), r.clone(), r.clone());
-    let both = (some && app.state.both).then_some(p.indigo);
-    let acts = vec![
-        deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }).when(some),
-        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }).when(some),
-        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, some, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }).when(some),
-        deed(app, "write", t("page.note"), None, false, false, move |x| d.note(x)),
+    // Signs only, at every size: their names come up under the pointer
+    let on = some && app.state.both;
+    let n = if app.ui.w < 380.0 { 52.0 } else { 56.0 };
+    let main = if app.ui.w < 380.0 { 70.0 } else { 84.0 };
+    let mut acts = vec![
+        sign(app, "translate", t("page.translate"), n, if on { Some((p.indigo.tide, p.ink)) } else { None }, move |x| a.both_or_not(x)).when(some),
+        sign(app, "mic", t("reader.aloud"), n, None, move |x| if some { b.aloud(x, 0) }).when(some),
+        sign(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), main, some.then_some((ACTION, WHITE)), move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }).when(some),
     ];
-    let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pad(8.0, 6.0)]).align(Side::Mid).full();
-    col(0.0, vec![head, body.grow(), line(), foot]).full().tall()
+    if some { acts[2].line = (1.0, GOLD) }
+    acts.push(sign(app, "write", t("page.note"), n, None, move |x| d.note(x)));
+    let foot = stack(vec![row(6.0, acts).pad(6.0, 6.0).fill(p.surface, 32.0)]).align(Side::Mid).full().pads([8.0, 0.0, 8.0, 12.0]);
+    let me = r.clone();
+    let body = body.menu(move |a, _| me.at_hand(a));
+    col(0.0, vec![head, body.grow(), foot]).full().tall()
 }
 
-fn deed(app: &mut App, mark: &'static str, name: String, tone: Option<Tone>, gold: bool, round: bool, f: impl Fn(&mut App) + 'static) -> El {
-    let p = app.p;
-    let shape = app.ui.anim(id(("deed", if gold { "gold" } else { mark })), f32::from(round || tone.is_some()), 350.0);
-    let ink = if gold { WHITE } else { tone.map_or(p.second, |t| t.ink) };
-    let b = stack(vec![icon(mark, ink, 24.0)]).mid().size(60.0, 40.0).fill(if gold { ACTION } else { tone.map_or(CLEAR, |t| t.fill) }, 12.0 + 8.0 * shape);
-    let b = if gold { b.border(1.5, GOLD) } else { b };
-    col(3.0, vec![b, text(name.clone(), COMPACT, p.second).lines(1)]).align(Side::Mid).pad(0.0, 4.0).named(name).on(&mut app.ui, id(("deed", mark)), f)
+fn sign(app: &mut App, mark: &'static str, name: String, w: f32, on: Option<(Color, Color)>, f: impl Fn(&mut App) + 'static) -> El {
+    let (fill, ink) = on.unwrap_or((CLEAR, app.p.ink));
+    stack(vec![icon(mark, ink, 24.0)]).mid().size(w, 52.0).fill(fill, 26.0).named(name).on(&mut app.ui, id(("deed", if mark == "stop" { "speaker" } else { mark })), f)
 }
 
 /// Where the paper stands in its room: left edge, width and height.
@@ -315,43 +334,48 @@ fn photo(app: &mut App, r: &Rc<Reading>) -> El {
     let me = r.clone();
     let mut e = draw(move |d, r| {
         let (x, pw, ph) = fit(r.w, r.h, ratio);
-        let at = Rect::new(r.x + x, r.y, pw, ph);
-        d.fill(at, 14.0, p.surface);
-        d.image(&pic, at, 14.0);
+        let at = Rect::new(r.x + x, r.y + (r.h - ph) / 2.0, pw, ph);
+        d.fill(at, 10.0, WHITE);
+        d.image(&pic, at, 10.0);
+        d.corner(at, Fold { size: (pw * 0.06).clamp(18.0, 32.0), deep: p.amber.deep, behind: p.amber.fill });
         let k = pw / w.max(1.0);
         if let Some(b) = lit { d.fill(Rect::new(at.x + b[0] * k, at.y + b[1] * k, b[2] * k, b[3] * k), 6.0, LIT) }
-        if let Some(s) = sweep { d.fill(Rect::new(at.x, at.y + s * (ph - 4.0), pw, 4.0), 0.0, p.accent) }
+        if let Some(s) = sweep { d.fill(Rect::new(at.x, at.y + s * (ph - 4.0), pw, 4.0), 0.0, p.wall_red) }
     }).full().tall().named(tf("page.photo", &[("n", number(r.n() + 1))]));
     e.id = id("photo");
     e.point = Some(Rc::new(move |a, [x, y, rw, rh]| {
-        let (left, pw, _) = fit(rw, rh, ratio);
+        let (left, pw, ph) = fit(rw, rh, ratio);
         let k = pw / w.max(1.0);
-        let (x, y) = ((x - left) / k, y / k);
+        let (x, y) = ((x - left) / k, (y - (rh - ph) / 2.0) / k);
         let all = me.inside();
         if let Some(b) = all.blocks.iter().find(|b| b.para.at.is_some_and(|b| x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3])) { me.stop(a); me.clean(); me.marks.borrow_mut().insert((b.sents.start, 0), Mark::Now); me.photo.set(false) }
     }));
-    let g = app.ui.gutter();
-    stack(vec![e]).full().pad(g, 8.0)
+    let pad = if app.ui.wide() { (app.ui.w * 0.02).clamp(14.0, 28.0) } else { 14.0 };
+    stack(vec![stack(vec![e]).full().tall().pad(pad, pad).fill(p.amber.fill, 26.0)]).full()
 }
 
 fn written(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
     let p = app.p;
-    let side = (app.ui.w * 0.034).clamp(16.0, 56.0);
+    let side = if app.ui.wide() { (app.ui.w * 0.034).clamp(16.0, 48.0) } else { app.ui.gutter() };
     let mut kids = vec![];
     let (at, of) = r.line.get();
     match r.stage.get() {
         Stage::Opening => kids.push(app.lead(t("page.opening"))),
         Stage::Reading => { kids.push(app.lead(if of > 0 { tf("page.reading", &[("n", number(at)), ("total", number(of))]) } else { t("page.opening") })); kids.push(app.meter(id("reading"), if of > 0 { at as f32 / of as f32 } else { 0.0 }, 6.0, 3.0).pads([0.0, 14.0, 0.0, 0.0]).high(20.0)) }
         s @ (Stage::Need | Stage::Failed) => { let me = r.clone(); let need = s == Stage::Need; kids.push(app.lead(t(if need { "page.need" } else { "page.failed" }))); kids.push(app.button(id("try"), t(if need { "page.read" } else { "again" }), if need { Btn::Gold } else { Btn::Plain }, if need { None } else { Some("again") }, move |a| me.open(a))); }
-        Stage::Ready => { let all = r.inside(); if all.blocks.is_empty() { kids.push(app.lead(t("page.empty"))) } for i in 0..all.blocks.len() { kids.push(paragraph(app, r, &all, i)) } }
+        Stage::Ready => { let all = r.inside(); if all.blocks.is_empty() { kids.push(app.lead(t("page.empty"))) }
+            // With room to spare the two languages stand on the two pages of an open book
+            let open = app.state.both && app.ui.width_of(id("written")).unwrap_or(0.0) - 2.0 * side >= 820.0;
+            for i in 0..all.blocks.len() { kids.push(paragraph(app, r, &all, i, open)) } }
     }
     let ready = r.stage.get() == Stage::Ready;
     let note = r.page().note.borrow().clone();
-    if ready && !note.is_empty() { let me = r.clone(); kids.push(row(12.0, vec![icon("write", p.recognition.ink, 24.0), text(note, BODY, p.recognition.ink).grow()]).align(Side::Start).full().pad(16.0, 16.0).fill(p.recognition.fill, 18.0).on(&mut app.ui, id("note card"), move |a| me.note(a))) }
-    let bottom = 40.0 + dock::high(app);
-    let mut body = scroll(id(("written", serial, r.n())), col(0.0, vec![col(if ready { 0.0 } else { 16.0 }, kids).full().most(672.0)]).align(Side::Mid).full().pads([side, 12.0, side, bottom]));
+    if ready && !note.is_empty() { let me = r.clone(); kids.push(row(12.0, vec![icon("write", p.ink, 20.0), text(note, SMALL, p.ink).grow()]).align(Side::Start).full().pads([16.0, 14.0, 30.0, 14.0]).fill(p.amber.fill, 14.0).on(&mut app.ui, id("note card"), move |a| me.note(a)).fold(20.0, p.amber.deep, p.ground).moved(0.0, 8.0)) }
+    let bottom = 30.0 + dock::high(app);
+    let most = if app.state.both { 1100.0 } else { 660.0 };
+    let mut body = scroll(id(("written", serial, r.n())), col(0.0, vec![col(if ready { 0.0 } else { 16.0 }, kids).full().most(most)]).align(if app.ui.wide() && !r.doc.pictured() && app.ui.w < 900.0 { Side::Mid } else { Side::Start }).full().pads([side, 12.0, side, bottom]));
     body.tall = true;
-    let mut all = vec![body.grow()];
+    let mut all = vec![stack(vec![draw(|d, r| d.ui.measured(id("written"), r.w)).full().high(1.0), body.full().tall()]).full().grow()];
     let mic = r.mic.borrow().clone();
     if mic.is_some() || r.result.get().is_some() {
         let mut k = vec![];
@@ -369,17 +393,16 @@ fn written(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
             l.push(app.round(id("aloud close"), "close", t("close"), 44.0, None, move |x| { c.clean(); x.ui.live = true }));
             k.push(flow(10.0, 8.0, l).full());
         }
-        all.push(stack(vec![]).full().high(1.0).fill(p.line, 0.0));
-        all.push(col(10.0, k).full().pad(side, 12.0));
+        all.push(stack(vec![col(12.0, k).full().pad(18.0, 14.0).fill(p.pink.fill, 22.0)]).full().pads([side * 0.6, 0.0, side * 0.6, 10.0]));
     }
     col(0.0, all).full()
 }
 
-fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
+fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize, open: bool) -> El {
     let p = app.p;
     let wide = app.ui.wide();
     let b = &all.blocks[i];
-    let style = match (b.head, wide) { (true, true) => TITLE.at(34.0, 48.0 / 34.0), (true, false) => TITLE.at(27.0, 38.0 / 27.0), (false, true) => BODY.at(22.0, 38.0 / 22.0), (false, false) => BODY.at(19.5, 34.0 / 19.5) };
+    let style = match (b.head, wide) { (true, true) => TITLE.at(29.0, 1.42), (true, false) => TITLE.at(24.0, 1.42), (false, true) => BODY.at(19.0, 1.74), (false, false) => BODY.at(17.0, 1.72) };
     let mut e = text(b.text.clone(), style, p.ink).full().named("");
     e.id = id(("paragraph", r.n(), i));
     let mine: Vec<((usize, usize), Mark)> = r.marks.borrow().iter().filter(|m| b.sents.contains(&m.0 .0)).map(|m| (*m.0, *m.1)).collect();
@@ -406,19 +429,46 @@ fn paragraph(app: &mut App, r: &Rc<Reading>, all: &Rc<Inside>, i: usize) -> El {
             });
         })));
     }
-    let mut kids = vec![e];
+    let (me, inside) = (r.clone(), all.clone());
+    let at: Vec<(usize, usize)> = b.sents.clone().flat_map(|s| (0..all.sents[s].words.len()).map(move |w| (s, w))).collect();
+    let e = e.menu(move |a, word| {
+        let Some(k) = word.and_then(|n| at.get(n).copied()) else { return me.at_hand(a) };
+        let s = &inside.sents[k.0];
+        let (word, sentence) = (s.words[k.1].clone(), s.text.clone());
+        let (one, two, three, four, open) = (me.clone(), me.clone(), me.clone(), sentence.clone(), (me.clone(), word.clone(), sentence.clone()));
+        let mut l = vec![
+            deed("words", "words.show", move |a| { let (me, word, sentence) = open.clone(); a.go_on(async move { let clean = ask("clean", json!([word])).await.as_str().unwrap_or("").to_string(); on(|a| word_card(a, word, clean, sentence, |_| {}, Some(There { page: me, sentence: k.0, block: i }))) }); }),
+            deed("play", "word.from", move |a| one.hear(a, k.0, usize::MAX)),
+            deed("mic", "word.aloud", move |a| two.aloud(a, k.0)),
+            deed("copy", "menu.sentence", move |a| { (a.ui.clip_set)(&four); a.say(t("page.copied")) }),
+        ];
+        if a.teacher.offered { let q = tf("ask.word", &[("word", word), ("sentence", sentence)]); l.push(deed("teacher", "page.ask", move |a| super::teacher::ask_habre(a, q.clone()))) }
+        l.push(deed("write", "page.correct", move |a| three.correct(a, i)));
+        l
+    });
+    let mut under = None;
     if app.state.both {
         let coming = r.coming.get() == Some(i);
         if let Some(tr) = b.para.tr().or_else(|| coming.then(|| r.part.borrow().clone())) {
-            let s = tr.clone();
-            let speaker = stack(vec![icon("speaker", p.indigo.ink, 24.0)]).mid().size(44.0, 44.0).named(t("reader.listen")).moved(-10.0, -6.0);
             let me = r.clone();
-            let speaker = speaker.on(&mut app.ui, id(("translation", i)), move |a| { me.stop(a); let s = s.clone(); let task = a.go_on(async move { say_it(&s).await }); *me.sound.borrow_mut() = task });
-            let words = if tr.is_empty() { app.ui.live = true; let a = 0.65 + 0.35 * ((app.ui.now / 700.0 * std::f64::consts::PI).sin() as f32); stack(vec![space(56.0, 12.0).fill(p.indigo.fill, 6.0).fade(a)]).pads([0.0, 8.0, 0.0, 0.0]) } else { text(tr, BODY, p.second) };
-            kids.push(row(0.0, vec![speaker, words.grow()]).align(Side::Start).full().pads([0.0, 4.0, 0.0, 0.0]));
+            let hear = { let s = tr.clone(); move |a: &mut App| { me.stop(a); let s = s.clone(); let task = a.go_on(async move { say_it(&s).await }); *me.sound.borrow_mut() = task } };
+            let style = if open { if b.head { TITLE.at(21.0, 1.5) } else { BODY.at(16.0, 1.75) } } else { BODY.at(14.5, 1.6) };
+            let waits = tr.is_empty();
+            let words = if waits { app.ui.live = true; let a = 0.65 + 0.35 * ((app.ui.now / 700.0 * std::f64::consts::PI).sin() as f32); stack(vec![space(56.0, 12.0).fill(p.indigo.fill, 6.0).fade(a)]).pads([0.0, 8.0, 0.0, 0.0]) } else { text(tr.clone(), style, p.second) };
+            // It starts where its paragraph starts, with its voice behind it
+            let mut l = vec![words.grow()];
+            if !waits { l.push(stack(vec![icon("speaker", p.third, 20.0)]).mid().size(44.0, 44.0).round(22.0).named(t("reader.listen")).moved(0.0, if open { -4.0 } else { -10.0 }).on(&mut app.ui, id(("translation", i)), hear.clone())) }
+            let mut e = row(6.0, l).align(Side::Start).full();
+            if !waits { e = e.menu(move |_, _| { let (s, hear) = (tr.clone(), hear.clone()); vec![deed("speaker", "reader.listen", hear), deed("copy", "menu.translation", move |a| { (a.ui.clip_set)(&s); a.say(t("page.copied")) })] }) }
+            // The room of the button does not push the paragraphs apart
+            under = Some(e);
         }
     }
-    let e = col(0.0, kids).full();
-    let e = if pointed { e.pad(12.0, 4.0).fill(p.recognition.fill, 14.0) } else { e };
-    stack(vec![e]).full().pad(0.0, 10.0)
+    let e = match under {
+        Some(u) if open => row((app.ui.w * 0.03).clamp(28.0, 60.0), vec![e.share(1.0), u.share(1.0)]).align(Side::Start).full(),
+        Some(u) => col(2.0, vec![e, u]).full(),
+        None => col(0.0, vec![e]).full(),
+    };
+    let e = if pointed { e.pad(12.0, 4.0).fill(p.recognition.fill, 18.0) } else { e };
+    stack(vec![e]).full().pad(0.0, 9.0)
 }

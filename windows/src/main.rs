@@ -180,14 +180,14 @@ mod window {
             WM_ENTERSIZEMOVE => { with(|w| w.app.ui.pics.hold = true); SetTimer(hwnd, RESIZING, 16, None); return 0 }
             WM_EXITSIZEMOVE => { with(|w| { w.app.ui.pics.hold = false; w.app.ui.live = true }); KillTimer(hwnd, RESIZING); return 0 }
             WM_TIMER => { if with(|w| w.app.ui.live).unwrap_or(false) { InvalidateRect(hwnd, null(), 0); } return 0 }
-            WM_GETMINMAXINFO => { let k = dpi(hwnd); let m = &mut *(lp as *mut MINMAXINFO); m.ptMinTrackSize = POINT { x: (360.0 * k) as i32, y: (520.0 * k) as i32 }; return 0 }
+            WM_GETMINMAXINFO => { let k = dpi(hwnd); let m = &mut *(lp as *mut MINMAXINFO); m.ptMinTrackSize = POINT { x: (360.0 * k) as i32, y: (560.0 * k) as i32 }; return 0 }
             0x02E0 => { // WM_DPICHANGED
                 with(|w| { w.scale = (wp & 0xFFFF) as f32 / 96.0; w.app.ui.live = true });
                 let r = &*(lp as *const RECT);
                 SetWindowPos(hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 return 0;
             }
-            WM_SETTINGCHANGE => { with(|w| { w.app.night = night(); w.app.ui.still = still(); w.app.ui.live = true }); }
+            WM_SETTINGCHANGE => { with(|w| { w.app.night = night(); w.app.calm_here = still(); w.app.ui.still = w.app.calm_here || w.app.state.calm; w.app.ui.live = true }); }
             WM_MOUSEMOVE => {
                 let (x, y) = at();
                 if with(|w| !std::mem::replace(&mut w.leaving, true)).unwrap_or(false) { TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 }); }
@@ -197,6 +197,15 @@ mod window {
             0x02A3 => { with(|w| w.leaving = false); send(Event::Leave); return 0 } // WM_MOUSELEAVE
             WM_LBUTTONDOWN => { let (x, y) = at(); SetCapture(hwnd); let touch = GetMessageExtraInfo() & 0xFFFF_FF00u32 as isize == 0xFF51_5700u32 as isize; send(Event::Down(x, y, touch)); return 0 }
             WM_LBUTTONUP => { let (x, y) = at(); ReleaseCapture(); send(Event::Up(x, y)); return 0 }
+            // A right click, Shift+F10 or the menu key
+            WM_CONTEXTMENU => {
+                if lp == -1 { send(Event::Menu(None)); return 0 }
+                let mut q = POINT { x: i32::from(lp as i16), y: i32::from((lp >> 16) as i16) };
+                ScreenToClient(hwnd, &mut q);
+                let k = with(|w| w.scale).unwrap_or(1.0);
+                send(Event::Menu(Some((q.x as f32 / k, q.y as f32 / k))));
+                return 0;
+            }
             WM_XBUTTONUP => { if wp >> 16 & 1 == 1 { send(Event::Key(Key::Escape, Mods::default())) } return 1 }
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => { let d = ((wp >> 16) as i16) as f32 / 120.0 * 110.0; let flat = msg == WM_MOUSEHWHEEL; send(Event::Wheel(if flat { d } else { -d }, flat || wp & 4 != 0)); return 0 }
             0x02CC => return 1, // no press-and-hold ring under a finger
@@ -280,7 +289,7 @@ mod window {
             SetWindowPos(hwnd, 0, a.left + (aw - w) / 2, a.top + (ah - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 
             let mut app = App::new(&dir, Arc::new(|| { PostMessageW(WINDOW.load(Relaxed), WAKE, 0, 0); }), Rc::new(Desk));
-            app.night = night(); app.ui.still = still();
+            app.night = night(); app.calm_here = still(); app.ui.still = app.calm_here || app.state.calm;
             app.ui.clip_get = Box::new(clip_get); app.ui.clip_set = Box::new(clip_set);
             if let Some(f) = file { app.open_files(vec![f]) }
             WIN.with(|w| *w.borrow_mut() = Some(Win { app, c: Canvas::new(1, 1), scale, start: Instant::now(), high: 0, leaving: false, woken: true, menu: false, dir }));
