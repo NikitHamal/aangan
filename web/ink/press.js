@@ -488,10 +488,30 @@
     }
   }
 
+  // Resolve pre-baked plate PNGs relative to this script so GitHub Pages subpaths work.
+  const pressBase = (typeof document !== 'undefined' && document.currentScript?.src)
+    ? new URL('../art/plates/', document.currentScript.src).href
+    : 'art/plates/';
+  const prebakedCache = new Map();
+  const loadPrebaked = (scene, dark) => {
+    const slug = scene.replace(/:/g, '-') + (dark ? '-dark' : '-light');
+    if (prebakedCache.has(slug)) return prebakedCache.get(slug);
+    const p = new Promise((resolve, reject) => {
+      if (typeof Image === 'undefined') return reject(new Error('no Image'));
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('missing plate ' + slug));
+      img.src = pressBase + slug + '.png';
+    });
+    prebakedCache.set(slug, p);
+    return p;
+  };
+
   // ---- One clock for every canvas[data-plate] on a page. --------------------
   function mount(node=document) {
     const html=document.documentElement,calm=matchMedia('(prefers-reduced-motion: reduce)'),seen=new Map(),stillCache=new Map(),queue=[];
-    const waiting=new Map();
+    const waiting=new Map(),liveWanted=new WeakSet();
     let frame=0,last=0,busy=false,pool=null,poolTried=false;
     const fit=c=>{const dpr=min(3,devicePixelRatio||1),w=max(1,round(c.clientWidth*dpr)),h=round(c.clientHeight*dpr),cell=max(1,min(round(dpr),floor(w/520))),q=min(1,1440*cell/w);return{width:round(w*q),height:round(h*q),dot:cell};};
     // Lettering waits a moment for its typeface. If the network is slower than that the picture is drawn anyway, and once
@@ -505,12 +525,38 @@
     // What a canvas should be showing now. `mode` names it; a picture made for another mode is out of date.
     const want=c=>{
       const f=fit(c),scene=c.dataset.plate,spec=scenes[scene],still=calm.matches||c.hasAttribute('data-still'),dark=html.dataset.theme==='dark',flower=still&&scene.startsWith('bloom:');
-      const typed=spec.faces.length>0||still&&!scene.startsWith('bloom:');return{f,scene,spec,still,dark,flower,typed,mode:[scene,spec.night||dark?'dark':'light',still,f.width,f.height,typed?faces:2].join()};
+      const live=liveWanted.has(c)&&!still;
+      const typed=spec.faces.length>0||still&&!scene.startsWith('bloom:');
+      const preKey=[scene,spec.night||dark?'dark':'light'].join('|');
+      return{f,scene,spec,still,dark,flower,typed,live,preKey,mode:[scene,spec.night||dark?'dark':'light',still,live,f.width,f.height,typed?faces:2].join()};
     };
     const close=(a,b)=>a.scene===b.scene&&a.still===b.still&&a.dark===b.dark&&a.typed===b.typed&&(!a.typed||a.mode.at(-1)===b.mode.at(-1))&&abs(a.f.width-b.f.width)<=2&&abs(a.f.height-b.f.height)<=2;
 
     const ensurePool=()=>{if(!poolTried){poolTried=true;pool=createPool();}return pool;};
     const cachePut=(key,val)=>{if(stillCache.size>=36)stillCache.delete(stillCache.keys().next().value);stillCache.set(key,val);};
+    const drawImg=(c,w,img)=>{
+      if(!img.naturalWidth||!img.naturalHeight)return;
+      c.width=img.naturalWidth;c.height=img.naturalHeight;
+      const g=c.getContext('2d');
+      g.setTransform(1,0,0,1,0,0);
+      g.imageSmoothingEnabled=false;
+      g.clearRect(0,0,c.width,c.height);
+      g.drawImage(img,0,0);
+      c.dataset.ready='';
+      seen.set(c,{mode:w.mode,preKey:w.preKey,paint:null,still:true,prebaked:true,w:w.f.width,h:w.f.height});
+    };
+    const paintFast=(c)=>{
+      const w=want(c);
+      if(!w.spec||w.live)return false;
+      const prev=seen.get(c);
+      if(prev&&prev.prebaked&&prev.preKey===w.preKey)return true;
+      loadPrebaked(w.scene,w.spec.night||w.dark).then(img=>{
+        const cur=want(c);
+        if(cur.live||cur.preKey!==w.preKey)return;
+        drawImg(c,cur,img);
+      }).catch(()=>{liveWanted.add(c);ask(c);});
+      return true;
+    };
     const show=(c,w,plate)=>{
       for(const k of seen.keys()){if(seen.size<10)break;if(k!==c&&!near.has(k)&&!seen.get(k).still)seen.delete(k);}
       const paint=createPainter(c,{dark:w.dark,still:w.still,...w.f,plate});paint(performance.now()/1000);c.dataset.ready='';
@@ -534,6 +580,7 @@
     };
     const build=(c,done)=>{
       const w=want(c);
+      if(!w.live){paintFast(c);return done();}
       if(w.f.width<40||w.f.height<40||seen.get(c)?.mode===w.mode){waiting.delete(c);return done();}
       if(waiting.get(c)?.mode===w.mode||w.typed&&!faces)return done();
       if(send(c,w))return done();
@@ -551,13 +598,14 @@
     const near=new Set(),shown=new Set();
     let turn=0;const tick=now=>{if(now-last>=1000/20-1){const live=[...shown].filter(c=>seen.has(c)&&!seen.get(c).still&&!c.hasAttribute('data-rest')),t0=performance.now();for(let i=0;i<live.length;i++){seen.get(live[turn++%live.length]).paint(now/1000);if(performance.now()-t0>14)break;}last=now;}frame=requestAnimationFrame(tick);};
     const kick=()=>{cancelAnimationFrame(frame);if(!document.hidden&&shown.size)frame=requestAnimationFrame(tick);};
-    const ahead=new IntersectionObserver(l=>{for(const e of l){if(e.isIntersecting){near.add(e.target);ask(e.target);}else{near.delete(e.target);}}},{rootMargin:'150% 0px'});
+    const ahead=new IntersectionObserver(l=>{for(const e of l){if(e.isIntersecting){near.add(e.target);if(!liveWanted.has(e.target))paintFast(e.target);else ask(e.target);}else{near.delete(e.target);}}},{rootMargin:'150% 0px'});
     const sight=new IntersectionObserver(l=>{for(const e of l){if(e.isIntersecting){shown.add(e.target);}else shown.delete(e.target);}kick();});
-    const sizeWatch=new ResizeObserver(l=>{for(const e of l){const v=seen.get(e.target);if(!v)continue;const f=fit(e.target);if(abs(v.w-f.width)>2||abs(v.h-f.height)>2)ask(e.target);}});
-    const again=()=>near.forEach(ask);
-    // Start observing immediately — never block non-font plates on external font downloads.
-    all.forEach(c=>{ahead.observe(c);sight.observe(c);sizeWatch.observe(c);});
+    const sizeWatch=new ResizeObserver(l=>{for(const e of l){const v=seen.get(e.target);if(!v||v.prebaked)continue;const f=fit(e.target);if(abs(v.w-f.width)>2||abs(v.h-f.height)>2)ask(e.target);}});
+    const again=()=>{all.forEach(c=>{if(liveWanted.has(c))ask(c);else if(near.has(c)||c.classList.contains('lesson'))paintFast(c);});};
+    // Paint the hero immediately on mount so artwork renders in <20ms, and observe all plates.
+    all.forEach(c=>{if(c.classList.contains('lesson'))paintFast(c);ahead.observe(c);sight.observe(c);sizeWatch.observe(c);});
     new MutationObserver(again).observe(html,{attributes:true,attributeFilter:['data-theme','lang','data-shape']});document.addEventListener('visibilitychange',kick);calm.addEventListener('change',again);
+    root.InkPress.animate=c=>{if(!c||liveWanted.has(c))return;liveWanted.add(c);near.add(c);shown.add(c);ask(c);};
   }
   root.InkPress={define,scenes,createPainter,prepare,exposePlate,developed,renderStillPixels,mount,INKS,NEPALI,setType,K:{clamp,mix,step,rnd,noise,fbm,sub,add,mul,dot,cross,unit,place,move,size,rx,ry,rz,aim,at,grid,join,bend,lathe,curve,tube,ball,slab,box,rod,TAU,PI}};
 })(globalThis);

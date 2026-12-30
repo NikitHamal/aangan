@@ -104,6 +104,7 @@ function show(n) {
 }
 const open = on => { hero.classList.toggle('reading', on); reader.inert = pips.inert = !on; document.querySelector('.front').inert = on; };
 async function read() {
+  globalThis.InkPress?.animate?.(lesson);
   if (over) { over = false; show(0); }
   open(true);
   for (;;) {
@@ -170,11 +171,11 @@ async function habre() {
 
 // ---- The sizes of the tools, to scale
 async function sizes() {
-  const KEY = { eye: 'eye', voice: 'voice', ear: 'ear', dict: 'dict' }, tools = (await json('models/models.json')).tools.map(x => ({ id: x.id, size: x.files.reduce((a, f) => a + (f.for === 'app' ? 0 : f.size), 0) }));
-  const size = id => tools.find(x => x.id === id).size, list = [{ key: 'turn', size: size('ne-en') + size('en-ne') }, ...Object.keys(KEY).map(id => ({ key: id, size: size(id) }))].sort((a, b) => b.size - a.size);
+  const KEY = { ear: 'ear', eye: 'eye', voice: 'voice', dict: 'dict' }, tools = (await json('models/models.json')).tools.map(x => ({ id: x.id, size: x.files.reduce((a, f) => a + (f.for === 'app' ? 0 : f.size), 0) }));
+  const size = id => tools.find(x => x.id === id).size, list = Object.keys(KEY).map(id => ({ key: id, size: size(id) })).sort((a, b) => b.size - a.size);
   const small = Math.round((size('eye') + size('voice') + size('dict')) / 1e6), mb = n => (n < 1e6 ? (n / 1e6).toFixed(1) : (n / 1e6).toFixed(n < 1e8 ? 1 : 0)) + ' MB', box = $('list'), stage = $('stage'); let chosen = 1;
   stage.replaceChildren(...list.map(x => el('i', { style: { '--s': Math.sqrt(x.size / list[0].size).toFixed(4) } })));
-  const pick = (i, focus) => { chosen = i; [...box.children].forEach((b, n) => { b.setAttribute('aria-checked', String(n === i)); b.tabIndex = n === i ? 0 : -1; if (n === i && focus) b.focus(); }); [...stage.children].forEach((s, n) => s.classList.toggle('on', n === i)); $('size-say').textContent = (i ? t('sizes.say', small) : t('sizes.big')) + ' ' + t('sizes.scale'); };
+  const pick = (i, focus) => { chosen = i; [...box.children].forEach((b, n) => { b.setAttribute('aria-checked', String(n === i)); b.tabIndex = n === i ? 0 : -1; if (n === i && focus) b.focus(); }); [...stage.children].forEach((s, n) => s.classList.toggle('on', n === i)); $('size-say').textContent = t('sizes.say', small) + ' ' + t('sizes.scale'); };
   const make = () => { box.replaceChildren(...list.map((x, i) => el('button', { type: 'button', role: 'radio', onclick: () => pick(i), onkeydown: e => { const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[e.key]; if (to !== undefined) { e.preventDefault(); pick((to + list.length) % list.length, true); } } }, el('span', {}, t(x.key)), el('b', {}, digits(mb(x.size))), el('small', {}, t(x.key + '.kind'))))); pick(chosen); };
   retell.push(make); make();
 }
