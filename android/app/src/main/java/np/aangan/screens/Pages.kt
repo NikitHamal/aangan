@@ -39,7 +39,7 @@ fun PagesScreen() {
             if (wide) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { scan(Modifier.weight(1.4f).heightIn(min = 148.dp).fillMaxHeight()); others(Modifier.heightIn(min = 148.dp).fillMaxHeight()) }
             else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { scan(Modifier.fillMaxWidth().heightIn(min = 120.dp)); Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(if (LocalSpace.current.width < 360) 8.dp else 12.dp)) { others(Modifier.heightIn(min = 112.dp).fillMaxHeight()) } }
         }
-        itemsIndexed(docs, { _, d -> d.id }) { i, d -> DocCard(d, Modifier.animateItem().arrive(i)) { Nav.go(Route.Read(d.id)) } }
+        itemsIndexed(docs, { _, d -> d.id }) { i, d -> DocCard(d, calmAnimateItem().arrive(i)) { Nav.go(Route.Read(d.id)) } }
     }
 }
 

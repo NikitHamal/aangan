@@ -3,8 +3,6 @@ package np.aangan.screens
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -66,7 +64,7 @@ fun StartScreen() {
             Segments(listOf("ne" to "नेपाली", "en" to "English"), State.app) { State.app = it }
         }
         Stage(at, Modifier.weight(1f).fillMaxWidth())
-        AnimatedContent(at, Modifier.fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(tween(200, 120)), fadeOut(tween(120))) }) { step ->
+        MotionContent(at, Modifier.fillMaxWidth(), transitionSpec = { ContentTransform(fadeIn(tween(200, 120)), fadeOut(tween(120))) }) { step ->
             Column(Modifier.fillMaxWidth().padding(gutter(), 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().heightIn(min = 144.dp), Arrangement.spacedBy(18.dp)) {
                     val name = listOf("hello", "two", "four")[step]
@@ -96,11 +94,12 @@ private fun Stage(at: Int, modifier: Modifier) {
     val first = remember { page.getJSONArray("paras").getJSONObject(1) }
     fun part(s: String, end: Char) = if (low) s.substringBefore(end) + end else s   // the first sentence is enough for a low screen
     val words = remember { part(first.getString("t"), '।').split(' ') }
-    val beam = remember { Animatable(0f) }
+    val reduced = LocalReducedMotion.current
+    val beam = remember { Animatable(if (reduced) 1f else 0f) }
     var said by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(at) {
+    LaunchedEffect(at, reduced) {
         said = -1
-        if (at != 0) { beam.snapTo(1f); return@LaunchedEffect }
+        if (at != 0 || reduced) { beam.snapTo(1f); return@LaunchedEffect }
         beam.snapTo(0f)
         launch { beam.animateTo(1f, tween(2200, easing = LinearEasing)) }
         delay(1200)
@@ -123,7 +122,7 @@ private fun Stage(at: Int, modifier: Modifier) {
                 val style = Type.body.copy(fontSize = if (wide) 23.sp else if (low) 14.sp else 16.sp, lineHeight = if (wide) 39.sp else if (low) 23.sp else 27.sp, color = palette.ink)
                 val lit = palette.voice.tide
                 BasicText(buildAnnotatedString { words.forEachIndexed { i, x -> if (i == said) withStyle(SpanStyle(background = lit)) { append(x) } else append(x); append(' ') } }, style = style)
-                AnimatedVisibility(at == 1, enter = fadeIn(open(600)) + expandVertically(open(600)), exit = fadeOut(tween(100))) { Text(part(first.getString("en"), '.'), if (wide) Type.body else if (low) Type.compact else Type.small, palette.indigo.ink, Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(if (wide) 18.dp else 13.dp, if (wide) 16.dp else 11.dp)) }
+                MotionVisibility(at == 1, enter = fadeIn(open(600)) + expandVertically(open(600)), exit = fadeOut(tween(100))) { Text(part(first.getString("en"), '.'), if (wide) Type.body else if (low) Type.compact else Type.small, palette.indigo.ink, Modifier.clip(RoundedCornerShape(20.dp)).background(palette.indigo.fill).padding(if (wide) 18.dp else 13.dp, if (wide) 16.dp else 11.dp)) }
             }
         }
     }

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -74,6 +73,8 @@ fun ScanScreen(into: String?) {
     var seen by remember { mutableStateOf<FloatArray?>(null) }
     val flash = remember { Animatable(0f) }
     val list = rememberLazyListState()
+    val reduced = LocalReducedMotion.current
+    val isReduced by rememberUpdatedState(reduced)
 
     suspend fun take() {
         if (busy) return
@@ -81,7 +82,7 @@ fun ScanScreen(into: String?) {
         try {
             val whole = camera.take() ?: return
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            scope.launch { flash.snapTo(.75f); flash.animateTo(0f, tween(350)) }
+            if (!isReduced) scope.launch { flash.snapTo(.75f); flash.animateTo(0f, tween(350)) }
             val one = withContext(Dispatchers.Default) {
                 val quad = Bring.corners(whole)
                 val flat = Bring.flatten(whole, quad)
@@ -89,7 +90,7 @@ fun ScanScreen(into: String?) {
                 Taken(Bring.shot(flat), Bitmap.createScaledBitmap(flat, maxOf(1, 220 * flat.width / flat.height), 220, true).asImageBitmap())
             }
             taken += one
-            list.animateScrollToItem(taken.lastIndex)
+            list.motionScrollToItem(taken.lastIndex, isReduced)
         } catch (e: OutOfMemoryError) { Overlay.say(t("bring.bad")) } finally { busy = false }
     }
     LaunchedEffect(allowed) {
@@ -118,7 +119,7 @@ fun ScanScreen(into: String?) {
             val w = maxOf(maxWidth, maxHeight * camera.shape)
             val h = w / camera.shape
             if (allowed) AndroidView({ TextureView(it).apply { surfaceTextureListener = camera } }, Modifier.requiredSize(w, h))
-            val sure by animateFloatAsState((still / 6f).coerceAtMost(1f), tween(120))
+            val sure by motionFloatAsState((still / 6f).coerceAtMost(1f), tween(120))
             Canvas(Modifier.requiredSize(w, h)) {
                 sheet?.let { q ->
                     val path = Path().apply { moveTo(q[0] * size.width, q[1] * size.height); for (i in 1..3) lineTo(q[i * 2] * size.width, q[i * 2 + 1] * size.height); close() }
@@ -129,9 +130,9 @@ fun ScanScreen(into: String?) {
         }
         LazyRow(Modifier.fillMaxWidth().height(96.dp), list, PaddingValues(gutter(), 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(taken, { _, x -> System.identityHashCode(x) }) { i, x ->
-                val come = remember { Animatable(0f) }
-                LaunchedEffect(Unit) { come.animateTo(1f, open(450)) }
-                Box(Modifier.animateItem().graphicsLayer { alpha = come.value; translationY = (1 - come.value) * -60.dp.toPx(); val s = 1.6f - .6f * come.value; scaleX = s; scaleY = s }.press(label = t("scan.remove", "n" to i + 1)) { taken.remove(x) }.height(76.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = t("scan.remove", "n" to i + 1) }) {
+                val come = remember { Animatable(if (reduced) 1f else 0f) }
+                LaunchedEffect(reduced) { come.snapOrAnimateTo(1f, reduced, open(450)) }
+                Box(calmAnimateItem().graphicsLayer { alpha = come.value; translationY = (1 - come.value) * -60.dp.toPx(); val s = 1.6f - .6f * come.value; scaleX = s; scaleY = s }.press(label = t("scan.remove", "n" to i + 1)) { taken.remove(x) }.height(76.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = t("scan.remove", "n" to i + 1) }) {
                     Image(x.face, null, Modifier.fillMaxHeight(), contentScale = ContentScale.FillHeight)
                     Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color(0xFF0B0C10)), Alignment.Center) { Icon("close", Color.White, 14.dp) }
                 }

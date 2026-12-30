@@ -44,7 +44,11 @@ fun DockHost(modifier: Modifier, above: Dp) {
     }
 }
 @Composable
-private fun Arrive(content: @Composable () -> Unit) { val here = remember { MutableTransitionState(false).apply { targetState = true } }; AnimatedVisibility(here, enter = fadeIn(open(420)) + slideInVertically(open(420)) { it / 2 }) { content() } }
+private fun Arrive(content: @Composable () -> Unit) {
+    if (LocalReducedMotion.current) { content(); return }
+    val here = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(here, enter = fadeIn(open(420)) + slideInVertically(open(420)) { it / 2 }) { content() }
+}
 
 @Composable
 private fun JobRow(j: Work) {

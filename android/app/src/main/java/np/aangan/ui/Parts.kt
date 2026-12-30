@@ -1,12 +1,6 @@
 package np.aangan.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,14 +49,14 @@ fun pagePadding(side: Dp = gutter()): PaddingValues {
 
 @Composable
 fun Dots(count: Int, at: Int, done: List<Color> = emptyList()) = Row(horizontalArrangement = Arrangement.spacedBy(if (LocalSpace.current.width < 360) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    for (i in 0 until count) { val w by animateDpAsState(if (i == at) 28.dp else if (i < done.size) 14.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else done.getOrElse(i) { palette.surface3 })) }
+    for (i in 0 until count) { val w by motionDpAsState(if (i == at) 28.dp else if (i < done.size) 14.dp else 8.dp, open(350)); Box(Modifier.size(w, 8.dp).clip(CircleShape).background(if (i == at) palette.ink else done.getOrElse(i) { palette.surface3 })) }
 }
 
 /** A gold line that runs along the foot while something is being opened. */
 @Composable
 fun Modifier.busy(on: Boolean): Modifier {
     if (!on) return this
-    val at by rememberInfiniteTransition(label = "busy").animateFloat(-1f, 1f, infiniteRepeatable(tween(1200, easing = Ease)), label = "busy")
+    val at by motionInfiniteFloat(-1f, 1f, infiniteRepeatable(tween(1200, easing = Ease)), restingValue = 0f, label = "busy")
     return drawWithContent { drawContent(); drawRect(SchoolAmber, Offset(size.width * at, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) }
 }
 
@@ -187,7 +181,7 @@ fun Writing(start: String, label: String, modifier: Modifier = Modifier, line: B
 
 @Composable
 fun Toggle(text: String, on: Boolean, fill: Color = palette.translit.fill, ink: Color = palette.translit.ink, rest: Color = palette.surface2, onClick: () -> Unit) {
-    val corner by animateDpAsState(if (on) 22.dp else 12.dp, open(350))
+    val corner by motionDpAsState(if (on) 22.dp else 12.dp, open(350))
     Box(Modifier.clip(RoundedCornerShape(corner)).background(if (on) fill else rest).toggleable(on, role = Role.Switch) { onClick() }.heightIn(min = 44.dp).padding(14.dp, 8.dp), Alignment.Center) { Text(text, Type.label, if (on) ink else if (rest == palette.surface2) palette.ink else Color.White) }
 }
 

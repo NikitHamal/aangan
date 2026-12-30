@@ -67,5 +67,6 @@ object Type {
 @Composable
 fun AanganTheme(content: @Composable () -> Unit) {
     val dark = State.theme == "dark" || State.theme == "auto" && isSystemInDarkTheme()
-    CompositionLocalProvider(LocalPalette provides if (dark) Night else Light, content = content)
+    val reduced = AanganMotion.rememberReducedMotion()
+    CompositionLocalProvider(LocalPalette provides if (dark) Night else Light, LocalReducedMotion provides reduced, content = content)
 }
