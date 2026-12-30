@@ -32,8 +32,9 @@ export default async function page({ id, extra, go, back }) {
   const act = (i, key, f) => el('button', { type: 'button', class: 'act', onclick: f }, el('span', {}, icon(i)), el('b', {}, t(key)));
 
   // Hearing
+  const setNow = (x, on) => { x.classList.toggle('now', on); if (on) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); };
   const stop = () => { playing++; stopWalk?.(); stopWalk = null; sound.stop(); listen.classList.remove('on'); listen.querySelector('span').replaceChildren(icon('speaker')); listen.lastChild.textContent = t('page.listen'); mark(); };
-  const mark = (b = null, span = null) => { view.querySelectorAll('.now').forEach(x => x.classList.remove('now')); span?.classList.add('now'); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
+  const mark = (b = null, span = null) => { view.querySelectorAll('.now').forEach(x => setNow(x, false)); if (span) setNow(span, true); if (b) { b.box?.classList.add('now'); (span || b.view).scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); } };
   /** Reads aloud from a sentence on. The next sentence is made while this one is heard. */
   async function hear(from = 0, only = false) {
     sound.unlock();
@@ -70,7 +71,7 @@ export default async function page({ id, extra, go, back }) {
       if (me !== playing) return false;
       ready = make(line[i + 1]);
       mark(s.b, s.spans[0]);
-      if (speech) await sound.playSpeech(speech, w => { if (me === playing) { s.spans.forEach((x, k) => x.classList.toggle('now', k === w)); } });
+      if (speech) await sound.playSpeech(speech, w => { if (me === playing) { s.spans.forEach((x, k) => setNow(x, k === w)); } });
     }
     if (me !== playing) return false;
     stop();
@@ -80,14 +81,27 @@ export default async function page({ id, extra, go, back }) {
 
   // Reading back
   const back2 = el('div', { class: 'message', 'aria-live': 'polite' });
-  let recorder = null;
+  let recorder = null, markRun = 0;
+  const clearMarks = () => {
+    markRun++;
+    view.querySelectorAll('.good,.soft,.ask').forEach(x => {
+      x.classList.remove('good', 'soft', 'ask');
+      x.querySelectorAll('.hide').forEach(h => h.remove());
+    });
+  };
+  const setMark = (x, ok) => {
+    x.classList.remove('good', 'soft');
+    x.querySelectorAll('.hide').forEach(h => h.remove());
+    x.classList.add(ok ? 'good' : 'soft');
+    x.append(el('span', { class: 'hide' }, ', ' + t(ok ? 'ear.word.heard' : 'ear.word.retry')));
+  };
   async function aloud(index) {
     if (recorder) return;
     sound.unlock();
     if (!await need('ear')) return;
     stop(); tools.warm('ear');
     const all = blocks.flatMap(b => b.sents), s = all[index], list = words(s.text);
-    view.querySelectorAll('.good,.soft,.ask').forEach(x => x.classList.remove('good', 'soft', 'ask'));
+    clearMarks();
     s.spans.forEach(x => x.classList.add('ask')); s.spans[0].scrollIntoView({ block: 'center' });
     const end = button(t('page.finish'), () => finish(), { icon: 'stop' }); end.className = 'button aloud on';
     back2.replaceChildren(end);
@@ -101,8 +115,12 @@ export default async function page({ id, extra, go, back }) {
       if (!r?.text) return back2.replaceChildren(el('p', {}, t('ear.none')), again);
       let at = 0;
       const good = list.map(w => { const k = w.split('\u00a0').length; return Math.max(...r.heard.slice(at, (at += k)), 0) >= 60; }), right = good.filter(Boolean).length;
-      s.spans.forEach((x, i) => setTimeout(() => x.classList.add(good[i] ? 'good' : 'soft'), calm() ? 0 : i * 60));
-      back2.replaceChildren(el('p', {}, right === list.length ? t('ear.all') : t('ear.result', { n: right, total: list.length })), el('div', { class: 'actions' }, again, index + 1 < all.length && button(t('reader.nextsentence'), () => aloud(index + 1), { icon: 'mic' }), iconButton('close', t('close'), () => { back2.replaceChildren(); view.querySelectorAll('.good,.soft').forEach(x => x.classList.remove('good', 'soft')); })));
+      const run = ++markRun;
+      s.spans.forEach((x, i) => {
+        const apply = () => { if (!over && run === markRun) setMark(x, good[i]); };
+        if (calm()) apply(); else setTimeout(apply, i * 60);
+      });
+      back2.replaceChildren(el('p', {}, right === list.length ? t('ear.all') : t('ear.result', { n: right, total: list.length })), el('div', { class: 'actions' }, again, index + 1 < all.length && button(t('reader.nextsentence'), () => aloud(index + 1), { icon: 'mic' }), iconButton('close', t('close'), () => { back2.replaceChildren(); clearMarks(); })));
     };
     try { recorder = await sound.record({ onLevel: v => end.style.setProperty('--loud', v), onQuiet: finish, most: 22 }); } catch { back2.replaceChildren(); s.spans.forEach(x => x.classList.remove('ask')); say(t('mic.denied')); }
   }
@@ -138,8 +156,8 @@ export default async function page({ id, extra, go, back }) {
     const nodes = (p.paras || []).map((para, i) => {
       const b = { para, sents: [] }, node = el('p', { lang: langOf(para.t) });
       for (const s of sentences(para.t)) {
-        const spans = words(s).map(w => el('span', { class: 'word' }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
-        spans.forEach(x => { x.onclick = () => { stop(); x.classList.add('now'); wordCard({ word: x.textContent, sentence: s, doc: doc.id, demo: Boolean(doc.demo), onclose: () => x.classList.remove('now'), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
+        const spans = words(s).map(w => el('span', { class: 'word', 'data-word': w }, w)), at = blocks.reduce((a, x) => a + x.sents.length, 0) + b.sents.length;
+        spans.forEach(x => { x.onclick = () => { stop(); setNow(x, true); wordCard({ word: x.dataset.word, sentence: s, doc: doc.id, demo: Boolean(doc.demo), onclose: () => setNow(x, false), hear: () => hear(at), aloud: () => aloud(at), edit: () => correct(para) }); }; });
         node.append(...spans.flatMap(x => [x, ' ']));
         b.sents.push({ text: s, spans });
       }
@@ -164,7 +182,7 @@ export default async function page({ id, extra, go, back }) {
   async function drawNow() {
     transAbort?.abort(); transAbort = null;
     const mine = n, p = now(); hands.opened(doc, n);
-    stop(); blocks = []; syncActs(); picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
+    stop(); clearMarks(); blocks = []; syncActs(); picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
     showCount();
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
     doc.page = n; doc.open = Date.now();
@@ -248,10 +266,10 @@ export default async function page({ id, extra, go, back }) {
     doc, get n() { return n; }, get ready() { return ready; }, stop, redraw: () => { title.textContent = bring.nameOf(doc); if (now().state === 'read') drawText2(); },
     show(i, some) {
       stop(); view.classList.remove('photo-first'); view.querySelectorAll('.pointed').forEach(x => x.classList.remove('pointed'));
-      const b = blocks[i], spans = b.sents.flatMap(s => s.spans), bare = s => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase(), want = (some || '').split(/\s+/).map(bare).filter(Boolean), have = spans.map(x => bare(x.textContent));
+      const b = blocks[i], spans = b.sents.flatMap(s => s.spans), bare = s => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase(), want = (some || '').split(/\s+/).map(bare).filter(Boolean), have = spans.map(x => bare(x.dataset.word ?? x.textContent));
       const at = want.length ? have.findIndex((_, k) => want.every((w, j) => have[k + j] === w)) : -1;
       mark(b, spans[Math.max(0, at)]);
-      if (at < 0) { spans[0]?.classList.remove('now'); b.view.classList.add('pointed'); } else spans.slice(at, at + want.length).forEach(x => x.classList.add('now'));
+      if (at < 0) { if (spans[0]) setNow(spans[0], false); b.view.classList.add('pointed'); } else spans.slice(at, at + want.length).forEach(x => setNow(x, true));
       return !want.length || at >= 0;
     },
     hear: (i, only) => { const from = blocks.slice(0, i).reduce((a, b) => a + b.sents.length, 0); return hear(from, only ? blocks[i].sents.length : false); },

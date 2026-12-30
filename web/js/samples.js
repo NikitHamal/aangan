@@ -56,7 +56,7 @@ export function playWords(spans, text, { lang = 'ne', slow = false, onWord, onEn
     if (stopped) return;
     stopped = true;
     clearTimeout(timer);
-    spans.forEach(s => s.classList.remove('now'));
+    spans.forEach(s => { s.classList.remove('now'); s.removeAttribute('aria-current'); });
     try { self.speechSynthesis?.cancel(); } catch { /* ignore */ }
     onEnd?.();
   };
@@ -72,9 +72,9 @@ export function playWords(spans, text, { lang = 'ne', slow = false, onWord, onEn
   const step = i => {
     if (stopped) return;
     if (i >= spans.length) return finish();
-    spans.forEach((s, k) => s.classList.toggle('now', k === i));
+    spans.forEach((s, k) => { const on = k === i; s.classList.toggle('now', on); if (on) s.setAttribute('aria-current', 'true'); else s.removeAttribute('aria-current'); });
     onWord?.(i, spans[i]);
-    const len = (spans[i]?.textContent || '').length;
+    const len = (spans[i]?.dataset.word || spans[i]?.textContent || '').length;
     const ms = Math.round((slow ? 360 : 250) + Math.min(len, 12) * (slow ? 28 : 18));
     timer = setTimeout(() => step(i + 1), ms);
   };
