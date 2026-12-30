@@ -318,11 +318,122 @@ const tests = {
     } finally { await p.context().close().catch(() => {}); }
   },
   async offline(b) {
+    const c = await b.newContext(), q = await c.newPage(), pdfFile = path.join(tmp, 'offline.pdf');
+    await q.setContent('<body style="font:20px sans-serif"><p>Water falls from the clouds as rain.</p><p>Rivers carry the water to the sea.</p>'); await q.pdf({ path: pdfFile }); await c.close();
     const p = await open(b, 'offline', ready, { serviceWorkers: 'allow' });
     try {
-      await step('the app opens without a network', async () => {
+      await step('the app opens without a network and precaches PDF.js only', async () => {
         await p.waitForFunction(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller || caches.keys().then(k => k.length)), null, { timeout: 20000 });
-        await p.reload(); await p.waitForSelector('.bring'); await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.bring'); await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet');
+        await p.reload(); await p.waitForSelector('.bring');
+        const cached = await p.evaluate(async () => {
+          const urls = [];
+          for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) urls.push(new URL(r.url).pathname);
+          return urls;
+        });
+        assert(cached.includes('/engine/pdf/pdf.min.mjs') && cached.includes('/engine/pdf/pdf.worker.min.mjs'), 'PDF.js is precached');
+        assert(!cached.some(u => /^\/engine\/(sakhiya|shrota|glyph|tlm|onnx)\//.test(u)), 'unused tool engines are not precached: ' + cached.filter(u => u.startsWith('/engine/')).join(', '));
+        await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.bring'); await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet');
+      });
+      await step('a local PDF opens offline on first use', async () => {
+        await p.goto(at + 'app/#/pages'); await p.waitForSelector('.bring');
+        const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(pdfFile);
+        await p.waitForSelector('.para', { timeout: 40000 });
+        assert.match(await text(p), /Rivers carry the water to the sea/);
+        if (shots) { await wait(300); await p.screenshot({ path: `${shots}/offline-pdf.png` }); }
+      });
+      await step('runtime caching failure leaves tool not ready', async () => {
+        await p.context().setOffline(false);
+        await p.context().route('**/engine/glyph/glyph_wasm.wasm', r => r.fulfill({ status: 400 }));
+        const res = await p.evaluate(async () => {
+          const tools = await import('/js/tools.js');
+          let failed = false;
+          try { await tools.get('eye'); } catch { failed = true; }
+          return { failed, has: await tools.has('eye') };
+        });
+        await p.context().unroute('**/engine/glyph/glyph_wasm.wasm');
+        assert.equal(res.failed, true, 'tools.get fails when runtime caching fails');
+        assert.equal(res.has, false, 'tools.has is false when runtime files are missing');
+      });
+      await step('downloaded tools run offline on first use', async () => {
+        await p.goto(at + 'app/#/settings'); await p.waitForSelector('.tool');
+        // Download one tool through Settings UI to verify ready state appears only after weights + runtime cache
+        const keysRow = p.locator('.tool', { hasText: 'Roman typing' });
+        await keysRow.locator('.button').click();
+        await keysRow.locator('.button.quiet').waitFor({ timeout: 40000 });
+        if (shots) { await wait(300); await p.screenshot({ path: `${shots}/offline-settings.png` }); }
+        await p.evaluate(async () => {
+          const tools = await import('/js/tools.js');
+          for (const id of ['voice', 'ear', 'eye']) await tools.get(id);
+        });
+        await p.context().setOffline(true);
+        const first = await p.evaluate(async () => {
+          const tools = await import('/js/tools.js');
+          const voiced = await tools.say('नमस्ते।', 'ne', 1);
+          const heard = await tools.follow(new Float32Array(16000), 'पानी');
+          const img = await createImageBitmap(await (await fetch('/art/sample.jpg')).blob());
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          cv.getContext('2d').drawImage(img, 0, 0);
+          const rgba = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.buffer;
+          const lines = await tools.readPage(rgba, cv.width, cv.height);
+          const typed = await tools.convert('hamro ghar');
+          for (const id of ['voice', 'ear', 'eye', 'keys']) await tools.remove(id);
+          return { wav: voiced.wav.length, heard: typeof heard.text === 'string', lines: lines.length, typed };
+        });
+        assert(first.wav > 0, 'voice synthesized offline');
+        assert.equal(first.heard, true, 'ear ran offline');
+        assert(first.lines > 0, 'eye read page offline');
+        assert.match(first.typed, /घर/, 'keys transliterated offline: ' + first.typed);
+        await p.context().setOffline(false);
+        await p.evaluate(async () => {
+          const tools = await import('/js/tools.js');
+          for (const id of ['ne-en', 'en-ne']) await tools.get(id);
+        });
+        await p.context().setOffline(true);
+        const second = await p.evaluate(async () => {
+          const tools = await import('/js/tools.js');
+          const en = await tools.translate('ne-en', 'हाम्रो विद्यालय ठूलो छ ।');
+          const ne = await tools.translate('en-ne', 'Water is life.');
+          return { en, ne };
+        });
+        assert.match(second.en, /school/i, 'ne-en translated offline: ' + second.en);
+        assert.match(second.ne, /पानी|जल/, 'en-ne translated offline: ' + second.ne);
+      });
+      await step('removing ne-en keeps shared ONNX runtime for en-ne offline', async () => {
+        const res = await p.evaluate(async () => {
+          const tools = await import('/js/tools.js');
+          await tools.remove('ne-en');
+          tools.close('en-ne');
+          const cache = await caches.open(globalThis.TOOL_RUNTIME_CACHE);
+          const afterOne = (await cache.keys()).map(r => new URL(r.url).pathname);
+          const hasNeEn = await tools.has('ne-en'), hasEnNe = await tools.has('en-ne');
+          const ne = await tools.translate('en-ne', 'Water is life.');
+          await tools.remove('en-ne');
+          const afterBoth = (await cache.keys()).map(r => new URL(r.url).pathname);
+          return { hasNeEn, hasEnNe, ne, afterOne, afterBoth };
+        });
+        assert.equal(res.hasNeEn, false);
+        assert.equal(res.hasEnNe, true);
+        assert(res.afterOne.includes('/js/tools/translate-worker.js') && res.afterOne.includes('/engine/onnx/ort.wasm.min.mjs') && res.afterOne.includes('/engine/onnx/ort-wasm-simd-threaded.mjs'));
+        assert.match(res.ne, /पानी|जल/);
+        assert(!res.afterBoth.includes('/js/tools/translate-worker.js') && !res.afterBoth.includes('/engine/onnx/ort.wasm.min.mjs') && !res.afterBoth.includes('/engine/onnx/ort-wasm-simd-threaded.mjs'));
+      });
+      await step('plain HTTP without Cache API skips cache without errors', async () => {
+        const p2 = await open(b, 'plain-http', ready, { serviceWorkers: 'block' });
+        let res;
+        try {
+          res = await p2.evaluate(async () => {
+            delete self.caches;
+            const tools = await import('/js/tools.js');
+            await tools.get('keys');
+            const has = await tools.has('keys');
+            await tools.remove('keys');
+            const after = await tools.has('keys');
+            return { hasCaches: 'caches' in self, has, after };
+          });
+        } finally { await p2.context().close().catch(() => {}); }
+        assert.equal(res.hasCaches, false);
+        assert.equal(res.has, true);
+        assert.equal(res.after, false);
       });
     } finally { await p.context().close().catch(() => {}); }
   },
@@ -346,7 +457,7 @@ const tests = {
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher'], ['work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
