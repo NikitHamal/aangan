@@ -393,9 +393,12 @@ const tests = {
       await step('the old translators are taken off the device', async () => {
         const left = await p.evaluate(async () => {
           const { retire } = await import('/js/tools.js'), { kept } = await import('/js/net.js'), cache = await caches.open(globalThis.TOOL_RUNTIME_CACHE);
+          await kept.put('tool/voice/keep/file.bin', new Uint8Array([1]));
           await kept.put('tool/ne-en/abc/weights.bin', new Uint8Array(40 << 20)); await cache.put(new URL('/engine/onnx/ort.wasm.min.mjs', location.href).href, new Response('old'));
           await retire();
-          return [(await kept.names()).filter(n => n.startsWith('tool/ne-en')).length, (await cache.keys()).filter(r => /onnx/.test(r.url)).length, (await kept.names()).some(n => n.startsWith('tool/voice'))];
+          const out = [(await kept.names()).filter(n => n.startsWith('tool/ne-en')).length, (await cache.keys()).filter(r => /onnx/.test(r.url)).length, (await kept.names()).some(n => n.startsWith('tool/voice'))];
+          await kept.remove('tool/voice/keep/file.bin');
+          return out;
         });
         assert.deepEqual(left, [0, 0, true]);
       });
