@@ -67,7 +67,9 @@ fun MenuRow(icon: String, text: String, color: Color = palette.ink, onClick: () 
 @Composable
 fun Credit(tool: Tools.Tool) {
     val uri = LocalUriHandler.current
-    Text(tool.credit, Type.compact.copy(textDecoration = TextDecoration.Underline), palette.third, Modifier.press { runCatching { uri.openUri(tool.link) } }.padding(vertical = 6.dp))
+    Box(Modifier.press { runCatching { uri.openUri(tool.link) } }.heightIn(min = 44.dp).padding(vertical = 6.dp), Alignment.CenterStart) {
+        Text(tool.credit, Type.compact.copy(textDecoration = TextDecoration.Underline), palette.third)
+    }
 }
 
 fun errorOf(e: Exception) = t("error." + ((e as? DownloadError)?.kind ?: "net"))

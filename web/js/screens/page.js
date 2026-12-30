@@ -12,7 +12,7 @@ import { wordCard } from '../word-card.js';
 import { playWords } from '../samples.js';
 import * as jobs from '../jobs.js';
 import * as hands from '../hands.js';
-import { set, site, sizeText, state, t } from '../state.js';
+import { number, set, site, sizeText, state, t } from '../state.js';
 
 hands.app.canTranslate = canTranslate;
 
@@ -110,8 +110,12 @@ export default async function page({ id, extra, go, back }) {
   // Translation
   let transAbort = null;
   async function drawTranslation() {
+<<<<<<< HEAD
     transAbort?.abort(); transAbort = null;
     trans.setAttribute('aria-pressed', !!state.both);
+=======
+    trans.setAttribute('aria-pressed', !!(state.both && blocks.length));
+>>>>>>> origin/stitch/gate-reading-actions-44px-targets-jm1-29d0687e-da1b-4d0b-987f-3f0fbf86c6fa
     text.classList.toggle('both', !!state.both);
     if (!state.both || !blocks.length) return;
     const ac = transAbort = new AbortController();
@@ -154,14 +158,18 @@ export default async function page({ id, extra, go, back }) {
     });
     text.replaceChildren(...nodes, ...(nodes.length ? [] : [el('p', { class: 'lead' }, t('page.empty'))]),
       p.note && el('button', { type: 'button', class: 'my-note', onclick: note }, icon('write'), el('span', {}, p.note)) || '');
+    syncActs();
   }
+  const narrow = matchMedia('(max-width:359px)');
+  const showCount = () => { count.textContent = narrow.matches ? `${number(n + 1)}/${number(doc.pages.length)}` : t('page.of', { n: n + 1, total: doc.pages.length }); };
+  narrow.addEventListener?.('change', showCount);
   let ready = null;
   const draw = () => (ready = drawNow());
   async function drawNow() {
     transAbort?.abort(); transAbort = null;
     const mine = n, p = now(); hands.opened(doc, n);
-    stop(); blocks = []; picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
-    count.textContent = t('page.of', { n: n + 1, total: doc.pages.length });
+    stop(); blocks = []; syncActs(); picture.replaceChildren(); text.replaceChildren(); back2.replaceChildren(); text.scrollTop = 0;
+    showCount();
     before.disabled = n === 0; after.disabled = n === doc.pages.length - 1;
     doc.page = n; doc.open = Date.now();
     const photo = async () => {
@@ -219,10 +227,19 @@ export default async function page({ id, extra, go, back }) {
   };
 
   const before = iconButton('back', t('page.before'), () => turn(-1)), after = iconButton('next', t('page.after'), () => turn(1));
-  const listen = act('speaker', 'page.listen', () => (listen.classList.contains('on') ? stop() : hear())); listen.classList.add('main');
+  const listen = act('speaker', 'page.listen', () => (listen.classList.contains('on') ? stop() : hear()));
   const trans = act('translate', 'page.translate', () => { set({ both: !state.both }); drawTranslation(); });
   const read = act('mic', 'reader.aloud', () => { if (!blocks.length) return; aloud(0); });
   const notes = act('write', 'page.note', note);
+  const syncActs = () => {
+    const hasText = blocks.length > 0;
+    listen.classList.toggle('main', hasText);
+    listen.disabled = !hasText;
+    read.disabled = !hasText;
+    trans.disabled = !hasText;
+    if (!hasText) trans.setAttribute('aria-pressed', false);
+  };
+  syncActs();
   const swap = doc.from === 'scan' || doc.from === 'pdf' ? el('button', { type: 'button', class: 'icon-button swap', 'aria-label': t('page.swap'), title: t('page.swap'), onclick: () => { view.classList.toggle('photo-first'); swap.replaceChildren(icon(view.classList.contains('photo-first') ? 'text' : 'image')); } }, icon('image')) : null;
   const view = el('div', { class: 'doc-view' + (swap ? '' : ' no-picture') },
     el('header', {}, iconButton('close', t('close'), () => back('pages')), title, swap, doc.pages.length > 1 && el('div', { class: 'turn' }, before, count, after), iconButton('more', t('page.menu'), more)),
@@ -245,5 +262,5 @@ export default async function page({ id, extra, go, back }) {
     both: on => { set({ both: on }); return drawTranslation(); },
   };
   ready = new Promise(r => setTimeout(() => r(draw())));
-  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; transAbort?.abort(); unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); URL.revokeObjectURL(url); } };
+  return { view, full: true, title: bring.nameOf(doc), page: api, close() { over = true; transAbort?.abort(); unwatch(); stop(); recorder?.stop(); removeEventListener('keydown', keys); narrow.removeEventListener?.('change', showCount); URL.revokeObjectURL(url); } };
 }

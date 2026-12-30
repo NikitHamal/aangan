@@ -250,19 +250,20 @@ pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
     let pictured = r.doc.pictured();
     let busy = !r.settled();
     if busy { app.ui.live = true }
-    let g = app.ui.gutter() - 10.0;
+    let g = if small { 4.0 } else { app.ui.gutter() - 10.0 };
     let mut head = vec![app.round(id("close"), "close", t("close"), 44.0, None, |a| a.back()), app.name(r.doc.name()).lines(1).grow()];
     if pictured && !wide { let me = r.clone(); head.push(app.round(id("swap"), if r.photo.get() { "text" } else { "image" }, t("page.swap"), 44.0, None, move |a| { me.photo.set(!me.photo.get()); a.ui.live = true })) }
     let count = r.doc.count();
     if count > 1 {
-        let (a, b, s) = (r.clone(), r.clone(), if small { 36.0 } else { 44.0 });
-        head.push(app.round(id("before"), "back", t("page.before"), s, None, move |x| a.turn(x, -1)).when(r.n() > 0));
-        head.push(text(tf("page.of", &[("n", number(r.n() + 1)), ("total", number(count))]), if small { COMPACT } else { SMALL }, p.third));
-        head.push(app.round(id("after"), "next", t("page.after"), s, None, move |x| b.turn(x, 1)).when(r.n() + 1 < count));
+        let (a, b) = (r.clone(), r.clone());
+        head.push(app.round(id("before"), "back", t("page.before"), 44.0, None, move |x| a.turn(x, -1)).when(r.n() > 0));
+        let label = if small { format!("{}/{}", number(r.n() + 1), number(count)) } else { tf("page.of", &[("n", number(r.n() + 1)), ("total", number(count))]) };
+        head.push(text(label, if small { COMPACT } else { SMALL }, p.third).lines(1));
+        head.push(app.round(id("after"), "next", t("page.after"), 44.0, None, move |x| b.turn(x, 1)).when(r.n() + 1 < count));
     }
     let me = r.clone();
     head.push(app.round(id("more"), "more", t("page.menu"), 44.0, None, move |a| me.more(a)));
-    let head = row(if wide { 12.0 } else { 2.0 }, head).full().least(0.0, 64.0).pad(g, 0.0);
+    let head = row(if wide { 12.0 } else if small { 0.0 } else { 2.0 }, head).full().least(0.0, 64.0).pad(g, 0.0);
     let line = || stack(vec![]).full().high(1.0).fill(p.line, 0.0);
     let body = if wide {
         let mut k = vec![];
@@ -275,13 +276,13 @@ pub fn view(app: &mut App, r: &Rc<Reading>, serial: u64) -> El {
         if !pictured || !r.photo.get() { k.push(written(app, r, serial).grow()) }
         col(0.0, k).full()
     };
-    let (hearing, some) = (r.hearing.get(), !r.inside().blocks.is_empty());
+    let (hearing, some) = (r.hearing.get(), r.stage.get() == Stage::Ready && !r.inside().blocks.is_empty());
     let (a, b, c, d) = (r.clone(), r.clone(), r.clone(), r.clone());
-    let both = app.state.both.then_some(p.indigo);
+    let both = (some && app.state.both).then_some(p.indigo);
     let acts = vec![
-        deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }),
-        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }),
-        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, true, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }),
+        deed(app, "translate", t("page.translate"), both, false, false, move |x| { x.state.both = !x.state.both; x.state.save(); a.translate(x) }).when(some),
+        deed(app, "mic", t("reader.aloud"), None, false, false, move |x| if some { b.aloud(x, 0) }).when(some),
+        deed(app, if hearing { "stop" } else { "speaker" }, t(if hearing { "reader.stop" } else { "page.listen" }), None, some, hearing, move |x| if c.hearing.get() { c.stop(x) } else if some { c.hear(x, 0, usize::MAX) }).when(some),
         deed(app, "write", t("page.note"), None, false, false, move |x| d.note(x)),
     ];
     let foot = col(0.0, vec![row(0.0, acts.into_iter().map(El::grow).collect()).full().most(520.0).pad(8.0, 6.0)]).align(Side::Mid).full();
