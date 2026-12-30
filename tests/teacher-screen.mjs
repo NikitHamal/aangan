@@ -1,5 +1,5 @@
 // Regression tests for incremental reply block patching, Set reconciliation,
-// direct field checks, and read-before-write scroll handling in web/js/screens/teacher.js.
+// direct field checks, and read-before-write scroll handling in web/js/screens/chat.js.
 // Run: node tests/teacher-screen.mjs
 import assert from 'node:assert/strict';
 
@@ -250,7 +250,7 @@ const teacher = await import('../web/js/teacher.js');
 await teacher.saveKey('AIza-test-key-0123456789abcdefghij');
 if (pendingFlush) { const f = pendingFlush; pendingFlush = null; f(); }
 
-const { default: screen, blocks } = await import('../web/js/screens/teacher.js');
+const { default: screen, blocks } = await import('../web/js/screens/chat.js');
 
 function countElements(el) {
   let n = 0;
@@ -468,4 +468,25 @@ function countElements(el) {
 }
 
 globalThis.setTimeout = origSetTimeout;
+{ // Chats: a new one keeps the one before it, an old one can be opened again, and one can be taken away
+  teacher.thread.length = 0; await teacher.clear();
+  const base = teacher.chats().length;
+  teacher.thread.push({ who: 'me', text: 'First question' }, { who: 'teacher', text: 'First **answer**' });
+  await teacher.fresh();
+  assert.equal(teacher.thread.length, 0);
+  await teacher.fresh();  // an empty chat is not kept
+  teacher.thread.push({ who: 'me', text: 'Second question', spoken: true });
+  let all = teacher.chats();
+  assert.deepEqual(all.slice(0, 2).map(c => [c.title, c.last, c.spoken]), [['Second question', '', true], ['First question', 'First answer', false]]);
+  assert.equal(all.length, base + 2);
+  await teacher.openChat(all[1].id);
+  assert.equal(teacher.thread[0].text, 'First question');
+  all = teacher.chats();
+  assert.deepEqual(all.slice(0, 2).map(c => c.title), ['First question', 'Second question']);
+  assert.equal(new Set(all.map(c => c.id)).size, all.length);
+  await teacher.clear();
+  assert.equal(teacher.chats().length, base + 1);
+  assert.equal(JSON.parse(idbStore.get('teacher/chats.json') ? new TextDecoder().decode(idbStore.get('teacher/chats.json')) : '[]').length, base + 1);
+}
+
 console.log('ok teacher-screen');
