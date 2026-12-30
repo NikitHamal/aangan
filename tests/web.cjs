@@ -452,12 +452,54 @@ const tests = {
       }
     });
   },
+  async csp(b) {
+    const raw = fs.readFileSync(path.join(root, 'web/_headers'), 'utf8');
+    const csp = raw.match(/^\s*Content-Security-Policy:\s*(.+)$/m)?.[1]?.trim();
+    assert(csp, 'web/_headers sets Content-Security-Policy');
+    const dir = Object.fromEntries(csp.split(';').map(s => s.trim()).filter(Boolean).map(s => { const [k, ...v] = s.split(/\s+/); return [k, v]; }));
+    await step('web/_headers enforces a strict CSP', async () => {
+      assert(!dir['script-src'].includes("'unsafe-inline'"), 'script-src omits unsafe-inline');
+      assert(!dir['script-src'].includes("'unsafe-eval'"), 'script-src omits unsafe-eval');
+      assert(dir['script-src'].includes("'self'") && dir['script-src'].includes("'wasm-unsafe-eval'"), 'script-src keeps self and wasm-unsafe-eval');
+      for (const wild of ['http:', 'https:', 'ws:', 'wss:']) assert(!dir['connect-src'].includes(wild), `connect-src omits ${wild}`);
+      for (const need of ["'self'", 'data:', 'blob:', 'https://generativelanguage.googleapis.com', 'wss://generativelanguage.googleapis.com', 'https://api.mymemory.translated.net', 'https://*.wikipedia.org']) assert(dir['connect-src'].includes(need), `connect-src allows ${need}`);
+    });
+    await step('/ and /app/ load cleanly under CSP while eval and inline scripts are blocked', async () => {
+      const c = await b.newContext({ viewport: { width: 390, height: 780 }, serviceWorkers: 'block' });
+      const p = await c.newPage();
+      const errs = [];
+      p.on('pageerror', e => errs.push(e.message));
+      p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+      await p.route(at + '**', async r => { const res = await r.fetch(); await r.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } }); });
+      await p.addInitScript(s => { localStorage.aangan ??= s; }, JSON.stringify({ ...ready, theme: 'dark' }));
+      for (const where of ['', 'app/']) {
+        await p.goto(at + where, { waitUntil: 'networkidle' });
+        assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark', `${where || '/'} applies theme from js/theme.js`);
+      }
+      assert.deepEqual(errs, [], 'no runtime or CSP errors on / or /app/');
+      await p.route(at + '__csp_probe.js', r => r.fulfill({ contentType: 'text/javascript', body: `
+        window.__csp_probe = { evalAllowed: false, inlineAllowed: false, evalErr: null };
+        try { window.__csp_probe.evalAllowed = (eval('1 + 1') === 2); } catch (e) { window.__csp_probe.evalErr = e.name; }
+        window.__csp_inline_marker = 'blocked';
+        const el = document.createElement('script');
+        el.textContent = "window.__csp_inline_marker = 'allowed';";
+        document.head.appendChild(el);
+        window.__csp_probe.inlineAllowed = (window.__csp_inline_marker === 'allowed');
+      ` }));
+      await p.evaluate(src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }), at + '__csp_probe.js');
+      const probe = await p.evaluate(() => window.__csp_probe);
+      assert.equal(probe.evalAllowed, false, 'eval() is blocked');
+      assert.equal(probe.evalErr, 'EvalError', 'eval() throws EvalError');
+      assert.equal(probe.inlineAllowed, false, 'inline script is blocked');
+      await c.close();
+    });
+  },
 };
 
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
