@@ -29,10 +29,12 @@ jobs:
           ./gradlew --console=plain $ARGS 2>&1 | grep -v -E "^(Download|> Task .*UP-TO-DATE)" | tail -150
       - name: Failures
         if: failure()
-        run: python3 -c "
-          import glob,re
+        run: |
+          python3 - <<'P'
+          import glob,re,html
           for f in glob.glob('android/app/build/test-results/**/*.xml',recursive=True):
-              for m in re.findall(r'<testcase name=\"([^\"]*)\"[^>]*>\s*<failure message=\"([^\"]{0,900})',open(f).read()): print('FAILED',f.split('/')[-1],m)"
+              for m in re.findall(r'<testcase name="([^"]*)"[^>]*>\s*<failure message="([^"]{0,1200})',open(f).read()): print('FAILED',f.split('/')[-1],html.unescape(' '.join(m)))
+          P
       - name: Shots
         if: always()
         run: |
