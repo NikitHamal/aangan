@@ -14,7 +14,6 @@ impl Type {
 pub const TITLE: Type = Type::new(34.0, 1.25, 0, -0.03);
 pub const WIDE_TITLE: Type = Type::new(46.0, 1.22, 0, -0.035);
 pub const HEAD: Type = Type::new(26.0, 1.28, 0, -0.025);
-pub const ASKED: Type = Type::new(24.0, 1.45, 0, -0.01);
 pub const BODY: Type = Type::new(17.0, 1.55, 1, -0.01);
 pub const NAME: Type = Type::new(17.0, 1.4, 2, -0.01);
 pub const SMALL: Type = Type::new(15.0, 1.45, 1, -0.01);

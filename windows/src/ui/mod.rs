@@ -473,18 +473,6 @@ impl Painter<'_> {
     }
     /// Draws something paler and moved to the side.
     pub fn with(&mut self, alpha: f32, dx: f32, f: impl FnOnce(&mut Self)) { let old = (self.alpha, self.x); self.alpha *= alpha; self.x += dx * self.s; f(self); (self.alpha, self.x) = old }
-    /// A line with round ends.
-    pub fn stick(&mut self, a: (f32, f32), b: (f32, f32), w: f32, c: Color) {
-        let r = w * self.s / 2.0;
-        let (p, q) = ((a.0 * self.s + self.x, a.1 * self.s + self.y), (b.0 * self.s + self.x, b.1 * self.s + self.y));
-        let (x0, y0) = ((p.0.min(q.0) - r).floor() - 1.0, (p.1.min(q.1) - r).floor() - 1.0);
-        let (mw, mh) = (((p.0 - q.0).abs() + 2.0 * r).ceil() as usize + 3, ((p.1 - q.1).abs() + 2.0 * r).ceil() as usize + 3);
-        let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-        let len = (dx * dx + dy * dy).max(1e-6);
-        let mut m = vec![0u8; mw * mh];
-        for y in 0..mh { for x in 0..mw { let (fx, fy) = (x0 + x as f32 + 0.5 - p.0, y0 + y as f32 + 0.5 - p.1); let t = ((fx * dx + fy * dy) / len).clamp(0.0, 1.0); m[y * mw + x] = ((r - (fx - t * dx).hypot(fy - t * dy) + 0.5).clamp(0.0, 1.0) * 255.0) as u8 } }
-        self.c.mask(&Mask { x: 0, y: 0, w: mw, h: mh, a: m }, x0 as i32, y0 as i32, c.fade(self.alpha));
-    }
     fn within(&mut self, r: Rect, f: impl FnOnce(&mut Self)) { let old = self.c.clip; self.c.clip = old.meet(&r); f(self); self.c.clip = old }
     pub fn clipped(&mut self, r: Rect, f: impl FnOnce(&mut Self)) { let r = self.px(r).snap(); self.within(r, f) }
 
