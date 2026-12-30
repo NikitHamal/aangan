@@ -32,7 +32,7 @@ const tests = {
   async start(b) {
     await step('the app opens on its home, in the language of the front page', async () => {
       // null: never here before. ready: false: somebody who had stopped halfway through the old introduction.
-      for (const [name, state, front, lang] of [['new', null, null, 'en'], ['new-ne', null, 'ne', 'ne'], ['halfway', { ready: false, app: 'ne' }, null, 'ne']]) {
+      for (const [name, state, front, lang] of [['new', null, null, 'en'], ['new-ne', null, 'ne', 'ne'], ['halfway', { ready: false, app: 'ne' }, null, 'en'], ['chosen', { app: 'ne' }, null, 'ne']]) {
         const c = await b.newContext({ viewport: { width: 320, height: 600 }, serviceWorkers: 'block' }), q = await c.newPage(); watch(q, 'start-' + name);
         await q.addInitScript(([s, f]) => { if (s) localStorage.aangan ??= s; if (f) localStorage['aangan-front'] = f; }, [state && JSON.stringify(state), front]);
         await q.goto(at + 'app/'); await q.waitForSelector('.bring .scan-now');
