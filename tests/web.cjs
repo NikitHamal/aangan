@@ -284,7 +284,10 @@ const tests = {
   const only = process.argv[2], b = await chromium.launch(), failed = [];
   for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher'], ['work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
-  await Promise.all(b.contexts().map(c => c.close().catch(() => {})));
-  await b.close(); server.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true });
+  const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
+  await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
+  await closeWithTimeout(b.close());
+  try { server.kill('SIGKILL'); } catch {}
+  fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(failed.length || problems.length ? 1 : 0);
 })();
