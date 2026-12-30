@@ -56,7 +56,7 @@ impl Drop for Model { fn drop(&mut self) { unsafe { an_close(self.h) } } }
 impl Model {
     pub fn open(id: &str, dir: &Path) -> Result<Model, String> {
         let mut err = [0u8; 256];
-        let open: Open = match id { "voice" => an_voice_open, "ear" => an_ear_open, "eye" => an_eye_open, "keys" => an_keys_open, "ne-en" | "en-ne" => an_translate_open, _ => an_mind_open };
+        let open: Open = match id { "voice" | "voice-hq" => an_voice_open, "ear" => an_ear_open, "eye" => an_eye_open, "keys" => an_keys_open, "ne-en" | "en-ne" => an_translate_open, _ => an_mind_open };
         let h = unsafe { open(c(&dir.to_string_lossy()).as_ptr(), err.as_mut_ptr().cast(), 256) };
         if h.is_null() { Err(String::from_utf8_lossy(&err).trim_end_matches('\0').into()) } else { Ok(Model { h, book: Cell::new(false) }) }
     }
@@ -105,7 +105,8 @@ fn bundled(tool: &str, f: &Part) -> Option<Vec<u8>> {
     let library = inside!("pdf-x64.dll", "pdf-x64-old.dll");
     #[cfg(target_pointer_width = "32")]
     let library = inside!("pdf-x86.dll", "pdf-x86-old.dll");
-    let packed = if tool == "pdf" { library(&f.parts.first()?.replace('/', "-")) } else { small(&format!("{tool}-{}", f.name)) };
+    let bundle_id = if tool == "voice-hq" { "voice" } else { tool };
+    let packed = if tool == "pdf" { library(&f.parts.first()?.replace('/', "-")) } else { small(&format!("{bundle_id}-{}", f.name)) };
     miniz_oxide::inflate::decompress_to_vec(packed?).ok()
 }
 #[derive(Clone)] pub struct Tool { pub id: String, pub credit: String, pub link: String, files: Vec<Part>, /** bytes to download */ pub size: u64 }
@@ -216,7 +217,11 @@ pub async fn ask(name: &'static str, given: Value) -> Value { own("mind", name, 
 /// The same scripts once more, so that a call never waits for a dictionary: "talk" keeps calls and answers.
 pub async fn own(id: &str, name: &'static str, given: Value) -> Value { let g = given.to_string(); run(id, move |m| m.ask(name, &g)).await.ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null) }
 pub async fn lang_of(s: &str) -> String { ask("langOf", serde_json::json!([s])).await.as_str().unwrap_or("ne").into() }
-pub async fn say(s: &str, lang: &str, rate: f32) -> Result<Speech, String> { let (s, l) = (s.to_string(), lang.to_string()); run("voice", move |m| m.say(&s, &l, rate)).await }
+pub fn active_voice(a: &mut crate::app::App) -> &'static str {
+    let (pref, alt) = if a.state.voice_model == "voice-hq" { ("voice-hq", "voice") } else { ("voice", "voice-hq") };
+    if a.tools.has(pref) { pref } else if a.tools.has(alt) { alt } else { pref }
+}
+pub async fn say(s: &str, lang: &str, rate: f32) -> Result<Speech, String> { let (s, l) = (s.to_string(), lang.to_string()); let id = on(active_voice); run(id, move |m| m.say(&s, &l, rate)).await }
 pub async fn follow(wave: Vec<f32>, expected: String) -> Result<Heard, String> { run("ear", move |m| m.follow(&wave, &expected)).await }
 pub async fn translate(id: &str, s: String) -> Result<String, String> { run(id, move |m| m.translate(&s)).await }
 pub async fn convert(s: String) -> Result<String, String> { run("keys", move |m| m.convert(&s)).await }

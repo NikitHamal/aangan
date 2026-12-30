@@ -9,7 +9,16 @@ export async function openKeys({ files, model, words }) {
   const engine = await Transliterator.create({ gguf: { GgufSeq2Seq: { create: async (_, vocab, cfg) => model(vocab, cfg) } }, loader, useCtx: false, chatKeep: false });
   if (words) engine.lex.ne = words;
   return {
-    convert: text => engine.transliterate(text, { lang: 'ne' }),
-    choices: word => engine.candidates(word, { lang: 'ne', n: 5 }),
+    convert: async text => {
+      const clean = String(text || '').trim();
+      if (!clean) return text;
+      return engine.transliterate(clean, { lang: 'ne' });
+    },
+    choices: async word => {
+      const clean = String(word || '').trim();
+      if (!clean) return [];
+      const list = await engine.candidates(clean, { lang: 'ne', n: 8 });
+      return [...new Set((list || []).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 8);
+    },
   };
 }

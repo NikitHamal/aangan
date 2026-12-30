@@ -107,6 +107,7 @@ void an_paper_size(int w, int h, const float* c, int most, int* out_w, int* out_
 }
 
 void an_paper_flatten(const uint8_t* rgba, int sw, int sh, const float* c, uint8_t* out, int w, int h) {
+    if (!rgba || !out || sw <= 0 || sh <= 0 || w <= 0 || h <= 0) return;
     static const float whole[8] = {0, 0, 1, 0, 1, 1, 0, 1};
     if (!c) c = whole;
     Point to[4];
@@ -121,11 +122,16 @@ void an_paper_flatten(const uint8_t* rgba, int sw, int sh, const float* c, uint8
         float s[3] = {0, 0, 0};
         for (int j = 0; j < side; j++) for (int i = 0; i < side; i++) {
             const double X = x + (i + .5) / side, Y = y + (j + .5) / side, z = k[6] * X + k[7] * Y + 1;
-            const double u = std::max(0.0, std::min(sw - 1.001, (k[0] * X + k[1] * Y + k[2]) / z - .5)), v = std::max(0.0, std::min(sh - 1.001, (k[3] * X + k[4] * Y + k[5]) / z - .5));
+            const double u = std::max(0.0, std::min(double(sw - 1), (k[0] * X + k[1] * Y + k[2]) / z - .5));
+            const double v = std::max(0.0, std::min(double(sh - 1), (k[3] * X + k[4] * Y + k[5]) / z - .5));
             const int x0 = int(u), y0 = int(v);
+            const int x1 = std::min(sw - 1, x0 + 1), y1 = std::min(sh - 1, y0 + 1);
             const float fx = float(u - x0), fy = float(v - y0);
-            const uint8_t *p = rgba + size_t(y0) * row + size_t(x0) * 4, *r = p + row;
-            for (int t = 0; t < 3; t++) s[t] += (float(p[t]) * (1 - fx) + float(p[4 + t]) * fx) * (1 - fy) + (float(r[t]) * (1 - fx) + float(r[4 + t]) * fx) * fy;
+            const uint8_t *p00 = rgba + size_t(y0) * row + size_t(x0) * 4;
+            const uint8_t *p10 = rgba + size_t(y0) * row + size_t(x1) * 4;
+            const uint8_t *p01 = rgba + size_t(y1) * row + size_t(x0) * 4;
+            const uint8_t *p11 = rgba + size_t(y1) * row + size_t(x1) * 4;
+            for (int t = 0; t < 3; t++) s[t] += (float(p00[t]) * (1 - fx) + float(p10[t]) * fx) * (1 - fy) + (float(p01[t]) * (1 - fx) + float(p11[t]) * fx) * fy;
         }
         for (int t = 0; t < 3; t++) out[t] = uint8_t(s[t] / float(side * side) + .5f);
         out[3] = 255;

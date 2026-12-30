@@ -31,8 +31,9 @@ export function fits(text) {
   }
   return line ? [...out, line] : out;
 }
+const MYMEMORY = 'https://api.mymemory.translated.net/get';
 /** The MyMemory address for one chunk of text. */
-export const onlineUrl = (text, from) => `https://api.mymemory.translated.net/get?langpair=${encodeURIComponent(`${from}|${from === 'ne' ? 'en' : 'ne'}`)}&q=${encodeURIComponent(text)}`;
+export const onlineUrl = (text, from, base) => `${base || MYMEMORY}?langpair=${encodeURIComponent(`${from}|${from === 'ne' ? 'en' : 'ne'}`)}&q=${encodeURIComponent(text)}`;
 /** Reads a MyMemory HTTP status and JSON body into { text } or { error: 'limit' | 'net' }. */
 export function onlineRead(status, body) {
   if (+status === 429) return { error: 'limit' };

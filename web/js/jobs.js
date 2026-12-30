@@ -20,12 +20,12 @@ const notify = (key, name) => {
   else say(t(key, { name }));
 };
 function add(job, work) {
-  const j = { done: 0, total: 1, state: 'waiting', ...job, id: job.kind + ':' + job.of };
+  const j = { done: 0, total: 1, state: 'waiting', abort: new AbortController(), ...job, id: job.kind + ':' + job.of };
   /** Waits here while the job is paused. Ends the work when it was cancelled. */
   j.gate = async () => { while (j.state === 'paused') await new Promise(r => { j.go = r; }); if (j.state === 'cancelled') throw new Cancelled(); };
   j.pause = () => { if (j.state === 'running' || j.state === 'waiting') { j.was = j.state; j.state = 'paused'; tell(); } };
   j.resume = () => { if (j.state === 'paused') { j.state = j.was; j.go?.(); tell(); } };
-  j.cancel = () => { j.state = 'cancelled'; j.go?.(); all.splice(all.indexOf(j) >>> 0, 1); tell(); };
+  j.cancel = () => { j.state = 'cancelled'; j.abort.abort(); j.go?.(); all.splice(all.indexOf(j) >>> 0, 1); tell(); };
   j.step = (done, total = j.total) => { j.done = done; j.total = total; tell(); };
   all.push(j); tell();
   const run = async () => {
@@ -81,7 +81,7 @@ export function translateAll(doc) {
       if (!docs.find(doc.id)) return;
       if (!await bring.read(doc, k)) throw new Error('no page reader');
       const todo = p.paras.filter(x => !x.tr);
-      for (const [i, x] of todo.entries()) { await j.gate(); if (await way(langOf(x.t))) { const r = await translate(x.t, langOf(x.t)); x.tr = r.text; x.by = r.by; } j.step(k + (i + 1) / todo.length); }
+      for (const [i, x] of todo.entries()) { await j.gate(); if (await way(langOf(x.t))) { const r = await translate(x.t, langOf(x.t), undefined, j.abort.signal); x.tr = r.text; x.by = r.by; } j.step(k + (i + 1) / todo.length); }
       j.step(k + 1);
       await docs.save(doc);
     }

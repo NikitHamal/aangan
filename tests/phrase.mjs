@@ -35,6 +35,10 @@ import { fits, onlineRead, onlineUrl } from '../core/js/phrase.js';
     onlineUrl('Water = life?', 'en'),
     'https://api.mymemory.translated.net/get?langpair=en%7Cne&q=Water%20%3D%20life%3F',
   );
+  assert.equal(
+    onlineUrl('hello', 'en', 'http://127.0.0.1:8080/get'),
+    'http://127.0.0.1:8080/get?langpair=en%7Cne&q=hello',
+  );
 }
 
 { // HTTP and JSON status handling plus named and numeric HTML entity decoding

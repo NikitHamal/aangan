@@ -25,7 +25,7 @@ mod window {
     fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
     fn path(s: &[u16]) -> PathBuf { PathBuf::from(OsString::from_wide(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())])) }
     /// A function that only newer Windows has.
-    unsafe fn newer(dll: &str, name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> { let m = LoadLibraryW(wide(dll).as_ptr()); if m == 0 { None } else { GetProcAddress(m, name.as_ptr()) } }
+    unsafe fn newer(dll: &str, name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> { aangan::dll::proc(dll, name) }
 
     struct Desk;
     impl Shell for Desk {
@@ -131,18 +131,27 @@ mod window {
     }
     fn title_bar(hwnd: HWND, dark: bool) { unsafe { if let Some(f) = newer("dwmapi.dll", b"DwmSetWindowAttribute\0") { let f: unsafe extern "system" fn(HWND, u32, *const c_void, u32) -> i32 = transmute(f); let v = i32::from(dark); f(hwnd, 20, &v as *const i32 as *const c_void, 4); } } }
 
+    fn size(hwnd: HWND) -> (usize, usize) {
+        let mut r: RECT = unsafe { zeroed() };
+        unsafe { GetClientRect(hwnd, &mut r); }
+        (r.right.max(1) as usize, r.bottom.max(1) as usize)
+    }
+    fn cursor(c: Cursor) {
+        unsafe { SetCursor(LoadCursorW(0, match c { Cursor::Arrow => IDC_ARROW, Cursor::Hand => IDC_HAND, Cursor::Text => IDC_IBEAM })); }
+    }
+
     impl Win {
         fn now(&self) -> f64 { self.start.elapsed().as_secs_f64() * 1000.0 + 1.0 }
-        fn draw(&mut self, hwnd: HWND) {
-            let mut r: RECT = unsafe { zeroed() };
-            unsafe { GetClientRect(hwnd, &mut r); }
-            let (w, h) = (r.right.max(1) as usize, r.bottom.max(1) as usize);
+        fn render(&mut self, hwnd: HWND) {
+            let (w, h) = size(hwnd);
             if (w, h) != (self.c.w, self.c.h) { self.c = Canvas::new(w, h) }
             let dark = self.app.ui.dark;
             let now = self.now();
             self.app.work(now);
             self.app.frame(&mut self.c, self.scale, now);
             if self.app.ui.dark != dark { title_bar(hwnd, self.app.ui.dark) }
+        }
+        fn present(&self, hwnd: HWND) {
             unsafe { let dc = GetDC(hwnd); self.show(dc); ReleaseDC(hwnd, dc); }
         }
         unsafe fn show(&self, dc: HDC) {
@@ -150,14 +159,21 @@ mod window {
             b.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.c.w as i32, biHeight: -(self.c.h as i32), biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..zeroed() };
             SetDIBitsToDevice(dc, 0, 0, self.c.w as u32, self.c.h as u32, 0, 0, 0, self.c.h as u32, self.c.px.as_ptr() as *const c_void, &b, DIB_RGB_COLORS);
         }
-        fn on(&mut self, e: Event) { self.app.ui.now = self.now(); event(&mut self.app, e); self.app.ui.live = true }
+        fn on(&mut self, e: Event) { self.app.ui.now = self.now(); event(&mut self.app, e); }
     }
     fn send(e: Event) { with(|w| w.on(e)); }
 
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         let at = || { let k = with(|w| w.scale).unwrap_or(1.0); ((lp as i16) as f32 / k, ((lp >> 16) as i16) as f32 / k) };
         match msg {
-            WM_PAINT => { let mut p: PAINTSTRUCT = zeroed(); let dc = BeginPaint(hwnd, &mut p); with(|w| { w.draw(hwnd); w.show(dc) }); EndPaint(hwnd, &p); return 0 }
+            WM_PAINT => {
+                let mut p: PAINTSTRUCT = zeroed();
+                let dc = BeginPaint(hwnd, &mut p);
+                let (cw, ch) = size(hwnd);
+                with(|w| { if (cw, ch) != (w.c.w, w.c.h) || w.app.ui.live { w.render(hwnd) } w.show(dc); });
+                EndPaint(hwnd, &p);
+                return 0;
+            }
             WM_ERASEBKGND => return 1,
             WM_SIZE => { if wp == SIZE_MINIMIZED as usize { with(|w| w.app.hidden(true)); } else { with(|w| w.app.hidden(false)); InvalidateRect(hwnd, null(), 0); UpdateWindow(hwnd); } return 0 }
             // While the edge is dragged Windows runs its own loop, so a timer keeps the pictures moving
@@ -166,7 +182,7 @@ mod window {
             WM_TIMER => { if with(|w| w.app.ui.live).unwrap_or(false) { InvalidateRect(hwnd, null(), 0); } return 0 }
             WM_GETMINMAXINFO => { let k = dpi(hwnd); let m = &mut *(lp as *mut MINMAXINFO); m.ptMinTrackSize = POINT { x: (360.0 * k) as i32, y: (520.0 * k) as i32 }; return 0 }
             0x02E0 => { // WM_DPICHANGED
-                with(|w| w.scale = (wp & 0xFFFF) as f32 / 96.0);
+                with(|w| { w.scale = (wp & 0xFFFF) as f32 / 96.0; w.app.ui.live = true });
                 let r = &*(lp as *const RECT);
                 SetWindowPos(hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 return 0;
@@ -175,7 +191,7 @@ mod window {
             WM_MOUSEMOVE => {
                 let (x, y) = at();
                 if with(|w| !std::mem::replace(&mut w.leaving, true)).unwrap_or(false) { TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 }); }
-                send(Event::Move(x, y));
+                if let Some(c) = with(|w| { let old = w.app.ui.cursor; w.on(Event::Move(x, y)); (w.app.ui.cursor != old).then_some(w.app.ui.cursor) }).flatten() { cursor(c); }
                 return 0;
             }
             0x02A3 => { with(|w| w.leaving = false); send(Event::Leave); return 0 } // WM_MOUSELEAVE
@@ -184,7 +200,7 @@ mod window {
             WM_XBUTTONUP => { if wp >> 16 & 1 == 1 { send(Event::Key(Key::Escape, Mods::default())) } return 1 }
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => { let d = ((wp >> 16) as i16) as f32 / 120.0 * 110.0; let flat = msg == WM_MOUSEHWHEEL; send(Event::Wheel(if flat { d } else { -d }, flat || wp & 4 != 0)); return 0 }
             0x02CC => return 1, // no press-and-hold ring under a finger
-            WM_SETCURSOR if lp as u16 == HTCLIENT as u16 => { let c = with(|w| w.app.ui.cursor).unwrap_or(Cursor::Arrow); SetCursor(LoadCursorW(0, match c { Cursor::Arrow => IDC_ARROW, Cursor::Hand => IDC_HAND, Cursor::Text => IDC_IBEAM })); return 1 }
+            WM_SETCURSOR if lp as u16 == HTCLIENT as u16 => { cursor(with(|w| w.app.ui.cursor).unwrap_or(Cursor::Arrow)); return 1 }
             WM_KEYDOWN => {
                 let down = |k: VIRTUAL_KEY| GetKeyState(i32::from(k)) < 0;
                 let mods = Mods { ctrl: down(VK_CONTROL) && !down(VK_MENU), shift: down(VK_SHIFT) };
@@ -230,6 +246,7 @@ mod window {
 
     pub fn run() {
         unsafe {
+            aangan::dll::lock_search();
             let class = wide("AanganWindow");
             let file = env::args_os().nth(1).map(PathBuf::from).map(|p| p.canonicalize().unwrap_or(p));
             CreateMutexW(null(), 0, wide("np.aangan").as_ptr());
@@ -267,7 +284,7 @@ mod window {
             app.ui.clip_get = Box::new(clip_get); app.ui.clip_set = Box::new(clip_set);
             if let Some(f) = file { app.open_files(vec![f]) }
             WIN.with(|w| *w.borrow_mut() = Some(Win { app, c: Canvas::new(1, 1), scale, start: Instant::now(), high: 0, leaving: false, woken: true, menu: false, dir }));
-            with(|w| { w.draw(hwnd); title_bar(hwnd, w.app.ui.dark) });
+            with(|w| { w.render(hwnd); w.present(hwnd); title_bar(hwnd, w.app.ui.dark) });
             DragAcceptFiles(hwnd, 1);
             ShowWindow(hwnd, if w >= aw || h >= ah { SW_SHOWMAXIMIZED } else { SW_SHOWDEFAULT });
 
@@ -288,7 +305,7 @@ mod window {
                 }).flatten();
                 if with(|w| w.app.ui.live).unwrap_or(false) && IsIconic(hwnd) == 0 {
                     let from = Instant::now();
-                    with(|w| w.draw(hwnd));
+                    with(|w| { w.render(hwnd); w.present(hwnd); });
                     // Waits for the screen, and for the clock where there is no compositor
                     if let Some(f) = flush { f(); }
                     let spent = from.elapsed().as_millis() as u32;

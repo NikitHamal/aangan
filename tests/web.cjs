@@ -28,79 +28,131 @@ async function spoken(p, wav) {
 }
 const tests = {
   async start(b) {
+    await step('getting started fits 340x600 in Nepali and English', async () => {
+      for (const app of ['ne', 'en']) {
+        const q = await open(b, 'start-' + app, { ready: false, app }, { viewport: { width: 340, height: 600 } });
+        await q.waitForSelector('.start footer .gold');
+        await q.click('.start footer .gold');
+        await q.waitForSelector('.stage[data-at="1"]');
+        await wait(700);
+        const step1 = await q.evaluate(() => {
+          const st = document.querySelector('.stage'), s = st.getBoundingClientRect();
+          const sp = document.querySelector('.spoken').getBoundingClientRect();
+          const en = document.querySelector('.english').getBoundingClientRect();
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            topClip: Math.round(s.top - sp.top),
+            bottomClip: Math.round(en.bottom - s.bottom),
+            scrollDiff: st.scrollHeight - st.clientHeight,
+          };
+        });
+        assert(step1.wide <= 0, `onboarding step 1 (${app}) overflows horizontally by ${step1.wide}px`);
+        assert(step1.topClip <= 1, `onboarding step 1 (${app}) .spoken clips top by ${step1.topClip}px`);
+        assert(step1.bottomClip <= 1, `onboarding step 1 (${app}) .english clips bottom by ${step1.bottomClip}px`);
+        assert(step1.scrollDiff <= 1, `onboarding step 1 (${app}) .stage overflows vertically by ${step1.scrollDiff}px`);
+        await q.click('.start footer .gold');
+        await q.waitForSelector('.stage[data-at="2"]');
+        await wait(400);
+        const step2 = await q.evaluate(() => {
+          const btn = document.querySelector('.start > footer .button'), back = document.querySelector('.start > footer .icon-button');
+          const cs = getComputedStyle(btn), lh = parseFloat(cs.lineHeight);
+          const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            btnH: btn.getBoundingClientRect().height,
+            maxTwoLines: Math.ceil(lh * 2 + chrome + 2),
+            backW: back.getBoundingClientRect().width,
+            backH: back.getBoundingClientRect().height,
+          };
+        });
+        assert(step2.wide <= 0, `onboarding step 2 (${app}) overflows horizontally by ${step2.wide}px`);
+        assert(step2.btnH <= step2.maxTwoLines, `onboarding step 2 (${app}) footer button height ${step2.btnH}px exceeds two lines (${step2.maxTwoLines}px)`);
+        assert(step2.backW >= 44 && step2.backH >= 44, `onboarding step 2 (${app}) back button is smaller than 44px`);
+        await q.context().close();
+      }
+    });
     const p = await open(b, 'start', null);
-    await step('getting started, then the sample page', async () => {
-      await p.waitForSelector('.start footer .gold');
-      while (await p.isVisible('.start footer .gold')) { await p.click('.start footer .gold'); await wait(500); }
-      await p.click('.step .gold');
-      await p.waitForSelector('.para');
-    });
-    await step('listening, word by word', async () => {
-      await p.click('.act.main'); await p.click('.sheet .gold');
-      await p.waitForSelector('.word.now', { timeout: 40000 });
-      const first = await p.innerText('.word.now');
-      await p.waitForFunction(x => { const w = document.querySelector('.word.now'); return w && w.textContent !== x; }, first, { timeout: 20000 });
-      await p.click('.act.main');
-      assert.equal(await p.locator('.word.now').count(), 0);
-    });
-    await step('a word: meaning, saving, practice', async () => {
-      await p.locator('.word', { hasText: 'बादल' }).first().click();
-      await p.click('.meaning .button'); await p.click('.sheet .gold');
-      await p.waitForSelector('.meaning li');
-      assert.match(await p.innerText('.meaning'), /cloud/);
-      await p.click('.meaning .button'); await p.keyboard.press('Escape');
-      await p.goto(at + 'app/#/words'); await p.click('.words-due'); await p.click('.card-of > .gold'); await p.click('.card-of .actions .gold');
-      await p.click('.card-of .gold');
-      assert.equal(await p.locator('.words-due').count(), 0, 'a known word comes back later, not now');
-    });
-    await step('dictionary, both directions', async () => {
-      for (const [q, a] of [['cloud', 'बादल'], ['पानी', 'water']]) { await p.fill('.writing input', q); await p.waitForFunction(a => document.querySelector('.results')?.innerText.includes(a), a); }
-    });
-    await step('deleting a page', async () => {
-      await p.goto(at + 'app/#/pages'); await p.click('.doc'); await p.waitForSelector('.para');
-      await p.click('header .icon-button >> nth=-1'); await p.click('.menu .danger'); await p.click('.sheet .danger >> nth=-1');
-      await p.waitForSelector('.docs, .page'); await wait(300);
-      assert.equal(await p.locator('.doc').count(), 0);
-    });
+    try {
+      await step('getting started, then the sample page', async () => {
+        await p.waitForSelector('.start footer .gold');
+        while (await p.isVisible('.start footer .gold')) { await p.click('.start footer .gold'); await wait(500); }
+        await p.click('.step .gold');
+        await p.waitForSelector('.para');
+      });
+      await step('listening, word by word', async () => {
+        await p.click('.act.main'); await p.click('.sheet .gold');
+        await p.waitForSelector('.word.now', { timeout: 40000 });
+        const first = await p.innerText('.word.now');
+        await p.waitForFunction(x => { const w = document.querySelector('.word.now'); return w && w.textContent !== x; }, first, { timeout: 20000 });
+        await p.click('.act.main');
+        assert.equal(await p.locator('.word.now').count(), 0);
+      });
+      await step('a word: meaning, saving, practice', async () => {
+        await p.locator('.word', { hasText: 'बादल' }).first().click();
+        await p.click('.meaning .button'); await p.click('.sheet .gold');
+        await p.waitForSelector('.meaning li');
+        assert.match(await p.innerText('.meaning'), /cloud/);
+        await p.click('.meaning .button'); await p.keyboard.press('Escape');
+        await p.goto(at + 'app/#/words'); await p.click('.words-due'); await p.click('.card-of > .gold'); await p.click('.card-of .actions .gold');
+        await p.click('.card-of .gold');
+        assert.equal(await p.locator('.words-due').count(), 0, 'a known word comes back later, not now');
+      });
+      await step('dictionary, both directions', async () => {
+        for (const [q, a] of [['cloud', 'बादल'], ['पानी', 'water']]) { await p.fill('.writing input', q); await p.waitForFunction(a => document.querySelector('.results')?.innerText.includes(a), a); }
+      });
+      await step('deleting a page', async () => {
+        await p.goto(at + 'app/#/pages'); await p.click('.doc'); await p.waitForSelector('.para');
+        await p.click('header .icon-button >> nth=-1'); await p.click('.menu .danger'); await p.click('.sheet .danger >> nth=-1');
+        await p.waitForSelector('.docs, .page'); await wait(300);
+        assert.equal(await p.locator('.doc').count(), 0);
+      });
+    } finally { await p.context().close().catch(() => {}); }
   },
   async photo(b) {
     const p = await open(b, 'photo');
-    await step('a photo is read', async () => {
-      const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(path.join(root, 'web/art/sample.jpg'));
-      await p.click('.sheet .gold'); await p.waitForSelector('.para', { timeout: 40000 });
-      const got = await text(p), want = JSON.parse(fs.readFileSync(path.join(root, 'web/data/sample.json'))).paras.flatMap(x => x.t.split(/\s+/));
-      const right = want.filter(w => got.includes(w)).length / want.length;
-      assert(right > .9, `only ${Math.round(right * 100)}% of the words`);
-    });
-    await step('translated on the device, and again without internet', async () => {
-      await p.click('.act >> nth=0'); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
-      await p.waitForFunction(() => /cloud/i.test(document.querySelector('.tr')?.closest('.text').innerText || ''), null, { timeout: 60000 });
-      await p.context().setOffline(true);
-      await p.evaluate(async () => { const { translate } = await import('/js/translate.js'); window.out = (await translate('हाम्रो विद्यालय ठूलो छ ।', 'ne')).text; });
-      assert.match(await p.evaluate(() => window.out), /school/i);
-    });
+    try {
+      await step('a photo is read', async () => {
+        const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(path.join(root, 'web/art/sample.jpg'));
+        await p.click('.sheet .gold'); await p.waitForSelector('.para', { timeout: 40000 });
+        const got = await text(p), want = JSON.parse(fs.readFileSync(path.join(root, 'web/data/sample.json'))).paras.flatMap(x => x.t.split(/\s+/));
+        const right = want.filter(w => got.includes(w)).length / want.length;
+        assert(right > .9, `only ${Math.round(right * 100)}% of the words`);
+      });
+      await step('translated on the device, and again without internet', async () => {
+        await p.evaluate(async () => { const { need } = await import('/js/tool-card.js'); window.dl = need('ne-en', true); });
+        await p.click('.sheet .gold');
+        await p.evaluate(() => window.dl);
+        await p.click('.act >> nth=0');
+        await p.waitForFunction(() => /cloud/i.test(document.querySelector('.tr')?.closest('.text').innerText || ''), null, { timeout: 60000 });
+        await p.context().setOffline(true);
+        await p.evaluate(async () => { const { translate } = await import('/js/translate.js'); window.out = (await translate('हाम्रो विद्यालय ठूलो छ ।', 'ne')).text; });
+        assert.match(await p.evaluate(() => window.out), /school/i);
+      });
+    } finally { await p.context().close().catch(() => {}); }
   },
   async pdf(b) {
     const c = await b.newContext(), q = await c.newPage(), file = path.join(tmp, 'lesson.pdf');
     await q.setContent('<body style="font:20px sans-serif"><p>Water falls from the clouds as rain.</p><p>Rivers carry the water to the sea.</p>'); await q.pdf({ path: file }); await c.close();
     const p = await open(b, 'pdf', ready, { viewport: { width: 1280, height: 800 } });
-    await step('a PDF', async () => {
-      const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file);
-      await p.waitForSelector('.para, .sheet .gold'); if (await p.isVisible('.sheet .gold')) await p.click('.sheet .gold');
-      await p.waitForSelector('.para', { timeout: 40000 });
-      assert.match(await text(p), /Rivers carry the water to the sea/);
-    });
-    await step('a web article, without its menus', async () => {
-      const body = ['Snow melts in spring and fills the rivers of the hills.', 'Farmers lead the water through small canals to their fields.', 'In dry years the villages agree on whose turn it is.'].map(x => `<p>${x} ${x}</p>`).join('');
-      await p.route('**/api/page?*', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<title>Canals</title><nav><p>Home Sport Politics Login</p></nav><article><h1>Canals</h1><section>${body}</section></article><aside><p>Buy a phone today</p></aside>` }));
-      await p.goto(at + 'app/#/pages'); await p.click('.bring button >> nth=2'); await p.fill('.sheet input', 'example.com/canals'); await p.click('.sheet .gold');
-      await p.waitForFunction(() => /Farmers lead/.test(document.querySelector('.text')?.innerText || ''));
-      assert.doesNotMatch(await text(p), /Sport|phone/);
-    });
-    await step('a note', async () => {
-      await p.click('.act >> nth=3'); await p.fill('.sheet textarea', 'Ask about canals'); await p.keyboard.press('Escape');
-      await p.waitForSelector('.my-note'); await p.reload(); await p.waitForSelector('.my-note');
-    });
+    try {
+      await step('a PDF', async () => {
+        const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file);
+        await p.waitForSelector('.para, .sheet .gold'); if (await p.isVisible('.sheet .gold')) await p.click('.sheet .gold');
+        await p.waitForSelector('.para', { timeout: 40000 });
+        assert.match(await text(p), /Rivers carry the water to the sea/);
+      });
+      await step('a web article, without its menus', async () => {
+        const body = ['Snow melts in spring and fills the rivers of the hills.', 'Farmers lead the water through small canals to their fields.', 'In dry years the villages agree on whose turn it is.'].map(x => `<p>${x} ${x}</p>`).join('');
+        await p.route('**/api/page?*', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<title>Canals</title><nav><p>Home Sport Politics Login</p></nav><article><h1>Canals</h1><section>${body}</section></article><aside><p>Buy a phone today</p></aside>` }));
+        await p.goto(at + 'app/#/pages'); await p.click('.bring button >> nth=2'); await p.fill('.sheet input', 'example.com/canals'); await p.click('.sheet .gold');
+        await p.waitForFunction(() => /Farmers lead/.test(document.querySelector('.text')?.innerText || ''));
+        assert.doesNotMatch(await text(p), /Sport|phone/);
+      });
+      await step('a note', async () => {
+        await p.click('.act >> nth=3'); await p.fill('.sheet textarea', 'Ask about canals'); await p.keyboard.press('Escape');
+        await p.waitForSelector('.my-note'); await p.reload(); await p.waitForSelector('.my-note');
+      });
+    } finally { await p.context().close().catch(() => {}); }
   },
   async speaking() {
     // Sakhiya reads a sentence; that sound is then the microphone of a second browser
@@ -110,17 +162,18 @@ const tests = {
     b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`] });
     p = await open(b, 'speaking', ready, { permissions: ['microphone', 'camera'] });
     await step('Roman typing', async () => {
-      await p.click('.bring button >> nth=3'); await p.click('.sheet .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
+      await p.click('.bring button >> nth=3'); await p.waitForSelector('.write-view');
+      await p.click('.write-view .button.small'); await p.click('.sheet[aria-label="Roman typing"] .gold');
       await p.waitForSelector('.under [aria-pressed=true]', { timeout: 30000 });
-      await p.locator('.sheet textarea').pressSequentially('hamro ghar ', { delay: 90 });
-      await p.waitForFunction(() => document.querySelector('.sheet textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
+      await p.locator('.write-view textarea').pressSequentially('hamro ghar ', { delay: 90 });
+      await p.waitForFunction(() => document.querySelector('.write-view textarea').value === 'हाम्रो घर ', null, { timeout: 40000 });
     });
     await step('voice to text', async () => {
-      await p.fill('.sheet textarea', ''); await p.click('.sheet .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
-      await p.waitForFunction(() => /समुद्र/.test(document.querySelector('.sheet textarea').value), null, { timeout: 50000 });
+      await p.fill('.write-view textarea', ''); await p.click('.write-view .speak'); await p.click('.sheet[aria-label="Speech to text"] .gold');
+      await p.waitForFunction(() => /समुद्र/.test(document.querySelector('.write-view textarea').value), null, { timeout: 50000 });
     });
     await step('reading aloud', async () => {
-      await p.fill('.sheet textarea', SAID.replace(' ।', '।')); await p.click('.sheet .form > .gold'); await p.waitForSelector('.para');
+      await p.fill('.write-view textarea', SAID.replace(' ।', '।')); await p.click('.write-view header .gold'); await p.waitForSelector('.para');
       await p.click('.act >> nth=1');
       await p.waitForSelector('.word.good', { timeout: 40000 });
       assert((await p.locator('.word.good').count()) >= 2, 'most words are followed');
@@ -225,43 +278,50 @@ const tests = {
     const c = await b.newContext(), q = await c.newPage(), file = path.join(tmp, 'long.pdf');
     await q.setContent('<body style="font:20px sans-serif">' + Array.from({ length: 16 }, (_, i) => i + 1).map(n => `<div style="page-break-after:always"><p>Page number ${n} tells that water falls from the clouds.</p><p>It runs to the sea.</p></div>`).join('')); await q.pdf({ path: file }); await c.close();
     const p = await open(b, 'work');
-    await step('a whole document is translated while the reader is elsewhere, with pause', async () => {
-      const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file); await p.waitForSelector('.para', { timeout: 40000 });
-      await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click(); await p.click('.two-ways button >> nth=0'); await p.click('.sheet .gold');
-      await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
-      await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
-      await p.click('#dock .job .icon-button >> nth=0'); await p.waitForFunction(() => /Paused/.test(document.querySelector('#dock .job')?.innerText));
-      const count = () => p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; });
-      const n = await count(); await wait(5000); const m = await count(); assert(m <= n + 1, `only the paragraph in hand is finished after a pause: ${n}, then ${m}`);
-      await wait(2500); assert.equal(await count(), m, 'nothing moves while it is paused');
-      await p.click('#dock .job .icon-button >> nth=0'); await p.waitForSelector('#dock .job', { state: 'detached', timeout: 60000 });
-      assert.equal(await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.every(x => x.paras.every(y => y.tr)); }), true);
-    });
-    await step('a download can be cancelled', async () => {
-      await p.route('**/models/voice/**', async r => { await wait(700); r.continue(); });
-      await p.goto(at + 'app/#/settings'); await p.locator('.tool', { hasText: 'Reads aloud' }).or(p.locator('.tool').first()).first().scrollIntoViewIfNeeded();
-      const row = p.locator('.tool:has(.button:not(.quiet))').first(); await row.locator('.button').click(); await p.waitForSelector('#dock .job'); await p.click('#dock .job .icon-button >> nth=1');
-      await p.waitForSelector('#dock .job', { state: 'detached' });
-    });
+    try {
+      await step('a whole document is translated while the reader is elsewhere, with pause', async () => {
+        const pick = p.waitForEvent('filechooser'); await p.click('.bring button >> nth=1'); await (await pick).setFiles(file); await p.waitForSelector('.para', { timeout: 40000 });
+        await p.evaluate(async () => { const { get } = await import('/js/tools.js'); await get('en-ne'); });
+        await p.click('header .icon-button >> nth=-1'); await p.locator('.menu button', { hasText: 'Translate everything' }).click();
+        await p.waitForSelector('#dock .job', { timeout: 60000 }); await p.goto(at + 'app/#/words'); assert(await p.isVisible('#dock .job'));
+        await p.waitForFunction(() => /Translating/.test(document.querySelector('#dock')?.innerText || ''), null, { timeout: 60000 }); if (shots) { await wait(500); await p.screenshot({ path: shots + '/w1-job.png' }); }
+        await p.click('#dock .job .icon-button >> nth=0'); await p.waitForFunction(() => /Paused/.test(document.querySelector('#dock .job')?.innerText));
+        const count = () => p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.flatMap(x => (x.paras || []).filter(y => y.tr)).length; });
+        const n = await count(); await wait(5000); const m = await count(); assert(m <= n + 1, `only the paragraph in hand is finished after a pause: ${n}, then ${m}`);
+        await wait(2500); assert.equal(await count(), m, 'nothing moves while it is paused');
+        await p.click('#dock .job .icon-button >> nth=0'); await p.waitForSelector('#dock .job', { state: 'detached', timeout: 60000 });
+        assert.equal(await p.evaluate(async () => { const d = (await import('/js/docs.js')).list()[0]; return d.pages.every(x => x.paras.every(y => y.tr)); }), true);
+      });
+      await step('a download can be cancelled', async () => {
+        await p.route('**/models/voice/**', async r => { await wait(700); await r.continue().catch(() => {}); });
+        await p.goto(at + 'app/#/settings'); await p.locator('.tool', { hasText: 'Reads aloud' }).or(p.locator('.tool').first()).first().scrollIntoViewIfNeeded();
+        const row = p.locator('.tool:has(.button:not(.quiet))').first(); await row.locator('.button').click(); await p.waitForSelector('#dock .job'); await p.click('#dock .job .icon-button >> nth=1');
+        await p.waitForSelector('#dock .job', { state: 'detached' });
+        await p.unroute('**/models/voice/**');
+      });
+    } finally { await p.context().close().catch(() => {}); }
   },
   async offline(b) {
     const p = await open(b, 'offline', ready, { serviceWorkers: 'allow' });
-    await step('the app opens without a network', async () => {
-      await p.waitForFunction(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller || caches.keys().then(k => k.length)), null, { timeout: 20000 });
-      await p.reload(); await p.waitForSelector('.bring'); await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.bring'); await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet');
-    });
+    try {
+      await step('the app opens without a network', async () => {
+        await p.waitForFunction(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller || caches.keys().then(k => k.length)), null, { timeout: 20000 });
+        await p.reload(); await p.waitForSelector('.bring'); await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.bring'); await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet');
+      });
+    } finally { await p.context().close().catch(() => {}); }
   },
   async looks(b) {
     await step('fits small and large screens', async () => {
       for (const [width, height] of [[340, 600], [390, 844], [1280, 800]]) for (const app of ['ne', 'en']) {
         const p = await open(b, 'looks', { ready: true, app }, { viewport: { width, height } });
-        for (const where of ['app/#/pages', 'app/#/words', 'app/#/teacher', 'app/#/settings', '']) {
-          await p.goto(at + where); await wait(350);
-          const { wide, small } = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,.button,#nav a')].filter(x => x.offsetParent && !x.closest('.paper,p') && x.offsetHeight < 43).map(x => x.outerHTML.slice(0, 90)) }));
-          assert(wide <= 0, `${where} is ${wide} pixels too wide at ${width} (${app})`);
-          assert.deepEqual(small, [], `small targets on ${where} at ${width}`);
-        }
-        await p.context().close();
+        try {
+          for (const where of ['app/#/pages', 'app/#/words', 'app/#/teacher', 'app/#/settings', '']) {
+            await p.goto(at + where); await wait(350);
+            const { wide, small } = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('button,.button,#nav a')].filter(x => x.offsetParent && !x.closest('.paper,p') && x.offsetHeight < 43).map(x => x.outerHTML.slice(0, 90)) }));
+            assert(wide <= 0, `${where} is ${wide} pixels too wide at ${width} (${app})`);
+            assert.deepEqual(small, [], `small targets on ${where} at ${width}`);
+          }
+        } finally { await p.context().close().catch(() => {}); }
       }
     });
   },
@@ -270,8 +330,12 @@ const tests = {
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher', 'work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking', 'offline'], ['teacher'], ['work'], ['looks']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
-  await b.close(); server.kill(); fs.rmSync(tmp, { recursive: true, force: true });
+  const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
+  await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
+  await closeWithTimeout(b.close());
+  try { server.kill('SIGKILL'); } catch {}
+  fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(failed.length || problems.length ? 1 : 0);
 })();

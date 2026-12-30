@@ -1,21 +1,20 @@
 // Habre in the web app: the key, the conversation, the call and the written answers. All of it lives here and not in a
 // screen, so a call goes on while the reader looks around. core/js/teacher.js decides what is said and when.
-import { count, failure, frame, LIVE, makeAnswer, makeCall, MODELS, SOCKET, sound } from '../engine/shared/teacher.js';
+import { count, failure, frame, LIVE, makeAnswer, makeCall, makeSample, MODELS, SOCKET, sound, VOICES } from '../engine/shared/teacher.js';
 import { makeBoard, photo } from './board.js';
 import { openCamera, openSound } from './call-sound.js';
 import { act, app, now } from './hands.js';
 import * as found from './found.js';
-import { ending, record, stop as silent } from './sound.js';
+import { ending, playPcm, record, stop as silent } from './sound.js';
 import { kept } from './net.js';
 import { say } from './ui.js';
 import { state, t } from './state.js';
 
-const read = async name => { const b = await kept.get(name).catch(() => null); return b ? JSON.parse(new TextDecoder().decode(b)) : null; };
+const parse = b => (b ? JSON.parse(new TextDecoder().decode(b)) : null);
 let key = '', used = null, saving = 0;
 /** The conversation: { who: 'me' | 'teacher', text, photo?, used?, board?, spoken? }. */
 export let thread = [];
-export const voices = ['Leda', 'Kore', 'Aoede', 'Puck', 'Charon'];
-export { LIVE, MODELS };
+export { LIVE, MODELS, VOICES };
 
 const watchers = new Set();
 export const watch = f => { watchers.add(f); return () => watchers.delete(f); };
@@ -23,13 +22,14 @@ let soon = 0;
 export const tell = () => { soon ||= setTimeout(() => { soon = 0; watchers.forEach(f => f()); }, 40); };
 
 export async function load() {
-  key = (await read('teacher/key.json'))?.key || ''; used = await read('teacher/used.json'); thread = ((await read('teacher/thread.json')) || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
+  const [k, u, th] = (await kept.getMany(['teacher/key.json', 'teacher/used.json', 'teacher/thread.json']).catch(() => [null, null, null])).map(parse);
+  key = k?.key || ''; used = u; thread = (th || []).map(m => (m.board ? { ...m, board: makeBoard(m.board) } : m));
 }
 const keep = () => { clearTimeout(saving); saving = setTimeout(() => kept.put('teacher/thread.json', JSON.stringify(thread.slice(-120))), 400); };
 export const ready = () => !!key;
 export const usage = () => (used = count(used, Date.now()));
 const spend = add => { used = count(used, Date.now(), add); kept.put('teacher/used.json', JSON.stringify(used)); tell(); };
-export async function forget() { hangUp(); answer?.stop(); key = ''; await kept.remove('teacher/key.json'); }
+export async function forget() { stopPreview(); hangUp(); answer?.stop(); key = ''; sampleCache.clear(); await kept.remove('teacher/key.json'); }
 export async function clear() { answer?.stop(); thread = []; await kept.put('teacher/thread.json', '[]'); tell(); }
 
 /** Asks Google whether the key works and keeps it if it does. Returns '' or what went wrong. */
@@ -44,12 +44,85 @@ export async function saveKey(typed) {
   return '';
 }
 
+// Receive-only voice preview with session-level in-memory cache
+const sampleCache = new Map();
+const decodePcm = b64 => { const s = atob(b64), out = new Uint8Array(s.length & ~1); for (let i = 0; i < out.length; i++) out[i] = s.charCodeAt(i); return new Int16Array(out.buffer); };
+export const preview = { status: 'idle', voice: '', error: '' };
+let previewJob = null;
+
+export function stopPreview() {
+  const job = previewJob;
+  previewJob = null;
+  if (job) {
+    job.cancelled = true;
+    clearTimeout(job.timer);
+    if (job.ws) { job.ws.onopen = job.ws.onmessage = job.ws.onclose = job.ws.onerror = null; try { job.ws.close(1000); } catch { /* closing */ } }
+    if (job.playing) silent();
+  }
+  if (preview.status !== 'idle' || preview.voice) { preview.status = 'idle'; preview.voice = ''; tell(); }
+}
+export function clearPreviewError() { if (preview.error) { preview.error = ''; tell(); } }
+
+export async function previewVoice(voice = state.voice) {
+  if (preview.status !== 'idle' && preview.voice === voice) { stopPreview(); return; }
+  stopPreview();
+  if (!key) { preview.error = 'key'; tell(); return; }
+  const cacheKey = `${voice}:${state.app}`;
+  const playCached = async (job, pcm) => {
+    if (previewJob !== job || job.cancelled) return;
+    job.playing = true; preview.status = 'playing'; preview.voice = voice; preview.error = ''; tell();
+    try { await playPcm(pcm, 24000); } catch { if (previewJob === job && !job.cancelled) preview.error = 'empty'; }
+    if (previewJob === job) { previewJob = null; preview.status = 'idle'; preview.voice = ''; tell(); }
+  };
+  const cached = sampleCache.get(cacheKey);
+  if (cached) { const job = previewJob = { cancelled: false, playing: false }; await playCached(job, cached); return; }
+  const job = previewJob = { cancelled: false, playing: false, ws: null, timer: 0 };
+  const machine = makeSample({ voice, app: state.app }), parts = [];
+  let total = 0;
+  preview.status = 'loading'; preview.voice = voice; preview.error = ''; tell();
+  const fail = why => {
+    if (previewJob !== job || job.cancelled) return;
+    clearTimeout(job.timer);
+    if (job.ws) { job.ws.onopen = job.ws.onmessage = job.ws.onclose = job.ws.onerror = null; try { job.ws.close(1000); } catch { /* closing */ } job.ws = null; }
+    previewJob = null; preview.status = 'idle'; preview.voice = ''; preview.error = why; tell();
+  };
+  const run = list => {
+    if (previewJob !== job || job.cancelled) return;
+    for (const x of list) {
+      if (x.open) {
+        try {
+          const w = job.ws = new WebSocket(`${self.AANGAN_LIVE || SOCKET}?key=${encodeURIComponent(key)}`);
+          w.binaryType = 'arraybuffer';
+          w.onopen = () => { if (previewJob === job && job.ws === w) run(machine.opened()); };
+          w.onmessage = e => { if (previewJob === job && job.ws === w) run(machine.message(typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data))); };
+          w.onclose = e => { if (previewJob === job && job.ws === w) { job.ws = null; run(machine.closed({ close: e.code, message: e.reason })); } };
+        } catch { fail('net'); return; }
+      } else if (x.close) { const w = job.ws; job.ws = null; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(1000); } catch { /* closing */ } } }
+      else if (x.send) { if (job.ws?.readyState === 1) job.ws.send(x.send); }
+      else if (x.chunk) { const c = decodePcm(x.chunk); if (c.length) { parts.push(c); total += c.length; } }
+      else if ('over' in x) {
+        clearTimeout(job.timer);
+        if (machine.view.tokens > 0) spend({ model: LIVE, requests: 1, tokens: machine.view.tokens, full: x.over === 'limit' });
+        if (x.over) { fail(x.over); return; }
+        const pcm = new Int16Array(total); let at = 0; for (const p of parts) { pcm.set(p, at); at += p.length; }
+        if (!pcm.length) { fail('empty'); return; }
+        sampleCache.set(cacheKey, pcm);
+        playCached(job, pcm);
+        return;
+      }
+    }
+  };
+  job.timer = setTimeout(() => fail('net'), 15000);
+  run(machine.start());
+}
+
 // The call
 export let call = null;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export const time = () => clock(call ? Math.floor((Date.now() - call.from) / 1000) : 0);
 export async function startCall() {
   if (call || !key) return !!call;
+  stopPreview();
   answer?.stop();
   const me = { from: Date.now(), muted: false, held: 0, board: makeBoard(null, innerWidth >= 900 ? innerWidth * .6 - 110 : innerWidth - 72), camera: null, view: null, audio: null };
   call = me;  // taken before the first wait, so that two taps make one call
