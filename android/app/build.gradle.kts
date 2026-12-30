@@ -83,9 +83,10 @@ android {
     lint { abortOnError = true; disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
 }
 
-val robolectricSdk by configurations.creating { isTransitive = false }
+val robolectricSdk14 by configurations.creating { isTransitive = false }
+val robolectricSdk5 by configurations.creating { isTransitive = false }
 val prepareRobolectricJars by tasks.registering(Copy::class) {
-    from(robolectricSdk)
+    from(robolectricSdk14, robolectricSdk5)
     into(layout.buildDirectory.dir("robolectric-jars"))
 }
 tasks.withType<Test>().configureEach {
@@ -100,8 +101,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
-    robolectricSdk("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    robolectricSdk("org.robolectric:android-all-instrumented:5.0.2_r3-robolectric-r0-i7")
+    robolectricSdk14("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricSdk5("org.robolectric:android-all-instrumented:5.0.2_r3-robolectric-r0-i7")
     testImplementation(compose)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
