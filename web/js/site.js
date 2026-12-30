@@ -177,8 +177,9 @@ $('lamp').onclick = async () => {
   let kind = 'scan', sweep = 0;
   const run = () => {
     const me = ++sweep, from = performance.now();
-    if (calm()) return cut(62);
-    const go = now => { if (me !== sweep) return; const u = clamp((now - from - 350) / 1500, 0, 1); cut(((1 - (1 - u) ** 3) * 62).toFixed(2)); if (u < 1) requestAnimationFrame(go); };
+    const rest = innerWidth < 900 ? 96 : 57;
+    if (calm()) return cut(rest);
+    const go = now => { if (me !== sweep) return; const u = clamp((now - from - 350) / 1500, 0, 1); cut(((1 - (1 - u) ** 3) * rest).toFixed(2)); if (u < 1) requestAnimationFrame(go); };
     cut(0); requestAnimationFrame(go);
   };
   const note = () => { $('bring-note').textContent = t(`bring.${kind}.note`); };
