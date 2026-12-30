@@ -25,7 +25,7 @@ The idea of calling an assistant that can use the app comes from an earlier, pri
 
 ## AI tools
 
-- **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Most of its commits carry a `Co-Authored-By: Claude` line. Those of the front page (`web/index.html`, its scripts, its texts and the pictures in `web/ink/plate-*.js`), the logo do not, and Claude Code wrote that page too.
+- **Claude Code (Anthropic)** wrote most of the code, tests and documents in this repository, directed by Nikit Hamal. Most of its commits carry a `Co-Authored-By: Claude` line. Those of the front page (`web/index.html`, its scripts, its texts and the pictures in `web/ink/plate-*.js`) and of the logo do not, and Claude Code made both too.
 - **The models in [MODELS.md](MODELS.md)** run inside the product, on the user's device.
 - **Google Gemini** answers as Habre, only when a user has added their own key.
 - **MyMemory** translates over the internet, only when a user has chosen it.
