@@ -26,7 +26,7 @@ Read [AGENTS.md](AGENTS.md) for the rules and [docs/architecture.md](docs/archit
 
 Build the core's test program with `cmake -S core -B build/core -DAANGAN_CLI=ON && cmake --build build/core -j`. `python3 tools/models.py build/models` lays out the models for it.
 
-`AANGAN_SHOTS=<folder>` makes the Windows tests save a picture of every screen, and `AANGAN_PDFIUM=<libpdfium.so>` lets them open a PDF on Linux.
+`AANGAN_SHOTS=<folder>` makes the Android and Windows tests save a picture of every screen, and `AANGAN_PDFIUM=<libpdfium.so>` lets them open a PDF on Linux.
 
 ## Commits
 
