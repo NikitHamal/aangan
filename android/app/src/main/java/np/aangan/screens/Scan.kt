@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -113,9 +112,9 @@ fun ScanScreen(into: String?) {
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0C10)).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(gutter(), 10.dp), Arrangement.SpaceBetween) {
             IconButton("close", t("close"), tint = Color.White) { Nav.back() }
-            Toggle(t("scan.auto"), auto, Color(0xFF234A30), Color(0xFFC9F0D2), Color(0xFF212229)) { auto = !auto }
+            Toggle(t("scan.auto"), auto, Color(0xFFF4EFE7), Color(0xFF0B0C10), Color(0xFF212229), Color.White) { auto = !auto }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds(), Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF17181E)), Alignment.Center) {
             val w = maxOf(maxWidth, maxHeight * camera.shape)
             val h = w / camera.shape
             if (allowed) AndroidView({ TextureView(it).apply { surfaceTextureListener = camera } }, Modifier.requiredSize(w, h))

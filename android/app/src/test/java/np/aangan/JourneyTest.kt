@@ -64,13 +64,16 @@ class JourneyTest {
 
     /** Every screen, with the small downloads, on one shape of device. */
     private fun journey(tag: String) {
-        shot("$tag-1-hello"); tap(t("hello.start")); shot("$tag-2-two"); tap(t("next")); shot("$tag-3-first"); tap(t("four.sample"))
+        shot("$tag-1-hello"); tap(t("hello.start")); wait("home") { Nav.now == Route.Pages }; shot("$tag-3-first"); press(Samples.list[0].name)
         wait("the sample page") { Nav.now is Route.Read && there("घामले तताएपछि", true) }; shot("$tag-4-read")
         press(t("page.menu")); shot("$tag-5-more"); assertTrue(there(t("page.rename"))); rule.runOnUiThread { Overlay.clear() }
-        press(t("page.note").let { _ -> t("close") }); wait("home") { Nav.now == Route.Pages }; shot("$tag-6-pages")
-        tap(t("bring.text")); rule.onNode(hasSetTextAction() and hasContentDescription(t("write.placeholder"))).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
+        press(t("close")); wait("home") { Nav.now == Route.Pages }; shot("$tag-6-pages")
+        rule.waitForIdle(); if (there(t("bring.text"))) tap(t("bring.text")) else press(t("bring.text")); rule.onNode(hasSetTextAction() and hasContentDescription(t("write.placeholder"))).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
         wait("the text") { Nav.now is Route.Read && there("बिरालो सुत्यो।") }
-        rule.onAllNodesWithText("घरमा पानी", true)[1].performTouchInput { click(Offset(20f, height / 2f)) }
+        val line = hasText("घरमा पानी", true) and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)
+        wait("the line alone") { rule.onAllNodes(line).fetchSemanticsNodes().size == 1 }; rule.waitForIdle()
+        repeat(20) { rule.waitForIdle(); org.robolectric.shadows.ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS) }; shot("$tag-7-written")
+        rule.onNode(line).performTouchInput { click(Offset(20f, height / 2f)) }
         wait("the word") { Overlay.sheet != null }  // the dictionary came inside the app
         wait("the meaning") { there("house", true) || there("home", true) }; tap(t("word.save")); shot("$tag-8-word"); assertTrue(Words.has("घर"))
         rule.runOnUiThread { Nav.go(Route.Words) }; wait("my words") { there("घर") }; shot("$tag-9-words")
@@ -101,13 +104,13 @@ class JourneyTest {
                 override fun readInByteArray(to: ByteArray, at: Int, size: Int, wait: Boolean): Int { Thread.sleep(size / 64L); to.fill(0, at, at + size); synchronized(said) { repeat(minOf(size, said.size)) { to[at + it] = said.removeFirst() } }; return size }
             } }
             org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
-            rule.runOnUiThread { State.ready = true; Teacher.forget(); Teacher.clear(); Nav.go(Route.Pages); Nav.go(Route.Teacher) }
+            rule.runOnUiThread { State.ready = true; Teacher.forget(); Teacher.clear(); for (c in Teacher.chats) Teacher.dropChat(c.id); Nav.go(Route.Pages); Nav.go(Route.Teacher) }
             wait("the start") { there(t("teacher.setup")) }; shot("$tag-20-meet"); tap(t("teacher.setup.start")); shot("$tag-21-key")
-            rule.runOnUiThread { Overlay.clear(); Teacher.keepKey("AIza-not-a-key-0000000000") }; wait("hello") { there(t("teacher.hello")) }; shot("$tag-22-hello")
+            rule.runOnUiThread { Overlay.clear(); Teacher.keepKey("AIza-not-a-key-0000000000") }; wait("hello") { there(t("teacher.hello")) }; press(t("teacher.new")); wait("the chat") { Nav.now == Route.Chat && rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }; shot("$tag-22-hello")
             rule.onNode(hasSetTextAction()).performTextInput("How do I solve this?"); press(t("teacher.send"))
             wait("the answer") { Teacher.answer == null && there("as vapour", true) }; assertEquals("x² + 3x = 10", Teacher.thread[1].board!!.title); shot("$tag-23-chat")
             val asked = seen().getJSONArray("chats"); assertEquals(2, asked.length()); assertTrue("c2ln" in asked.getString(1))
-            tap(t("teacher.call")); wait("the call") { Nav.now == Route.Call && Teacher.call!!.state == "thinking" }
+            press(t("teacher.call")); wait("the call") { Nav.now == Route.Call && Teacher.call!!.state == "thinking" }
             tell("hear", "How does rain form?"); tell("speak", "Good question. Rain begins as water that the sun warms.", 1); wait("the words") { there("Good question", true) }; shot("$tag-24-call")
             tell("use", "board", obj("title" to "Rain", "lines" to "1. The sun warms water\n= 100/2 = 50\n! It falls as rain\n? What is vapour?"), "b1")
             tell("use", "draw", obj("kind" to "cycle", "rows" to "(sun) Sun -> (water) Vapour -> (cloud) Cloud -> (rain) Rain"), "b2")
@@ -144,6 +147,8 @@ class JourneyTest {
             press(t("call.end")); wait("the end") { Teacher.call == null }; assertNotNull(Overlay.note)
             wait("the count") { Teacher.used.optJSONObject("models")?.length() == 2 }; rule.runOnUiThread { Nav.go(Route.Teacher) }; press(t("teacher.options")); wait("used") { there(t("teacher.used")) }; shot("$tag-27-used")
             tap(t("teacher.key.remove")); assertFalse(Teacher.ready)
+            // Every chat is kept, the open one first
+            rule.runOnUiThread { val first = Teacher.chats.single(); Teacher.fresh(); assertTrue(Teacher.thread.isEmpty()); assertEquals(first.title, Teacher.chats.single().title); Teacher.openChat(first.id); assertTrue(Teacher.thread.isNotEmpty()); Teacher.dropChat(first.id); assertTrue(Teacher.chats.isEmpty()) }
         } finally { google.destroy(); rule.runOnUiThread { Teacher.hangUp(); Teacher.clear(); Words.remove("vapour") }; for (d in Docs.list) runBlocking { Docs.remove(d) } }
     }
     /** A whole document is translated while the reader is elsewhere, with a pause. */
@@ -156,7 +161,7 @@ class JourneyTest {
         wait("the first words") { doc.pages[0].paras[0].tr != null }; rule.runOnUiThread { Jobs.list[0].pause() }; wait("the pause") { there(t("job.paused")) }; shot("phone-30-work")
         rule.runOnUiThread { Jobs.list[0].resume() }; wait("the end", 60000) { Jobs.list.isEmpty() }
         assertTrue(doc.pages.all { p -> p.paras.all { it.tr != null || "English" in it.text } }); assertTrue(there(t("job.done.translate", "name" to "Work")))
-        rule.runOnUiThread { Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, false, listOf(Page()))) }; wait("nothing left") { Jobs.list.isEmpty() }
+        rule.runOnUiThread { Jobs.readAll(Doc("x", "", "scan", null, 0, 0, 0, "", listOf(Page()))) }; wait("nothing left") { Jobs.list.isEmpty() }
         run { Docs.remove(doc) }
     }
 
@@ -165,7 +170,7 @@ class JourneyTest {
         Net.mirror = ""; State.online = false
         for (id in listOf("voice", "ear", "eye", "keys", "dict")) assertTrue(id, Tools.offered(id))
         rule.runOnUiThread { State.ready = true; Nav.go(Route.Pages); kotlinx.coroutines.MainScope().launch { assertTrue(np.aangan.ui.canTranslate("ne")) } }
-        wait("online enabled") { State.online }; assertNull(Overlay.sheet); shot("phone-40-translate"); rule.runOnUiThread { Nav.go(Route.Settings) }
+        wait("the question") { Overlay.sheet?.title == t("tr.title") }; assertFalse(State.online); shot("phone-40-translate"); tap(t("tr.yes")); wait("online enabled") { State.online }; assertNull(Overlay.sheet); rule.runOnUiThread { Nav.go(Route.Settings) }
         wait("the tools") { there(t("tool.voice")) }
     }
 
