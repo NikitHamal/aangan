@@ -494,12 +494,86 @@ const tests = {
       await c.close();
     });
   },
+  async a11y(b) {
+    await step('onboarding grows without clipping at 200% text resize', async () => {
+      for (const [width, height] of [[640, 480], [340, 600]]) for (const app of ['ne', 'en']) {
+        const q = await open(b, `start-200-${width}-${app}`, { ready: false, app }, { viewport: { width, height } });
+        try {
+          await q.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+          await q.waitForSelector('.stage[data-at="0"]');
+          await wait(300);
+          for (const atStep of [0, 1]) {
+            if (atStep === 1) {
+              await q.click('.start footer .gold');
+              await q.waitForSelector('.stage[data-at="1"]');
+              await wait(700);
+            }
+            const m = await q.evaluate(stepIdx => {
+              const st = document.querySelector('.stage'), s = st.getBoundingClientRect();
+              const paper = document.querySelector('.paper').getBoundingClientRect();
+              const sp = document.querySelector('.spoken').getBoundingClientRect();
+              const en = stepIdx === 1 ? document.querySelector('.english').getBoundingClientRect() : null;
+              const foot = document.querySelector('.start > footer'), btn = foot.querySelector('.gold');
+              return {
+                wide: document.documentElement.scrollWidth - innerWidth,
+                scrollDiff: st.scrollHeight - st.clientHeight,
+                topClip: Math.round(s.top - sp.top),
+                bottomClip: Math.round((en || sp).bottom - s.bottom),
+                paperW: Math.round(paper.width),
+                paperH: Math.round(paper.height),
+                footerPos: getComputedStyle(foot).position,
+                btnH: Math.round(btn.getBoundingClientRect().height),
+              };
+            }, atStep);
+            assert(m.wide <= 0, `onboarding 200% step ${atStep} at ${width}x${height} (${app}) overflows horizontally by ${m.wide}px`);
+            assert(m.scrollDiff <= 1, `onboarding 200% step ${atStep} at ${width}x${height} (${app}) .stage clips vertically by ${m.scrollDiff}px`);
+            assert(m.topClip <= 1, `onboarding 200% step ${atStep} at ${width}x${height} (${app}) .spoken clips top by ${m.topClip}px`);
+            assert(m.bottomClip <= 1, `onboarding 200% step ${atStep} at ${width}x${height} (${app}) preview clips bottom by ${m.bottomClip}px`);
+            assert(m.paperW >= 80 && m.paperH >= 80, `onboarding 200% step ${atStep} at ${width}x${height} (${app}) .paper collapsed (${m.paperW}x${m.paperH})`);
+            assert.equal(m.footerPos, 'sticky', `onboarding 200% step ${atStep} footer should remain sticky`);
+            assert(m.btnH >= 44, `onboarding 200% step ${atStep} footer button shorter than 44px (${m.btnH}px)`);
+          }
+        } finally { await q.context().close().catch(() => {}); }
+      }
+    });
+    await step('dock transcript stays visible under text-spacing overrides', async () => {
+      const q = await open(b, 'dock-spacing', ready, { viewport: { width: 390, height: 780 } });
+      try {
+        await q.waitForSelector('#dock', { state: 'attached' });
+        const res = await q.evaluate(async () => {
+          const style = document.createElement('style');
+          style.textContent = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
+          document.head.append(style);
+          const dock = document.getElementById('dock');
+          const row = document.createElement('div');
+          row.className = 'talk';
+          row.innerHTML = '<button type="button" class="open"><span class="avatar" style="width:56px;height:56px"></span><span class="said"></span></button><div class="ends"><button type="button" class="icon-button"></button><button type="button" class="icon-button end"></button></div>';
+          const said = row.querySelector('.said');
+          said.textContent = 'Look at the end of this sentence. The rivers grow because the rain runs down from the high hills to the sea below.';
+          dock.append(row);
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return {
+            scrollDiff: said.scrollHeight - said.clientHeight,
+            clientH: said.clientHeight,
+            overflowY: getComputedStyle(said).overflowY,
+            dockH: dock.offsetHeight,
+            dockVar: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock')) || 0,
+            wide: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+        assert(res.wide <= 0, `dock text-spacing overflows horizontally by ${res.wide}px`);
+        assert(res.scrollDiff <= 1, `.talk .said clips vertically by ${res.scrollDiff}px under WCAG 1.4.12 spacing overrides`);
+        assert.notEqual(res.overflowY, 'hidden', '.talk .said must not hide overflow');
+        assert(res.dockVar >= res.dockH, `--dock (${res.dockVar}px) did not grow to clear dock (${res.dockH}px)`);
+      } finally { await q.context().close().catch(() => {}); }
+    });
+  },
 };
 
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp', 'a11y']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
