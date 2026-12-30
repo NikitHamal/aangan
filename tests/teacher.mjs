@@ -34,6 +34,19 @@ const msg = (c, m) => c.message(JSON.stringify(m)), has = (list, k) => list.find
   let silence = 0; for (let i = 0; i < 60; i++) silence += c.second(true).length; assert.equal(silence, 3);
   assert.equal(has(c.end(), 'over').over, ''); assert.equal(c.view.state, 'over'); assert.deepEqual(msg(c, { serverContent: { interrupted: true } }), []);
 }
+{ // He explains a drawing once: its answer waits for the end of the turn, and is quiet if he has explained it by then
+  const live = () => { const c = makeCall({ app: 'en' }); c.start(); c.opened(); msg(c, { setupComplete: {} }); return c; };
+  const talk = (c, text) => msg(c, { serverContent: { outputTranscription: { text } } }), draw = (c, id = 'd') => msg(c, { toolCall: { functionCalls: [{ id, name: 'draw', args: {} }] } });
+  const answers = list => list.filter(x => x.send).map(x => JSON.parse(x.send).toolResponse?.functionResponses[0]).filter(Boolean), over = c => answers(msg(c, { serverContent: { turnComplete: true } }));
+  const long = 'the sun warms the water and it rises as vapour then it cools and makes a cloud and the drops fall as rain and run back to the sea ';
+  let c = live(); talk(c, long); draw(c); assert.deepEqual(answers(c.done('d', 'Drawn')), []); let [a] = over(c); assert.equal(a.scheduling, 'SILENT'); assert.equal(a.response.result, 'Drawn'); assert.deepEqual(over(c), []); assert.notEqual(c.view.state, 'thinking');
+  c = live(); draw(c); c.done('d', 'Drawn'); talk(c, long); assert.equal(over(c)[0].scheduling, 'SILENT', 'explained while it was drawn');
+  c = live(); talk(c, 'Look at the board.'); draw(c); c.done('d', 'Drawn'); [a] = over(c); assert.equal(a.scheduling, 'WHEN_IDLE'); assert.match(a.response.note, /Look at the board/); assert.equal(c.view.state, 'thinking');
+  c = live(); talk(c, long); draw(c); c.done('d', { error: 'No room' }); assert.equal(over(c)[0].scheduling, 'WHEN_IDLE', 'he hears that it failed');
+  c = live(); talk(c, long); draw(c); assert.deepEqual(over(c), []); c.done('d', 'Drawn'); c.second(false); assert.equal(answers(c.second(false))[0].scheduling, 'SILENT', 'a slow drawing');
+  c = live(); draw(c); c.done('d', 'Drawn'); c.second(false); assert.equal(answers(c.second(false))[0].scheduling, 'WHEN_IDLE', 'the turn waits for the answer');
+  c = live(); draw(c); c.done('d', 'Drawn'); assert.equal(answers(msg(c, { serverContent: { inputTranscription: { text: 'wait' } } }))[0].scheduling, 'SILENT', 'the reader speaks');
+}
 { // What ends a call at once, and what is tried again
   const c = makeCall(); c.start(); assert.equal(has(c.closed({ close: 1008, message: 'API key not valid' }), 'over').over, 'key');
   const d = makeCall(); d.start(); let n = 0; while (!has(d.closed({ close: 1006 }), 'over')) { n++; d.woke(); } assert.equal(n, 6);
