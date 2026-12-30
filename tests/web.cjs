@@ -215,7 +215,7 @@ const tests = {
     await p.reload();
     try {
       await step('setting up the key', async () => {
-        await p.click('.bring button >> nth=3'); await p.fill('.sheet textarea', 'Clouds carry water.\n\nRain falls on the hills and rivers grow.'); await p.click('.sheet .form > .gold'); await p.waitForSelector('.para');
+        await p.click('.bring button >> nth=3'); await p.waitForSelector('.write-view'); await p.fill('.write-view textarea', 'Clouds carry water.\n\nRain falls on the hills and rivers grow.'); await p.click('.write-view header .gold'); await p.waitForSelector('.para');
         await p.goto(at + 'app/#/teacher'); await p.waitForSelector('.meet'); await shot('t1-meet'); await p.click('.meet .gold');
         await p.fill('.sheet input[type=password]', 'AIza-not-a-real-key-for-tests-000000'); assert(await p.isDisabled('.sheet .gold'), 'only after the age is confirmed');
         await p.check('.sheet input[type=checkbox]'); await shot('t2-key'); await p.click('.sheet .gold'); await p.waitForSelector('.wrong:not(:empty)');
@@ -278,7 +278,8 @@ const tests = {
         const cam = did('camera', { on: true }); await p.waitForSelector('.sheet .gold'); await shot('t8-camera'); await p.click('.sheet .gold'); assert.match(await cam, /camera is on/); await wait(500);
         const live = await get('scan', {}); assert.match(JSON.stringify(live.paragraphs), /पोखरी/); assert.match(live.note, /open_page/); assert(await p.isVisible('.eye video')); assert.equal(await did('camera', { on: false }), 'The camera is off.');
         const photo = did('scan', {}), chooser2 = p.waitForEvent('filechooser'); await p.click('.sheet .gold'); await (await chooser2).setFiles(path.join(__dirname, '../web/art/sample.jpg')); const read = await photo; assert(read.paragraphs.length > 1, JSON.stringify(read)); await wait(600); await shot('t8-scan');
-        const translated = did('translate_text', { text: 'Water is life.' }); await p.click('.sheet >> text=On this device'); await p.click('.sheet .gold'); assert.match((await translated).translation, /पानी|जल/);
+        await p.route('https://api.mymemory.translated.net/**', q => q.fulfill({ contentType: 'application/json; charset=utf-8', body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'पानी जीवन हो।' } }) }));
+        assert.match((await did('translate_text', { text: 'Water is life.' })).translation, /पानी|जल/);
       });
       await step('a lost connection comes back, and the call ends', async () => {
         g.say.drop(); for (let i = 0; i < 80 && g.seen.setups.length < 2; i++) await wait(100);
