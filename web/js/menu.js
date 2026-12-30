@@ -32,7 +32,7 @@ function show(x, y, rows) {
   const w = box.offsetWidth, h = box.offsetHeight, edge = 8;
   box.style.left = Math.max(edge, x + w + edge > innerWidth ? x - w : x) + 'px';
   box.style.top = Math.max(edge, Math.min(y, innerHeight - h - edge)) + 'px';
-  open = { box, from };
+  open = { box, from, at: performance.now() };
   box.firstChild.focus({ preventScroll: true });
 }
 
@@ -70,6 +70,7 @@ export function listen(fallback) {
     const r = e.target.getBoundingClientRect();
     e.clientX || e.clientY ? show(e.clientX, e.clientY, rows) : show(r.left + 12, r.bottom, rows);
   });
-  addEventListener('scroll', () => closeMenu(), { capture: true, passive: true });
+  addEventListener('scroll', e => { if (open && e.target !== open.box && performance.now() - open.at > 250) closeMenu(); },  // a scroll that was still running does not count
+    { capture: true, passive: true });
   for (const name of ['resize', 'blur', 'hashchange']) addEventListener(name, () => closeMenu());
 }
