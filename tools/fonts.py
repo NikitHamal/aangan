@@ -74,6 +74,55 @@ def signs(font, others):
     return font
 
 
+def ligatures(font):
+    """Every ligature of a font: its table, its first letter and the ligature itself."""
+    for lookup in font["GSUB"].table.LookupList.Lookup:
+        for part in lookup.SubTable:
+            for first, many in getattr(getattr(part, "ExtSubTable", part), "ligatures", {}).items():
+                for one in list(many):
+                    yield many, first, one
+
+
+def clearer(font):
+    """Two shapes that Poppins draws too small to tell apart in a lesson: the र in ह्र, a tick that is lost in light
+    text so that गह्रौँ reads as गहौँ, becomes a full stroke; and ँ over े ै ो ौ, which runs into them, stands clear beside them."""
+    have, glyf = font.getBestCmap(), font["glyf"]
+    ha, ra, halant, dot, moon = (have[ord(c)] for c in "हर\u094d\u0902\u0901")
+    hra = next(one.LigGlyph for _, first, one in ligatures(font) if first == ha and one.Component == [halant, ra])
+    glyph = glyf[hra]
+    points, ends, _ = glyph.getCoordinates(glyf)
+    low = [i for i, (x, y) in enumerate(points) if 80 < y < 100 and 300 < x < 430]
+    assert len(low) == 2, "the tick of the ra is not where it was"
+    down = points[low[0]][1] - next(y for x, y in points if 300 < x < 320 and -100 < y < 0) - 78  # clear of the bowl below it
+    for i in low:  # further along the same slope, and a little wider there
+        x, y = points[i]
+        glyph.coordinates[i] = (round(x - down * .86 - (8 if points[i][0] == min(points[j][0] for j in low) else 0)), y - down)
+    glyph.recalcBounds(glyf)
+    glyphs = font.getGlyphSet()
+    record, box = DecomposingRecordingPen(glyphs), glyf[moon]
+    glyphs[moon].draw(record)
+    k = .74
+    for many, first, one in list(ligatures(font)):
+        if one.Component != [dot] or first not in [have[ord(c)] for c in "\u0947\u0948\u094b\u094c"]:
+            continue
+        name, pen, tail = f"{first}_moon", TTGlyphPen(None), 0 if first in (have[0x94B], have[0x94C]) else -287
+        whole = DecomposingRecordingPen(glyphs)
+        glyphs[first].draw(whole)
+        whole.replay(pen)
+        record.replay(TransformPen(pen, (k, 0, 0, k, 128 + tail - k * box.xMin, 872 - k * box.yMin)))
+        font.setGlyphOrder([*font.getGlyphOrder(), name])
+        glyf.glyphs[name] = pen.glyph()
+        glyf[name].recalcBounds(glyf)
+        font["hmtx"][name] = (font["hmtx"][first][0], glyf[name].xMin)
+        kinds = font["GDEF"].table.GlyphClassDef.classDefs
+        if one.LigGlyph in kinds:
+            kinds[name] = kinds[one.LigGlyph]
+        joined = type(one)()
+        joined.Component, joined.LigGlyph = [moon], name
+        many.append(joined)
+    return font
+
+
 def make(source, digits, called="Poppins", ours_called="Aangan Sans"):
     font, other = TTFont(source), TTFont(digits)
     swaps, glyphs, theirs = nepali(other), other.getGlyphSet(), other.getBestCmap()
@@ -94,7 +143,7 @@ def make(source, digits, called="Poppins", ours_called="Aangan Sans"):
             record.string = str(record).replace(called, ours_called.replace(" ", "") if record.nameID == 6 else ours_called)
         if record.nameID == 0:
             record.string = str(record) + ". Digits: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)"
-    return signs(font, maths)
+    return signs(clearer(font) if called == "Poppins" else font, maths)
 
 
 def save(font, codes, path, flavor=None):
