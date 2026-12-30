@@ -51,9 +51,10 @@ fun Balanced(text: String, style: TextStyle = Type.body, color: Color = palette.
         layout(p.width.coerceAtLeast(c.minWidth.coerceAtMost(if (c.hasBoundedWidth) c.maxWidth else p.width)), p.height) { p.place(0, 0) }
     }, lines)
 }
+// Measured a hair narrower than it is shown, because a text that only just fits here may not fit there
 /** The narrowest width at which the text still has as few lines as at its full width. */
 private fun evenWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int): Int {
-    fun lines(w: Int) = m.measure(text, style, constraints = Constraints(maxWidth = w)).lineCount
+    fun lines(w: Int) = m.measure(text, style, constraints = Constraints(maxWidth = w - w / 60)).lineCount
     val n = lines(most)
     if (n < 2 || n > 6 || most < 40) return most
     var low = most / 2; var high = most
@@ -66,7 +67,7 @@ private fun tidyWidth(m: TextMeasurer, text: String, style: TextStyle, most: Int
     if (text.length > 600 || most < 40) return most
     for (step in 0..10) {
         val w = most - most * step / 40
-        val l = m.measure(text, style, constraints = Constraints(maxWidth = w)); val last = l.lineCount - 1
+        val l = m.measure(text, style, constraints = Constraints(maxWidth = w - w / 60)); val last = l.lineCount - 1
         if (last < 1 || l.getLineRight(last) - l.getLineLeft(last) >= most * .28f) return w
     }
     return most

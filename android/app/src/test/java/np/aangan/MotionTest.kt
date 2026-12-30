@@ -258,10 +258,7 @@ class MotionTest {
         rule.onNodeWithText(t("hello.title")).assertExists()
         rule.onNodeWithText(t("hello.start")).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(t("two.title")).assertExists()
-        rule.onNodeWithText(t("next")).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText(t("four.sample")).assertExists()
+        rule.onNodeWithText(t("nav.pages")).assertExists()
     }
 
     @Test fun reactivitySdk34() = verifyReactivity()

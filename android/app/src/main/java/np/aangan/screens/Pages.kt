@@ -132,17 +132,17 @@ internal fun Way(picture: String, name: String, tone: Sheen, width: Dp, modifier
 /** The sample pages, as three textbooks on a shelf. */
 @Composable
 private fun Shelf(inside: Dp, onOpen: (String) -> Unit) = Column {
-    val wide = inside >= 600.dp
+    val wide = inside >= 860.dp
     val tones = listOf(palette.blue, palette.leaf, palette.amber)
     val each = (inside - 12.dp) / 3
     Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 14.dp else 0.dp), Arrangement.spacedBy(6.dp)) {
         Samples.list.forEachIndexed { i, s ->
             val tone = tones[i % 3]
             val cover = RoundedCornerShape(4.dp, 13.dp, 2.dp, 2.dp)
-            Row(Modifier.weight(1f).height(if (wide) 168.dp else 132.dp).press { onOpen(s.id) }.semantics { contentDescription = s.name }.clip(cover).background(tone.fill), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(if (inside >= 600.dp) 168.dp else 132.dp).press { onOpen(s.id) }.semantics { contentDescription = s.name }.clip(cover).background(tone.fill), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(if (wide) 14.dp else 8.dp).fillMaxHeight().background(tone.deep))
                 if (wide) Column(Modifier.weight(1f).padding(start = 16.dp).clearAndSetSemantics {}, Arrangement.spacedBy(3.dp)) { Balanced(s.name, Type.head.copy(fontSize = 17.sp, lineHeight = 23.sp)); Balanced(s.grade + " · " + s.subject, Type.compact, palette.second) }
-                Box(if (wide) Modifier.padding(end = 8.dp) else Modifier.weight(1f), Alignment.Center) { Plate(COVER.getValue(s.id), if (wide) minOf(each * .46f, 170.dp) else each - 18.dp) }
+                Box(if (wide) Modifier.padding(end = 8.dp) else Modifier.weight(1f), Alignment.Center) { Plate(COVER.getValue(s.id), if (wide) minOf(each * .46f, 170.dp) else minOf(each - 18.dp, 176.dp)) }
             }
         }
     }

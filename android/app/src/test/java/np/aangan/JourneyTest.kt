@@ -68,9 +68,11 @@ class JourneyTest {
         wait("the sample page") { Nav.now is Route.Read && there("घामले तताएपछि", true) }; shot("$tag-4-read")
         press(t("page.menu")); shot("$tag-5-more"); assertTrue(there(t("page.rename"))); rule.runOnUiThread { Overlay.clear() }
         press(t("close")); wait("home") { Nav.now == Route.Pages }; shot("$tag-6-pages")
-        press(t("bring.text")); rule.onNode(hasSetTextAction() and hasContentDescription(t("write.placeholder"))).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
+        rule.waitForIdle(); if (there(t("bring.text"))) tap(t("bring.text")) else press(t("bring.text")); rule.onNode(hasSetTextAction() and hasContentDescription(t("write.placeholder"))).performTextInput("घरमा पानी छ ।\nबिरालो सुत्यो।"); shot("$tag-7-write"); tap(t("bring.read"))
         wait("the text") { Nav.now is Route.Read && there("बिरालो सुत्यो।") }
-        rule.onAllNodesWithText("घरमा पानी", true)[1].performTouchInput { click(Offset(20f, height / 2f)) }
+        val line = hasText("घरमा पानी", true) and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)
+        wait("the line alone") { rule.onAllNodes(line).fetchSemanticsNodes().size == 1 }; rule.waitForIdle()
+        rule.onNode(line).performTouchInput { click(Offset(20f, height / 2f)) }
         wait("the word") { Overlay.sheet != null }  // the dictionary came inside the app
         wait("the meaning") { there("house", true) || there("home", true) }; tap(t("word.save")); shot("$tag-8-word"); assertTrue(Words.has("घर"))
         rule.runOnUiThread { Nav.go(Route.Words) }; wait("my words") { there("घर") }; shot("$tag-9-words")
@@ -101,7 +103,7 @@ class JourneyTest {
                 override fun readInByteArray(to: ByteArray, at: Int, size: Int, wait: Boolean): Int { Thread.sleep(size / 64L); to.fill(0, at, at + size); synchronized(said) { repeat(minOf(size, said.size)) { to[at + it] = said.removeFirst() } }; return size }
             } }
             org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
-            rule.runOnUiThread { State.ready = true; Teacher.forget(); Teacher.clear(); Nav.go(Route.Pages); Nav.go(Route.Teacher) }
+            rule.runOnUiThread { State.ready = true; Teacher.forget(); Teacher.clear(); for (c in Teacher.chats) Teacher.dropChat(c.id); Nav.go(Route.Pages); Nav.go(Route.Teacher) }
             wait("the start") { there(t("teacher.setup")) }; shot("$tag-20-meet"); tap(t("teacher.setup.start")); shot("$tag-21-key")
             rule.runOnUiThread { Overlay.clear(); Teacher.keepKey("AIza-not-a-key-0000000000") }; wait("hello") { there(t("teacher.hello")) }; press(t("teacher.new")); wait("the chat") { Nav.now == Route.Chat && rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }; shot("$tag-22-hello")
             rule.onNode(hasSetTextAction()).performTextInput("How do I solve this?"); press(t("teacher.send"))

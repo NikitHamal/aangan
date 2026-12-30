@@ -109,7 +109,10 @@ object Teacher {
         count()
     }
     private fun read(name: String) = runCatching { JSONObject(File(folder, "$name.json").readText()) }.getOrNull()
-    private fun write(name: String, what: JSONObject) { val text = what.toString(); scope.launch(Dispatchers.IO) { synchronized(folder) { folder.mkdirs(); val half = File(folder, "$name.part"); half.writeText(text); half.renameTo(File(folder, "$name.json")) } } }
+    /** One write after the other, so that the newest is the one that stays. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+    private fun write(name: String, what: JSONObject) { val text = what.toString(); scope.launch(writer) { synchronized(folder) { folder.mkdirs(); val half = File(folder, "$name.part"); half.writeText(text); half.renameTo(File(folder, "$name.json")) } } }
     private suspend fun own(name: String, vararg given: Any): Any = JSONTokener(Tools.own("talk", name, JSONArray(given.toList()).toString())).nextValue()
     private fun messages(o: JSONObject?) = o?.optJSONArray("all")?.objects().orEmpty().map { Message(it.getString("who"), it.optString("text"), it.optBoolean("photo"), it.optJSONObject("board")?.let { b -> Board(b) }, it.optString("error"), it.optBoolean("spoken")) }
     private fun saved(id: Int, all: List<Message>) = JSONObject().put("id", id).put("all", JSONArray(all.takeLast(120).map { m -> JSONObject().put("who", m.who).put("text", m.text).put("photo", m.photo).put("error", m.error).put("spoken", m.spoken).put("board", m.board?.raw) }))
