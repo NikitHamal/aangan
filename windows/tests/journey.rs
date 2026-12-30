@@ -389,7 +389,7 @@ fn scan_and_append() {
     }
     aangan::camera::SAMPLE.with(|s| *s.borrow_mut() = None);
 }
-=======
+
 /// Library search, source filters, sort toggle, and reset on Pages.
 #[test]
 fn library_search_filter_sort() {

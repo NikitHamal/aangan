@@ -1,10 +1,7 @@
 package np.aangan.core
 
-<<<<<<< HEAD
-import kotlinx.coroutines.CancellationException
-=======
 import androidx.core.text.HtmlCompat
->>>>>>> origin/stitch/fix-deprecated-android-apis-jm0-985a53d5-f469-44c7-a5c1-262f6a03dd0c
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

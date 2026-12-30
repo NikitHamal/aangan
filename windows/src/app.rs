@@ -118,11 +118,7 @@ impl App {
         let wide = self.ui.wide();
         let Screen { serial, view } = self.stack.last().unwrap().clone();
         let tab = tab_of(&view);
-<<<<<<< HEAD
-        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Read(r) => read::view(self, r, serial), View::Write(d) => write::view(self, d), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
-=======
-        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
->>>>>>> origin/stitch/windows-webcam-scan-append-jm0-14538777-131c-49fe-ade1-9c6020b7ba80
+        let inside = match &*view { View::Start => start::view(self), View::Pages => pages::view(self), View::Scan(s) => scan::view(self, s), View::Read(r) => read::view(self, r, serial), View::Write(d) => write::view(self, d), View::Words => words::view(self), View::Practise(r) => words::practise(self, r), View::Teacher => teacher::view(self), View::Call => call::view(self), View::Settings => settings::view(self) };
         let come = self.ui.enter(id((serial, "screen")), 0.0, 420.0);
         let inside = stack(vec![inside]).full().tall().fade(come).moved(0.0, (1.0 - come) * if tab.is_some() { 10.0 } else { 28.0 });
         let screen = match tab {

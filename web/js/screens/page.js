@@ -110,12 +110,8 @@ export default async function page({ id, extra, go, back }) {
   // Translation
   let transAbort = null;
   async function drawTranslation() {
-<<<<<<< HEAD
     transAbort?.abort(); transAbort = null;
-    trans.setAttribute('aria-pressed', !!state.both);
-=======
     trans.setAttribute('aria-pressed', !!(state.both && blocks.length));
->>>>>>> origin/stitch/gate-reading-actions-44px-targets-jm1-29d0687e-da1b-4d0b-987f-3f0fbf86c6fa
     text.classList.toggle('both', !!state.both);
     if (!state.both || !blocks.length) return;
     const ac = transAbort = new AbortController();
