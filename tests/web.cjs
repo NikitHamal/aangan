@@ -238,13 +238,13 @@ const tests = {
         assert.equal(await did('board', { title: 'Area of a circle', lines: '1. Write the rule\n= A = π × r²\n2. Put in r = 5\n= A = 3.14 × 25\n! 78.5 cm²', }), 'On the board.');
         assert.match(await did('draw', { kind: 'shape', rows: 'circle O\nradius = 5 cm' }), /a circle O/); assert.match((await did('draw', { kind: 'graph', rows: '???' })).error, /Nothing was drawn/);
         await p.waitForSelector('.board .b-full.c-red'); await wait(1800); g.say.hear('So I multiply five by five first?'); g.say.speak('Exactly. Five times five is twenty five. Now multiply it by pi.', 2); await wait(400); await shot('t6-board'); if (shots) { await p.setViewportSize({ width: 1280, height: 800 }); await shot('t6-wide'); await p.setViewportSize({ width: 390, height: 844 }); }
-        const seen = g.seen.pictures; await p.click('.b-bar button >> nth=0'); await p.click('.b-dot.c-red'); const box = await p.locator('.b-scroll').boundingBox();
+        const seen = g.seen.pictures; await p.click('.b-bar button >> nth=2'); await p.click('.b-dot.c-red'); const box = await p.locator('.b-scroll').boundingBox();
         await p.mouse.move(box.x + 60, box.y + 60); await p.mouse.down(); for (let i = 0; i < 30; i++) await p.mouse.move(box.x + 60 + i * 5, box.y + 60 + 25 * Math.sin(i / 4)); await p.mouse.up();
         const mine = '.b-art [data-e].b-full.c-red >> nth=-1'; await p.waitForSelector(mine); await shot('t6-pen'); for (let i = 0; i < 40 && g.seen.pictures === seen; i++) await wait(100); assert(g.seen.pictures > seen, 'he sees what was drawn');
         const all = await p.locator('.b-art [data-e]').count(); await p.click('.b-bar button >> nth=5'); await p.waitForFunction(n => document.querySelectorAll('.b-art [data-e]').length === n - 1, all); await p.click('.b-bar button >> nth=6');
-        await p.click('.b-bar button >> nth=1'); for (let i = 0; i < 40 && !g.seen.texts.some(x => /asks you to look/.test(x)); i++) await wait(100); assert(g.seen.texts.some(x => /asks you to look/.test(x)));
-        await p.click('.b-bar button >> nth=2'); let file = p.waitForEvent('download'); await p.click('.sheet .form .button >> nth=1'); file = await file; assert.equal(file.suggestedFilename(), 'Area of a circle.excalidraw'); assert(JSON.parse(fs.readFileSync(await file.path(), 'utf8')).elements.length > 8);
-        await p.click('.b-bar button >> nth=3'); await wait(200); assert(!await p.isVisible('.stage-of')); await shot('t6-big'); await p.click('.b-bar button >> nth=3');
+        await p.click('.b-bar button >> nth=3'); for (let i = 0; i < 40 && !g.seen.texts.some(x => /asks you to look/.test(x)); i++) await wait(100); assert(g.seen.texts.some(x => /asks you to look/.test(x)));
+        await p.click('.b-bar button >> nth=4'); let file = p.waitForEvent('download'); await p.click('.sheet .form .button >> nth=1'); file = await file; assert.equal(file.suggestedFilename(), 'Area of a circle.excalidraw'); assert(JSON.parse(fs.readFileSync(await file.path(), 'utf8')).elements.length > 8);
+        await p.click('.b-bar button >> nth=5'); await wait(200); assert(!await p.isVisible('.stage-of')); await shot('t6-big'); await p.click('.b-bar button >> nth=5');
         await p.click('.act >> nth=1'); for (let i = 0; i < 40 && !g.seen.pictures; i++) await wait(100); assert(g.seen.pictures > 0, 'the camera is sent'); await p.click('.act >> nth=1');
       });
       await step('Habre uses the app while the call goes on', async () => {

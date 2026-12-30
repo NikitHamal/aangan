@@ -76,7 +76,7 @@ fun CallScreen() {
     }
 }
 @Composable
-private fun Act(icon: String, name: String, on: Boolean = false, end: Boolean = false, onClick: () -> Unit) = Column(Modifier.press(onClick = onClick).semantics { if (!end && icon != "write") toggleableState = if (on) ToggleableState.On else ToggleableState.Off }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+private fun Act(icon: String, name: String, on: Boolean = false, end: Boolean = false, onClick: () -> Unit) = Column(Modifier.press(onClick = onClick).semantics { contentDescription = t(name); if (!end && icon != "write") toggleableState = if (on) ToggleableState.On else ToggleableState.Off }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
     val corner by motionDpAsState(if (on || end) 24.dp else 14.dp, open(350))
     Box(Modifier.size(64.dp, 48.dp).clip(RoundedCornerShape(corner)).background(if (end) palette.accent else if (on) palette.voice.fill else palette.surface2), Alignment.Center) { Icon(icon, if (end) palette.ground else if (on) palette.voice.ink else palette.ink) }
     Text(t(name), Type.compact, palette.second, lines = 1)

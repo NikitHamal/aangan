@@ -48,7 +48,7 @@ class ApiCompatTest {
 
     @Test
     fun mainActivityReceiveHandlesSendAndSendMultiple() {
-        val sendUri = Uri.parse("content://np.aangan.test/single.txt")
+        val sendUri = Uri.parse("content://com.example.share/single.txt")
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_STREAM, sendUri)
@@ -67,8 +67,8 @@ class ApiCompatTest {
                 putParcelableArrayListExtra(
                     Intent.EXTRA_STREAM,
                     arrayListOf(
-                        Uri.parse("content://np.aangan.test/one.jpg"),
-                        Uri.parse("content://np.aangan.test/two.jpg"),
+                        Uri.parse("content://com.example.share/one.jpg"),
+                        Uri.parse("content://com.example.share/two.jpg"),
                     ),
                 )
             }

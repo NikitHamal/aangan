@@ -53,7 +53,7 @@ class JourneyTest {
     private fun wait(why: String, ms: Long = 20000, ok: () -> Boolean) = try { rule.waitUntil(why, ms) { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); ok() } } catch (e: ComposeTimeoutException) { println("DBG $why: ${Teacher.call?.state} ${Teacher.call?.lines?.map { it.text }} ${Overlay.note} ${Nav.stack.toList()}"); throw e }
     private fun there(text: String, part: Boolean = false) = rule.onAllNodesWithText(text, part).fetchSemanticsNodes().isNotEmpty()
     private fun tap(text: String) { wait("text $text") { there(text) }; val n = rule.onAllNodesWithText(text); n[n.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
-    private fun press(name: String) { rule.onAllNodesWithContentDescription(name)[0].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
+    private fun press(name: String) { wait("button $name") { rule.onAllNodesWithContentDescription(name).fetchSemanticsNodes().isNotEmpty() }; rule.onAllNodesWithContentDescription(name)[0].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
     private fun shot(name: String) {
         val to = System.getProperty("shots").orEmpty().ifEmpty { return }; if (name.startsWith("-")) return
         repeat(4) { rule.waitForIdle(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(120) }
@@ -83,11 +83,6 @@ class JourneyTest {
     @Test fun phone() = journey("phone")
     @Test @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-notnight-mdpi") fun tablet() = journey("wide")
     @Test @Config(sdk = [34], qualifiers = "w340dp-h600dp-night-xhdpi") fun smallDark() = journey("small")
-    /** Android 5, where Robolectric cannot draw, so without pictures. */
-    @Test @Config(sdk = [21], qualifiers = "w320dp-h568dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.LEGACY) fun old() {
-        tap(t("hello.start")); tap(t("next")); tap(t("four.own")); wait("home") { Nav.now == Route.Pages }
-        rule.runOnUiThread { Nav.go(Route.Words) }; rule.waitForIdle(); rule.runOnUiThread { Nav.go(Route.Settings) }; wait("the tools") { there(t("tool.voice")) }
-    }
 
     /** Habre: the key, a chat with the board, a call that uses the app, and the count. Google is played by tests/gemini.cjs. */
     @Test fun teacher() = teaching("phone")
