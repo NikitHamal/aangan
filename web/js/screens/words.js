@@ -24,7 +24,13 @@ export default async function words({ id, go }) {
   const draw = () => {
     const all = saved.list(), ready = saved.due().length;
     due.replaceChildren(ready ? el('button', { type: 'button', class: 'scan-now words-due', onclick: () => go('words/practise') }, icon('again'), el('strong', {}, t('words.due', { n: ready }))) : '');
-    mine.replaceChildren(...all.map(w => el('div', { class: 'kept' }, iconButton('speaker', t('reader.listen'), () => sayIt(w.word)), el('button', { type: 'button', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, el('span', {}, el('strong', { lang: w.lang }, w.word), el('small', {}, w.means))), iconButton('trash', t('word.remove'), async () => { await saved.remove(w.word); draw(); }))));
+    mine.replaceChildren(...all.map((w, i) => {
+      const wordId = `saved-word-${i}`, listenId = `saved-word-listen-${i}`, removeId = `saved-word-remove-${i}`;
+      return el('div', { class: 'kept' },
+        iconButton('speaker', t('reader.listen'), () => sayIt(w.word), { id: listenId, 'aria-labelledby': `${listenId} ${wordId}` }),
+        el('button', { type: 'button', onclick: () => wordCard({ word: w.word, sentence: w.sentence, onclose: draw }) }, el('span', {}, el('strong', { id: wordId, lang: w.lang }, w.word), el('small', {}, w.means))),
+        iconButton('trash', t('word.remove'), async () => { await saved.remove(w.word); draw(); }, { id: removeId, 'aria-labelledby': `${removeId} ${wordId}` }));
+    }));
     if (!all.length) mine.append(el('p', { class: 'lead' }, t('words.none')));
   };
   const home = el('div', { class: 'stackd' }, due, el('section', {}, el('h2', {}, t('words.mine')), mine));

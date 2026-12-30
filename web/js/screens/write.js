@@ -1,6 +1,6 @@
 // Dedicated full-screen note-taking and writing workspace with Roman-to-Nepali transliteration and voice dictation.
 import * as bring from '../bring.js';
-import { button, el, iconButton } from '../ui.js';
+import { button, el, field as labeledField, iconButton } from '../ui.js';
 import { t } from '../state.js';
 import { writing } from '../writing.js';
 
@@ -12,7 +12,6 @@ export default async function write({ go, back }) {
     class: 'write-title',
     maxLength: 100,
     placeholder: t('write.title'),
-    'aria-label': t('write.title'),
     oninput: e => { titleText = e.target.value; },
   });
 
@@ -51,11 +50,11 @@ export default async function write({ go, back }) {
   const view = el('div', { class: 'full-screen write-view' },
     el('header', {},
       iconButton('back', t('back'), () => back('pages')),
-      el('strong', {}, t('bring.text')),
+      el('h1', {}, t('bring.text')),
       saveBtn,
     ),
     el('div', { class: 'write-body' },
-      titleInput,
+      labeledField(t('write.title'), titleInput),
       field,
     ),
     el('footer', { class: 'write-foot' },

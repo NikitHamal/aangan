@@ -53,7 +53,7 @@ export default async function scan({ id, go, back }) {
     }
     setTimeout(watch, 130);
   };
-  const view = el('div', { class: 'scanner' }, el('header', {}, iconButton('close', t('close'), () => back('pages')), toggle), frame, stack, el('footer', {}, el('span', {}), shutter, done));
+  const view = el('div', { class: 'scanner' }, el('header', {}, iconButton('close', t('close'), () => back('pages')), el('h1', { class: 'sr-only' }, t('bring.scan')), toggle), frame, stack, el('footer', {}, el('span', {}), shutter, done));
   count();
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1920 } } });

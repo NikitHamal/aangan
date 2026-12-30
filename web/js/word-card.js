@@ -36,7 +36,7 @@ export function wordCard({ word, sentence, onclose, hear, aloud, edit, demo = fa
     if (found && lang === 'en') line = found.rows.map(r => (langOf(r.word) === 'ne' ? r.word : r.means[0])).slice(0, 3).join('; ');
     if (!found) {
       if (!hasDict && demo) body.replaceChildren(button(t('dict.get'), async () => { if (await need('dict')) draw(); }, { icon: 'download' }));
-      else if (await way(lang)) { body.replaceChildren(el('p', { class: 'lead' }, '…')); try { line = (await translate(plain, lang)).text; body.replaceChildren(el('ul', {}, el('li', {}, el('span', {}, line), el('small', {}, t('dict.machine')))), keep); } catch { body.replaceChildren(el('p', { class: 'lead' }, t('dict.none'))); } }
+      else if (await way(lang)) { body.replaceChildren(el('p', { class: 'lead' }, '…')); try { line = (await translate(plain, lang)).text; body.replaceChildren(el('ul', {}, el('li', {}, el('span', { lang: langOf(line) }, line), el('small', {}, t('dict.machine')))), keep); } catch { body.replaceChildren(el('p', { class: 'lead' }, t('dict.none'))); } }
       else body.replaceChildren(el('p', { class: 'lead' }, t('dict.none')));
     }
     mark();

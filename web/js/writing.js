@@ -1,7 +1,7 @@
 // The text box used everywhere: type Nepali with Roman letters, or say it.
 import * as tools from './tools.js';
 import * as sound from './sound.js';
-import { el, iconButton, say } from './ui.js';
+import { el, field, iconButton, say } from './ui.js';
 import { need } from './tool-card.js';
 import { t } from './state.js';
 
@@ -31,7 +31,7 @@ export function writing(value, onchange, { rows = 3, label = t('bring.text'), li
   let roman = false, ticket = 0, currentWord = '', currentList = [];
   const waiting = new Set();
   const choices = el('div', { class: 'choices', role: 'listbox', 'aria-label': t('write.roman') });
-  const box = el(line ? 'input' : 'textarea', { ...(line ? { type: 'text' } : { rows }), value, lang, placeholder: label, 'aria-label': label, spellcheck: false, autocomplete: 'off' });
+  const box = el(line ? 'input' : 'textarea', { ...(line ? { type: 'text' } : { rows }), value, lang, placeholder: label, spellcheck: false, autocomplete: 'off' });
   const put = (from, to, text) => { box.value = box.value.slice(0, from) + text + box.value.slice(to); box.setSelectionRange(from + text.length, from + text.length); onchange(box.value); };
   const clearChoices = () => { currentWord = ''; currentList = []; choices.replaceChildren(); };
   const commit = w => {
@@ -76,7 +76,8 @@ export function writing(value, onchange, { rows = 3, label = t('bring.text'), li
   } }, t('write.roman'));
   const mic = dictation(text => { const at = box.selectionStart ?? box.value.length, gap = at && !/\s$/.test(box.value.slice(0, at)) ? ' ' : ''; line ? put(0, box.value.length, text) : put(at, at, gap + text + ' '); });
   const under = el('div', { class: 'under' }, choices, toggle, mic);
-  const view = el('div', { class: 'writing' + (full ? ' writing-full' : '') }, ...(full ? [under, box] : [box, under]));
+  const labeled = field(label, box);
+  const view = el('div', { class: 'writing' + (full ? ' writing-full' : '') }, ...(full ? [under, labeled] : [labeled, under]));
   view.box = box; view.close = mic.quiet;
   return view;
 }

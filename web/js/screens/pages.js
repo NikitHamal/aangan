@@ -2,8 +2,8 @@
 import * as docs from '../docs.js';
 import * as bring from '../bring.js';
 
-import { button, choice, el, icon, iconButton, say, sheet, stagger } from '../ui.js';
-import { filterDocs } from '../../engine/shared/page.js';
+import { button, choice, el, field as labeledField, icon, iconButton, say, sheet, stagger } from '../ui.js';
+import { filterDocs, langOf } from '../../engine/shared/page.js';
 import { set, state, t } from '../state.js';
 import { loadSamples, openSample } from '../samples.js';
 import { writing } from '../writing.js';
@@ -26,9 +26,9 @@ export default async function pages({ go }) {
   };
   const file = async () => { const files = await pick('application/pdf,image/*,text/plain,.txt,.md', true); const d = files.length && await busy(() => bring.files(files), big); if (d) go('page/' + d.id); };
   const link = () => {
-    const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off', 'aria-label': t('bring.link') });
+    const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off' });
     const ok = el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('bring.read')));
-    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
+    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, labeledField(t('bring.link'), input), ok);
     const box = sheet(t('bring.link'), form); input.focus();
   };
   const write = () => go('write');
@@ -48,7 +48,7 @@ export default async function pages({ go }) {
   },
     el('small', {}, p.subject?.[state.app] || p.subject?.en || ''),
     el('strong', { lang: 'ne' }, p.title),
-    el('span', {}, p.titleEn),
+    el('span', { lang: 'en' }, p.titleEn),
   ));
   const demoSection = demoCards.length ? el('section', { class: 'demo-shelf', 'aria-label': t('demo.pick') },
     el('div', { class: 'demo-head' }, el('h2', {}, t('demo.try')), el('p', { class: 'fine' }, t('demo.note'))),
@@ -58,7 +58,8 @@ export default async function pages({ go }) {
   const cards = new Map(here.map(d => {
     const face = el('div', { class: 'thumb' }, icon({ pdf: 'file', link: 'link', text: 'write' }[d.from] || 'camera'));
     docs.picture(d.id, 0).then(b => { if (!b) return; const src = URL.createObjectURL(b); face.replaceChildren(el('img', { src, alt: '', onload: () => URL.revokeObjectURL(src) })); });
-    return [d.id, el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', {}, bring.nameOf(d)), el('small', {}, t('book.pages', { n: d.pages.length }))))];
+    const name = bring.nameOf(d);
+    return [d.id, el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', { lang: langOf(name) }, name), el('small', {}, t('book.pages', { n: d.pages.length }))))];
   }));
   let query = '', filter = 'all', sort = 'recent', field = null, grid = null, library = null;
   if (here.length) {

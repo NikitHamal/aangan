@@ -7,23 +7,23 @@ import { boardView } from '../board-view.js';
 import { shrink } from '../call-sound.js';
 import { marks } from '../../engine/shared/teacher.js';
 import { langOf } from '../../engine/shared/page.js';
-import { button, choice, el, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
+import { button, choice, el, field as labeledField, icon, iconButton, move, pickFile, say, sheet } from '../ui.js';
 import { sayIt } from '../word-card.js';
 import { writing } from '../writing.js';
 import { number, set, state, t } from '../state.js';
 const KEYS = 'https://aistudio.google.com/apikey', LIMITS = 'https://aistudio.google.com/usage';
 
 function setup(done) {
-  const field = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': t('teacher.key'), placeholder: t('teacher.key') }), adult = el('input', { type: 'checkbox' }), wrong = el('p', { class: 'wrong', role: 'alert' });
+  const keyInput = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: t('teacher.key') }), adult = el('input', { type: 'checkbox' }), wrong = el('p', { class: 'wrong', role: 'alert' });
   const save = el('button', { type: 'submit', class: 'button gold', disabled: true }, el('span', {}, t('teacher.save')));
-  const can = () => { save.disabled = !(adult.checked && field.value.trim()); };
-  field.oninput = adult.onchange = can;
+  const can = () => { save.disabled = !(adult.checked && keyInput.value.trim()); };
+  keyInput.oninput = adult.onchange = can;
   const form = el('form', { class: 'form', onsubmit: async e => {
     e.preventDefault(); save.disabled = true; wrong.textContent = ''; save.firstChild.textContent = t('teacher.checking');
-    const bad = await teacher.saveKey(field.value);
+    const bad = await teacher.saveKey(keyInput.value);
     save.firstChild.textContent = t('teacher.save'); can();
     if (bad) wrong.textContent = t('teacher.error.' + bad); else { box.close(); say(t('teacher.ready')); done(); }
-  } }, field, wrong, el('label', { class: 'tick' }, adult, el('span', {}, t('teacher.adult'))), el('p', { class: 'fine' }, t('teacher.privacy')), save);
+  } }, labeledField(t('teacher.key'), keyInput), wrong, el('label', { class: 'tick' }, adult, el('span', {}, t('teacher.adult'))), el('p', { class: 'fine' }, t('teacher.privacy')), save);
   const box = sheet(t('teacher.setup.start'), el('ol', { class: 'guide' },
     el('li', {}, el('div', {}, el('p', {}, t('teacher.step1')), el('a', { class: 'button', href: KEYS, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), el('span', {}, t('teacher.step1.open'))))),
     el('li', {}, el('div', {}, el('p', {}, t('teacher.step2')), el('div', { class: 'mock', 'aria-hidden': 'true', lang: 'en' }, el('span', {}, icon('plus'), 'Create API key'), icon('next'), el('span', {}, icon('copy'), 'Copy')))),
@@ -67,15 +67,29 @@ function options(redraw) {
   const unwatch = teacher.watch(sync);
   box.done.then(() => { unwatch(); teacher.stopPreview(); teacher.clearPreviewError(); });
 }
-const LIST_ITEM = /^(?:[-*•]|\d+[.)])\s+/;
-const blockNode = b => el('p', { class: b.kind, lang: langOf(b.runs.map(r => r.t).join('')) }, b.kind === 'li' && el('i', {}, b.n ? b.n + '.' : '–'), el('span', {}, b.runs.map(r => (r.b ? el('b', {}, r.t) : r.t))));
-export const blocks = text => marks(text).map(blockNode);
+const runsNode = runs => el('span', {}, runs.map(r => (r.b ? el('b', {}, r.t) : r.t)));
+const liNode = item => el('li', { class: 'li', lang: langOf(item.runs.map(r => r.t).join('')), ...(item.n ? { value: Number(item.n) } : {}) }, runsNode(item.runs));
+function groupBlocks(list) {
+  const out = [];
+  for (const b of list) {
+    if (b.kind === 'li') {
+      const kind = b.n ? 'ol' : 'ul', last = out[out.length - 1];
+      if (last?.kind === kind) last.items.push(b);
+      else out.push({ kind, ...(kind === 'ol' ? { start: Number(b.n) || 1 } : {}), items: [b] });
+    } else out.push(b);
+  }
+  return out;
+}
+const groupNode = g => {
+  if (g.kind === 'p') return el('p', { class: 'p', lang: langOf(g.runs.map(r => r.t).join('')) }, runsNode(g.runs));
+  return el(g.kind, g.kind === 'ol' && g.start > 1 ? { start: g.start } : {}, g.items.map(liNode));
+};
+export const blocks = text => groupBlocks(marks(text)).map(groupNode);
 
 function settledEnd(tail) {
   let cut = 0, from = 0;
   for (let nl = tail.indexOf('\n'); nl !== -1; nl = tail.indexOf('\n', from)) {
-    const s = tail.slice(from, nl).trim();
-    if (!s || LIST_ITEM.test(s)) cut = nl + 1;
+    if (!tail.slice(from, nl).trim()) cut = nl + 1;
     from = nl + 1;
   }
   return cut;
@@ -95,23 +109,40 @@ function patchRuns(span, runs) {
   }
   while (span.childNodes.length > runs.length) span.lastChild.remove();
 }
-function patchBlocks(words, from, list) {
-  for (let i = 0; i < list.length; i++) {
-    const b = list[i], cur = words.childNodes[from + i];
-    if (cur && cur.className === b.kind) {
-      const lang = langOf(b.runs.map(r => r.t).join(''));
-      if (cur.getAttribute('lang') !== lang) cur.setAttribute('lang', lang);
-      if (b.kind === 'li') {
-        const mark = b.n ? b.n + '.' : '–';
-        if (cur.firstChild.textContent !== mark) cur.firstChild.textContent = mark;
-        patchRuns(cur.lastChild, b.runs);
-      } else patchRuns(cur.firstChild, b.runs);
+function patchBlocks(words, from, groups) {
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i], cur = words.childNodes[from + i];
+    if (cur && cur.tagName?.toLowerCase() === g.kind) {
+      if (g.kind === 'p') {
+        const lang = langOf(g.runs.map(r => r.t).join(''));
+        if (cur.getAttribute('lang') !== lang) cur.setAttribute('lang', lang);
+        patchRuns(cur.firstChild, g.runs);
+      } else {
+        if (g.kind === 'ol') {
+          if (g.start > 1) cur.start = g.start;
+          else cur.removeAttribute('start');
+        }
+        for (let j = 0; j < g.items.length; j++) {
+          const item = g.items[j], li = cur.childNodes[j];
+          if (li && li.tagName?.toLowerCase() === 'li') {
+            const lang = langOf(item.runs.map(r => r.t).join(''));
+            if (li.getAttribute('lang') !== lang) li.setAttribute('lang', lang);
+            if (item.n) { if (li.value !== Number(item.n)) li.value = Number(item.n); }
+            else li.removeAttribute('value');
+            patchRuns(li.firstChild, item.runs);
+          } else {
+            const nextLi = liNode(item);
+            if (li) cur.replaceChild(nextLi, li); else cur.append(nextLi);
+          }
+        }
+        while (cur.childNodes.length > g.items.length) cur.lastChild.remove();
+      }
     } else {
-      const next = blockNode(b);
+      const next = groupNode(g);
       if (cur) words.replaceChild(next, cur); else words.append(next);
     }
   }
-  while (words.childNodes.length > from + list.length) words.lastChild.remove();
+  while (words.childNodes.length > from + groups.length) words.lastChild.remove();
 }
 
 export default async function screen({ go }) {
@@ -136,10 +167,10 @@ export default async function screen({ go }) {
         else if (prevText !== null && m.text.startsWith(prevText)) {
           const tail = m.text.slice(frozen), cut = settledEnd(tail);
           if (cut > 0) {
-            const settled = marks(tail.slice(0, cut)), active = cut < tail.length ? marks(tail.slice(cut)) : [];
+            const settled = groupBlocks(marks(tail.slice(0, cut))), active = cut < tail.length ? groupBlocks(marks(tail.slice(cut))) : [];
             patchBlocks(words, frozenNodes, settled.concat(active));
             frozen += cut; frozenNodes += settled.length;
-          } else patchBlocks(words, frozenNodes, marks(tail));
+          } else patchBlocks(words, frozenNodes, groupBlocks(marks(tail)));
         } else {
           words.replaceChildren(...blocks(m.text));
           frozen = 0; frozenNodes = 0;

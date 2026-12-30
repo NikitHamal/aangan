@@ -23,7 +23,7 @@ export default async function start({ go }) {
   const english = el('p', { lang: 'en', class: 'english' }, first.en);
   const stage = el('div', { class: 'stage' }, paper, el('div', { class: 'beside' }, spoken, english)), body = el('div', { class: 'step' }), dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: 3 }, () => el('i')));
   const nextButton = button('', () => (at < 2 ? show(at + 1) : own()), { kind: 'gold' }), backButton = iconButton('back', t('back'), () => show(at - 1));
-  const language = choice([{ value: 'ne', label: 'नेपाली', name: 'नेपाली' }, { value: 'en', label: 'English', name: 'English' }], state.app, app => set({ app }), { label: t('set.app'), kind: 'segments small' });
+  const language = choice([{ value: 'ne', label: 'नेपाली', name: 'नेपाली', lang: 'ne' }, { value: 'en', label: 'English', name: 'English', lang: 'en' }], state.app, app => set({ app }), { label: t('set.app'), kind: 'segments small' });
   const own = () => { at = 0; history.replaceState(history.state, '', '#/pages'); set({ ready: true }); };
   const names = ['hello', 'two', 'four'];
   function show(n) {

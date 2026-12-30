@@ -20,7 +20,7 @@ export default async function screen({ go, back }) {
   });
   const slate = act('board', 'call.board', () => { const c = teacher.call; if (!c) return; c.open = !c.open; if (c.open && !c.board.had) board.pen(); draw(); });
   const end = act('phone-end', 'call.end', teacher.hangUp, 'end');
-  const view = el('div', { class: 'call-view' }, el('header', {}, iconButton('down', t('call.away'), () => back('pages')), el('strong', {}, t('teacher.name')), state, clock),
+  const view = el('div', { class: 'call-view' }, el('header', {}, iconButton('down', t('call.away'), () => back('pages')), el('h1', {}, t('teacher.name')), state, clock),
     el('div', { class: 'stage-of' }, el('div', { class: 'who' }, face, eye), captions), board, el('footer', {}, mic, cam, write, slate, end));
   const draw = () => {
     const c = teacher.call;

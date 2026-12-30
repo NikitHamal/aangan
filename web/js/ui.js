@@ -37,6 +37,14 @@ export const button = (label, onclick, { kind = 'plain', icon: i, ...rest } = {}
 export const iconButton = (i, label, onclick, rest = {}) =>
   el('button', { type: 'button', class: 'icon-button', 'aria-label': label, title: label, onclick, ...rest }, icon(i));
 
+let ids = 0;
+export const uid = (prefix = 'f') => `${prefix}-${++ids}`;
+/** Pairs an input with a persistent visible label linked by for/id. */
+export function field(label, input, { class: cls = '' } = {}) {
+  if (!input.id) input.id = uid('field');
+  return el('div', { class: cls ? 'field ' + cls : 'field' }, el('label', { for: input.id }, label), input);
+}
+
 /** One choice out of a few. The chosen one is filled and rounder. */
 export function choice(options, chosen, onpick, { label, kind = 'segments' } = {}) {
   const group = el('div', { class: kind, role: 'radiogroup', 'aria-label': label });
