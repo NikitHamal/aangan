@@ -7,12 +7,12 @@
  },
  "windows": {
   "file": "aangan-x64.exe",
-  "size": 16882688,
-  "sha256": "9c4500e025db63b63a7d38f05cda8a16dfcd94e0c60c09ff2a277b7242993d43"
+  "size": 17839616,
+  "sha256": "801b2a0255978ffcccc0ea59b6783ce0fd9a129c348171b277ca440f0508a8d4"
  },
  "windows32": {
   "file": "aangan-x86.exe",
-  "size": 16893952,
-  "sha256": "ad5ecea84d3a72fe77899ff12a16f8e81a9fb9f81004a90466e6822cb7c5ed60"
+  "size": 17918464,
+  "sha256": "f11c7791d822d9de1239df96955985dd9785dc907c6a0fb475dfd9ea06f3349c"
  }
 }
