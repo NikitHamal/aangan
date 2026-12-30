@@ -15,7 +15,7 @@ const SCREENS = {
   teacher: () => import('./screens/teacher.js'), call: () => import('./screens/call.js'),
 };
 const TABS = ['pages', 'words', 'teacher', 'settings'];
-const main = document.getElementById('main'), nav = document.getElementById('nav');
+const main = document.getElementById('main'), nav = document.getElementById('nav'), skip = document.getElementById('skip');
 let current = null, turn = 0;
 
 export const go = (path, replace) => { if (replace) { history.replaceState(history.state, '', '#/' + path); show(); } else if (location.hash === '#/' + path) show(); else location.hash = '#/' + path; };
@@ -24,9 +24,11 @@ export const back = path => (history.state?.inside ? history.back() : go(path, t
 
 function drawNav(name, full) {
   nav.hidden = full;
+  if (skip) skip.hidden = full;
   document.body.classList.toggle('full', full);
   if (nav.dataset.app !== state.app) {
     nav.replaceChildren(...TABS.filter(tab => tab !== 'teacher' || site.teacher).map(tab => el('a', { href: '#/' + tab, 'data-tab': tab }, el('span', {}, icon(tab)), el('b', {}, t('nav.' + tab)))));
+    if (skip) skip.textContent = t('nav.skip');
     nav.dataset.app = state.app;
   }
   for (const a of nav.children) a.toggleAttribute('data-on', a.dataset.tab === name), a.dataset.tab === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -72,7 +74,8 @@ hands.app.ask = text => { if (teacher.call) return teacher.write2(text); go('tea
   apply();
   const root = new URL('../data/', import.meta.url);
   await Promise.all([loadTexts(), loadIcons(new URL('icons.json', root)), docs.load(), words.load(), teacher.load()]);
-  addEventListener('hashchange', () => { if (!history.state) history.replaceState({ inside: true }, ''); show(); });
+  skip?.addEventListener('click', e => { e.preventDefault(); main.focus(); });
+  addEventListener('hashchange', () => { if (location.hash === '#main') { main.focus(); return; } if (!history.state) history.replaceState({ inside: true }, ''); show(); });
   watch(change => { if ('app' in change || 'server' in change || 'ready' in change) show(); });
   await show();
   document.body.classList.remove('loading');
