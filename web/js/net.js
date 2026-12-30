@@ -63,7 +63,7 @@ const toView = b => (b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Arr
 // A browser takes at most about 128 MB in one entry, so a large file is kept in pieces: its own entry then says how many
 const PIECE = 1 << 25;
 const putOne = (s, name, b) => {
-  s.delete(IDBKeyRange.bound(name + '\n', name + '\n\uffff'));
+  if (typeof IDBKeyRange !== 'undefined') s.delete(IDBKeyRange.bound(name + '\n', name + '\n\uffff'));
   if (b.byteLength <= PIECE) { s.put(b, name); return; }
   const n = Math.ceil(b.byteLength / PIECE);
   for (let i = 0; i < n; i++) s.put(b.slice(i * PIECE, (i + 1) * PIECE), `${name}\n${i}`);
@@ -112,13 +112,13 @@ export const kept = {
   get: async name => (await kept.getMany([name]))[0],
   async remove(name) {
     gen++; loading = null;
-    await tx('readwrite', s => { s.delete(IDBKeyRange.bound(name + '\n', name + '\n\uffff')); s.delete(name); });
+    await tx('readwrite', s => { if (typeof IDBKeyRange !== 'undefined') s.delete(IDBKeyRange.bound(name + '\n', name + '\n\uffff')); s.delete(name); });
     known?.delete(name);
   },
   async removePrefix(prefix) {
     if (!prefix) return;
     gen++; loading = null;
-    await tx('readwrite', s => { s.delete(IDBKeyRange.bound(prefix, prefix + '\uffff')); });
+    await tx('readwrite', s => { if (typeof IDBKeyRange !== 'undefined') s.delete(IDBKeyRange.bound(prefix, prefix + '\uffff')); });
     if (known) for (const k of known) if (k.startsWith(prefix)) known.delete(k);
   },
   async names() {
