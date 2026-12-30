@@ -29,7 +29,7 @@ export default async function pages({ go }) {
     const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off', 'aria-label': t('bring.link') });
     const ok = el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('bring.read')));
     const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
-    const box = sheet(t('bring.link'), form); input.focus();
+    const box = sheet(t('bring.link'), form);
   };
   const write = () => go('write');
   const big = el('button', { type: 'button', class: 'scan-now', onclick: camera }, icon('camera'), el('strong', {}, t('bring.scan')));

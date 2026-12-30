@@ -16,7 +16,7 @@ export default async function screen({ go, back }) {
   const write = act('write', 'call.write', () => {
     let text = ''; const send = () => { if (text.trim()) teacher.write2(text.trim()); box.close(); };
     const field = writing('', x => { text = x; }, { rows: 2, label: t('teacher.write') }), box = sheet(t('teacher.write'), el('div', { class: 'form' }, field, button(t('teacher.send'), send, { kind: 'gold', icon: 'send' })));
-    box.done.then(field.close); field.box.focus();
+    box.done.then(field.close);
   });
   const slate = act('board', 'call.board', () => { const c = teacher.call; if (!c) return; c.open = !c.open; if (c.open && !c.board.had) board.pen(); draw(); });
   const end = act('phone-end', 'call.end', teacher.hangUp, 'end');

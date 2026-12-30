@@ -72,13 +72,45 @@ export function say(text) {
   setTimeout(() => me.remove(), 5000);
 }
 
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const SHEET_INPUT = 'textarea:not([hidden]):not([disabled]),input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([hidden]):not([disabled])';
+
+/** Moves keyboard focus to a node, making non-interactive targets programmatically focusable if needed. */
+export function moveFocus(node) {
+  if (!node || !node.isConnected) return false;
+  if (!node.matches?.(FOCUSABLE) && !node.hasAttribute?.('tabindex')) node.tabIndex = -1;
+  node.focus?.({ preventScroll: true });
+  return document.activeElement === node;
+}
+
 /** A panel over the page. Resolves when it closes. */
 export function sheet(title, ...content) {
+  const last = content[content.length - 1];
+  const opts = last && typeof last === 'object' && !(last instanceof Node) && !Array.isArray(last) ? content.pop() : {};
+  let opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const closedDialog = opener?.closest?.('dialog:not([open])');
+  if (closedDialog && '_opener' in closedDialog) opener = closedDialog._opener;
   const box = el('dialog', { class: 'sheet', 'aria-label': title }, el('header', {}, el('h2', {}, title), iconButton('close', t('close'), () => box.close())), ...content);
+  box._opener = opener;
+  if (!box.close) {
+    box.close = () => {
+      if (!box.hasAttribute('open')) return;
+      box.removeAttribute('open');
+      box.dispatchEvent(new Event('close'));
+    };
+  }
   box.addEventListener('click', e => { if (e.target === box) box.close(); });
   document.body.append(box);
   box.showModal ? box.showModal() : box.setAttribute('open', '');
-  box.done = new Promise(r => box.addEventListener('close', () => { box.remove(); r(); }));
+  const target = opts.focus === false ? null : opts.focus || [...box.querySelectorAll(SHEET_INPUT)].find(x => !x.closest('.guide'));
+  if (target) moveFocus(target);
+  else if (!box.showModal) moveFocus(box.querySelector('header .icon-button'));
+  box.done = new Promise(r => box.addEventListener('close', () => {
+    const inside = box.contains(document.activeElement);
+    box.remove();
+    if (opener?.isConnected && (inside || !document.activeElement || document.activeElement === document.body)) moveFocus(opener);
+    r();
+  }));
   return box;
 }
 

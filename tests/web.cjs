@@ -494,12 +494,201 @@ const tests = {
       await c.close();
     });
   },
+  async focus(b) {
+    const active = p => p.evaluate(() => {
+      const a = document.activeElement;
+      return { tag: a?.tagName, cls: a?.className || '', text: (a?.textContent || '').trim(), aria: a?.getAttribute?.('aria-label') || '', tabIndex: a?.tabIndex, inSheet: !!a?.closest?.('.sheet'), isBody: a === document.body };
+    });
+    await step('onboarding moves focus to step h1 and updates role=status', async () => {
+      for (const [app, steps] of [['en', ['1 of 3', '2 of 3', '3 of 3']], ['ne', ['१ / ३', '२ / ३', '३ / ३']]]) {
+        const p = await open(b, 'focus-start-' + app, { ready: false, app }, { viewport: { width: 340, height: 600 } });
+        try {
+          await p.waitForSelector('.start footer .gold');
+          assert.equal(await p.innerText('.start [role="status"]'), steps[0]);
+          await p.click('.start footer .gold');
+          await p.waitForSelector('.stage[data-at="1"]');
+          let a = await active(p);
+          assert.equal(a.tag, 'H1', `step 2 focuses h1 (${app})`);
+          assert.equal(a.tabIndex, -1);
+          assert.equal(await p.innerText('.start [role="status"]'), steps[1]);
+          await p.click('.start footer .gold');
+          await p.waitForSelector('.stage[data-at="2"]');
+          a = await active(p);
+          assert.equal(a.tag, 'H1', `step 3 focuses h1 (${app})`);
+          assert.equal(await p.innerText('.start [role="status"]'), steps[2]);
+          await p.click('.start footer .icon-button');
+          await p.waitForSelector('.stage[data-at="1"]');
+          a = await active(p);
+          assert.equal(a.tag, 'H1', `back to step 2 focuses h1 (${app})`);
+          assert.equal(await p.innerText('.start [role="status"]'), steps[1]);
+          await p.click('.start footer .icon-button');
+          await p.waitForSelector('.stage[data-at="0"]');
+          a = await active(p);
+          assert.equal(a.tag, 'H1', `back to step 1 focuses h1 (${app})`);
+          assert.equal(await p.innerText('.start [role="status"]'), steps[0]);
+          const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          assert(wide <= 0, `onboarding (${app}) overflows horizontally by ${wide}px`);
+        } finally { await p.context().close().catch(() => {}); }
+      }
+    });
+    const p = await open(b, 'focus');
+    try {
+      await step('sheets focus primary input and restore opener on close', async () => {
+        // Link sheet
+        const linkBtn = p.locator('.bring button >> nth=2');
+        await linkBtn.focus(); await linkBtn.click();
+        await p.waitForSelector('.sheet input');
+        assert.equal((await active(p)).tag, 'INPUT', 'Link sheet focuses input');
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('.sheet', { state: 'detached' });
+        assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('.bring button')[2]), true, 'Link sheet returns focus to opener');
+
+        // Write screen
+        await p.click('.bring button >> nth=3');
+        await p.waitForSelector('.write-view textarea');
+        assert.equal((await active(p)).tag, 'TEXTAREA', 'Write view focuses textarea');
+        await p.fill('.write-view textarea', 'Clouds carry water.\n\nRivers flow to the sea.');
+        await p.click('.write-view header .gold');
+        await p.waitForSelector('.para');
+
+        // Note sheet
+        const noteBtn = p.locator('.act >> nth=3');
+        await noteBtn.focus(); await noteBtn.click();
+        await p.waitForSelector('.sheet textarea');
+        assert.equal((await active(p)).tag, 'TEXTAREA', 'Note sheet focuses textarea');
+        await p.click('.sheet header .icon-button');
+        await p.waitForSelector('.sheet', { state: 'detached' });
+        assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('.act')[3]), true, 'Note sheet returns focus to opener');
+
+        // Rename sheet opened from More menu
+        const moreBtn = p.locator('header .icon-button >> nth=-1');
+        await moreBtn.focus(); await moreBtn.click();
+        await p.waitForSelector('.sheet .menu');
+        await p.locator('.sheet .menu button', { hasText: 'Rename' }).click();
+        await p.waitForSelector('.sheet input');
+        assert.equal((await active(p)).tag, 'INPUT', 'Rename sheet focuses input');
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('.sheet', { state: 'detached' });
+        assert.equal(await p.evaluate(() => { const btns = document.querySelectorAll('header .icon-button'); return document.activeElement === btns[btns.length - 1]; }), true, 'Rename sheet returns focus to More button');
+
+        // Correct sheet opened from word card
+        await p.locator('.word').first().click();
+        await p.waitForSelector('.word-sheet');
+        await p.locator('.word-sheet .menu button', { hasText: 'Correct' }).click();
+        await p.waitForSelector('.sheet textarea');
+        assert.equal((await active(p)).tag, 'TEXTAREA', 'Correct sheet focuses textarea');
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('.sheet', { state: 'detached' });
+
+        // Fallback mode without native showModal
+        const fallback = await p.evaluate(async () => {
+          const { sheet, el } = await import('/js/ui.js');
+          const opener = document.querySelector('.act');
+          opener.focus();
+          const origShow = HTMLDialogElement.prototype.showModal, origClose = HTMLDialogElement.prototype.close;
+          HTMLDialogElement.prototype.showModal = undefined;
+          HTMLDialogElement.prototype.close = undefined;
+          try {
+            const input = el('input', { type: 'text', 'aria-label': 'Test' });
+            const box = sheet('Fallback', input);
+            const openedOnInput = document.activeElement === input;
+            box.close();
+            await box.done;
+            const restoredOpener = document.activeElement === opener;
+            return { openedOnInput, restoredOpener };
+          } finally {
+            HTMLDialogElement.prototype.showModal = origShow;
+            HTMLDialogElement.prototype.close = origClose;
+          }
+        });
+        assert.equal(fallback.openedOnInput, true, 'fallback sheet focuses input');
+        assert.equal(fallback.restoredOpener, true, 'fallback sheet restores opener on close');
+      });
+
+      await step('Habre setup sheet keeps initial focus at top of guide', async () => {
+        await p.goto(at + 'app/#/teacher');
+        await p.waitForSelector('.meet .gold');
+        const setupBtn = p.locator('.meet .gold');
+        await setupBtn.focus(); await setupBtn.click();
+        await p.waitForSelector('.sheet .guide');
+        const a = await active(p);
+        assert.notEqual(a.tag, 'INPUT', 'Habre setup sheet does not jump to step 3 password input');
+        assert.equal(a.inSheet, true, 'focus stays inside setup sheet');
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('.sheet', { state: 'detached' });
+        assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('.meet .gold')), true, 'Habre setup returns focus to opener');
+      });
+
+      await step('words practice and removal never drop focus to body', async () => {
+        await p.evaluate(async () => {
+          const saved = await import('/js/words.js');
+          for (const [word, means] of [['बादल', 'cloud'], ['पानी', 'water'], ['हिउँ', 'snow']]) {
+            await saved.add({ word, means, lang: 'ne' });
+          }
+        });
+        await p.goto(at + 'app/#/words');
+        await p.waitForSelector('.words-due');
+        await p.click('.words-due');
+        await p.waitForSelector('.card-of > .gold');
+
+        // Card 1: Show meaning -> Not yet -> Card 2 h1
+        await p.click('.card-of > .gold');
+        let a = await active(p);
+        assert.equal(a.isBody, false, 'Show meaning does not drop focus to body');
+        assert.equal(a.tag, 'BUTTON', 'Show meaning focuses first recall button');
+        await p.click('.card-of .actions button >> nth=0');
+        await p.waitForSelector('.card-of > .gold');
+        a = await active(p);
+        assert.equal(a.isBody, false, 'Not yet does not drop focus to body');
+        assert.equal(a.tag, 'H1', 'Not yet moves focus to next card h1');
+
+        // Card 2: Show meaning -> I knew it -> Card 3 h1
+        await p.click('.card-of > .gold');
+        a = await active(p);
+        assert.equal(a.tag, 'BUTTON');
+        await p.click('.card-of .actions .gold');
+        await p.waitForSelector('.card-of > .gold');
+        a = await active(p);
+        assert.equal(a.tag, 'H1', 'I knew it moves focus to next card h1');
+
+        // Card 3: Show meaning -> I knew it -> Completion h1
+        await p.click('.card-of > .gold');
+        await p.click('.card-of .actions .gold');
+        await p.waitForSelector('.card-of h1');
+        a = await active(p);
+        assert.equal(a.isBody, false, 'finishing practice does not drop focus to body');
+        assert.equal(a.tag, 'H1', 'finishing practice moves focus to completion h1');
+
+        // Removing saved words: next row -> previous row -> empty state
+        await p.goto(at + 'app/#/words');
+        await p.waitForSelector('.kept');
+        assert.equal(await p.locator('.kept').count(), 3);
+        await p.locator('.kept >> nth=0').locator('.icon-button >> nth=-1').click();
+        await p.waitForFunction(() => document.querySelectorAll('.kept').length === 2);
+        a = await active(p);
+        assert.equal(a.isBody, false, 'removing first word does not drop focus to body');
+        assert.equal(a.tag, 'BUTTON', 'removing first word focuses next row button');
+
+        await p.locator('.kept >> nth=1').locator('.icon-button >> nth=-1').click();
+        await p.waitForFunction(() => document.querySelectorAll('.kept').length === 1);
+        a = await active(p);
+        assert.equal(a.isBody, false, 'removing last word does not drop focus to body');
+        assert.equal(a.tag, 'BUTTON', 'removing last word focuses previous row button');
+
+        await p.locator('.kept >> nth=0').locator('.icon-button >> nth=-1').click();
+        await p.waitForFunction(() => document.querySelectorAll('.kept').length === 0);
+        a = await active(p);
+        assert.equal(a.isBody, false, 'removing final word does not drop focus to body');
+        assert.equal(a.tag, 'P', 'removing final word focuses empty-state message');
+      });
+    } finally { await p.context().close().catch(() => {}); }
+  },
 };
 
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp', 'focus']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));
