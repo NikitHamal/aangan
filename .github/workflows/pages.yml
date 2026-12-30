@@ -13,6 +13,22 @@ jobs:
     environment: { name: github-pages, url: "${{ steps.site.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
+      # The downloads are always the newest release's files. If they can't be fetched, this stops and the site stays as it was.
+      - name: The newest release's apps
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for try in 1 2 3 4 5; do
+            if TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2> error.txt)"; then
+              rm -rf /tmp/latest
+              if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir /tmp/latest && (cd /tmp/latest && sha256sum -c SHA256SUMS.txt); then
+                python3 tools/release.py /tmp/latest "${TAG#v}"; exit
+              fi
+            elif grep -q 'HTTP 404' error.txt; then
+              echo "No release yet: the files in web/downloads stay"; exit 0
+            fi
+            sleep $((try * 5))
+          done
+          cat error.txt; exit 1
       - uses: actions/upload-pages-artifact@v3
         with: { path: web }
       - id: site

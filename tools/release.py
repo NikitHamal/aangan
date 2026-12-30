@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Puts the built apps on the site: python3 tools/release.py
+"""Puts the apps on the site: python3 tools/release.py [folder version]
 
 Copies the signed APK and the two Windows programs into web/downloads and writes downloads.json with their sizes and SHA-256.
-Build them first: docs/release.md.
+With a folder, it takes a release's files from there: .github/workflows/pages.yml does that each time the site is published.
+Without one, it takes the apps built here: docs/release.md.
 """
 import hashlib, json, pathlib, shutil, sys
 
@@ -13,11 +14,15 @@ builds = {
     "windows": (root / "windows/target/x86_64-pc-windows-gnu/release/aangan.exe", "aangan-x64.exe"),
     "windows32": (root / "windows/target/i686-pc-windows-gnu/release/aangan.exe", "aangan-x86.exe"),
 }
+version = (root / "VERSION").read_text().strip()
+if len(sys.argv) == 3:
+    folder, version = pathlib.Path(sys.argv[1]), sys.argv[2]
+    builds = {name: (folder / to, to) for name, (_, to) in builds.items()}
 out.mkdir(exist_ok=True)
-about = {"version": (root / "VERSION").read_text().strip()}
+about = {"version": version}
 for name, (built, to) in builds.items():
     if not built.is_file():
-        sys.exit(f"{built.relative_to(root)} is not built")
+        sys.exit(f"{built} is missing")
     data = built.read_bytes()
     if len(data) > 25_000_000:
         sys.exit(f"{to} is larger than the 25 MB that Cloudflare Pages allows")

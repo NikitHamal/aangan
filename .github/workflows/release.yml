@@ -1,8 +1,9 @@
+# Builds the Android and Windows apps on every branch. On main, a new number in VERSION also becomes a release of its own,
+# v<VERSION>, and the site then serves its files. A version that is already out is never changed: docs/release.md.
 name: Release
 on:
   push:
     branches: ['**']
-    tags: ['v*']
     paths:
       - 'android/**'
       - 'windows/**'
@@ -12,18 +13,38 @@ on:
       - 'VERSION'
       - '.github/workflows/release.yml'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag (e.g. v0.1.0-alpha)
-        required: false
-        default: v0.1.0-alpha
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.look.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        name: Is this a version that is not out yet?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.AANGAN_KEYSTORE_B64 }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "publish=no" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "Not main: build only"; exit 0; fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" > /dev/null 2> error.txt; then
+            echo "::notice::v$VERSION is already out, so nothing is published. Raise VERSION to publish."; exit 0
+          fi
+          grep -q 'HTTP 404' error.txt || { cat error.txt; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.0.1"; exit 1; }
+          grep -qx "version = \"$VERSION\"" windows/Cargo.toml || { echo "::error::windows/Cargo.toml has another version than VERSION"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::No Android signing key, so nothing can be published"; exit 1; }
+          echo "publish=yes" >> "$GITHUB_OUTPUT"
+
   android:
+    needs: version
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -44,26 +65,17 @@ jobs:
           AANGAN_PASSWORD: ${{ secrets.AANGAN_PASSWORD }}
           AANGAN_ALIAS: ${{ secrets.AANGAN_ALIAS }}
         run: ./gradlew :app:assembleRelease
-      - name: Prepare commit-hash-named APK
-        run: |
-          SHA="${GITHUB_SHA::7}"
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="v0.1.0-alpha"
-          fi
-          VER="${TAG#v}"
-          mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk "dist/aangan-${VER}-${SHA}-android.apk"
+      - run: |
           rm -f /tmp/aangan-release.jks
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/aangan.apk
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
           path: dist/*.apk
 
   windows:
+    needs: version
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -75,53 +87,43 @@ jobs:
         run: |
           cargo build --release --target x86_64-pc-windows-gnu
           cargo build --release --target i686-pc-windows-gnu
-      - name: Prepare commit-hash-named executables
-        run: |
-          SHA="${GITHUB_SHA::7}"
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="v0.1.0-alpha"
-          fi
-          VER="${TAG#v}"
+      - run: |
           mkdir -p dist
-          cp windows/target/x86_64-pc-windows-gnu/release/aangan.exe "dist/aangan-${VER}-${SHA}-windows-x64.exe"
-          cp windows/target/i686-pc-windows-gnu/release/aangan.exe "dist/aangan-${VER}-${SHA}-windows-x86.exe"
+          cp windows/target/x86_64-pc-windows-gnu/release/aangan.exe dist/aangan-x64.exe
+          cp windows/target/i686-pc-windows-gnu/release/aangan.exe dist/aangan-x86.exe
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
           path: dist/*.exe
 
   publish:
-    needs: [android, windows]
+    needs: [version, android, windows]
+    if: needs.version.outputs.publish == 'yes'
     runs-on: ubuntu-24.04
+    permissions: { contents: write }
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Generate SHA-256 checksums
-        working-directory: dist
-        run: sha256sum aangan-* > SHA256SUMS.txt
-      - name: Publish GitHub Release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SHA="${GITHUB_SHA::7}"
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="v0.1.0-alpha"
-          fi
-          TITLE="Aangan ${TAG} (${SHA})"
-          NOTES="Automated release for commit \`${SHA}\` (\`${{ github.ref_name }}\`).\n\nIncludes signed Android APK and Windows x64/x86 executables with SHA-256 checksums."
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber --repo "${{ github.repository }}"
-            gh release edit "$TAG" --title "$TITLE" --notes "$(printf "$NOTES")" --prerelease --repo "${{ github.repository }}"
-          else
-            gh release create "$TAG" dist/* --title "$TITLE" --notes "$(printf "$NOTES")" --prerelease --target "$GITHUB_SHA" --repo "${{ github.repository }}"
-          fi
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          (cd dist && sha256sum aangan.apk aangan-x64.exe aangan-x86.exe > SHA256SUMS.txt)
+          # The part of CHANGELOG.md about this version
+          awk -v v="$VERSION" '/^## /{on = ($2 == v || $2 == v ","); next} on' CHANGELOG.md > notes.md
+          gh release create "v$VERSION" dist/aangan.apk dist/aangan-x64.exe dist/aangan-x86.exe dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Aangan $VERSION" --notes-file notes.md --latest
+
+  site:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions: { actions: write }
+    steps:
+      - name: Publish the site again, with the new files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

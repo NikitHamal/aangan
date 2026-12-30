@@ -16,3 +16,4 @@ First version, for the UDAAN Provincial Hackathon.
 - A hand-drawn board that Habre and you draw on together: flow charts, cycles, graphs, shapes, tables and more. Save it as a picture or as an Excalidraw file.
 - The Android app looks like the web app, starts on one screen, and keeps every chat with Habre.
 - Web, Android 5 and later, Windows 7 and later. The Android and Windows apps need no server of ours.
+- Each version is its own GitHub release, and the site's downloads are always the newest one.
