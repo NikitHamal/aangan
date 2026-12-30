@@ -494,12 +494,110 @@ const tests = {
       await c.close();
     });
   },
+  async shortcuts(b) {
+    const p = await open(b, 'shortcuts-page', ready, { viewport: { width: 390, height: 600 } });
+    try {
+      await step('page reader: bare Space scrolls and Alt+Shift+P toggles playback', async () => {
+        const id = await p.evaluate(async () => {
+          const docs = await import('/js/docs.js');
+          const paras = Array.from({ length: 18 }, (_, i) => ({ t: `Paragraph ${i + 1}. Water falls from the clouds as rain and rivers carry the water to the sea.` }));
+          const doc = await docs.add({ title: 'Long Page', from: 'typed', pages: [{ paras, state: 'read' }] });
+          doc.demo = true;
+          await docs.save(doc);
+          return doc.id;
+        });
+        await p.goto(at + `app/#/page/${id}`);
+        await p.waitForSelector('.para');
+        await p.context().setOffline(true);
+        const scrollInfo = await p.evaluate(() => {
+          const el = document.querySelector('.text');
+          el.focus();
+          return { top: el.scrollTop, canScroll: el.scrollHeight > el.clientHeight };
+        });
+        assert.equal(scrollInfo.canScroll, true, 'page text must be scrollable');
+        assert.equal(scrollInfo.top, 0);
+        await p.keyboard.press('Space');
+        await p.waitForFunction(() => document.querySelector('.text').scrollTop > 0);
+        assert.equal(await p.locator('.act.main.on').count(), 0, 'bare Space must not start playback');
+        assert.equal(await p.locator('.sheet').count(), 0, 'bare Space must not open voice download sheet');
+        await p.keyboard.press('Alt+Shift+P');
+        await p.waitForSelector('.act.main.on');
+        await p.waitForSelector('.word.now');
+        await p.keyboard.press('Alt+Shift+P');
+        await p.waitForSelector('.act.main:not(.on)');
+        assert.equal(await p.locator('.word.now').count(), 0);
+        // Ignore repeat/composing events and match e.code for non-ASCII Option/Devanagari output
+        await p.evaluate(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'P', altKey: true, shiftKey: true, repeat: true, bubbles: true }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'P', altKey: true, shiftKey: true, isComposing: true, bubbles: true }));
+        });
+        await wait(150);
+        assert.equal(await p.locator('.act.main.on').count(), 0, 'repeat/composing Alt+Shift+P must not start playback');
+        await p.evaluate(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: '∏', altKey: true, shiftKey: true, bubbles: true }));
+        });
+        await p.waitForSelector('.act.main.on');
+        await p.keyboard.press('Alt+Shift+P');
+        await p.waitForSelector('.act.main:not(.on)');
+        // Ignore shortcut inside dialog/textarea
+        await p.click('.act >> nth=3');
+        await p.waitForSelector('.sheet textarea');
+        await p.focus('.sheet textarea');
+        await p.keyboard.press('Alt+Shift+P');
+        await wait(150);
+        assert.equal(await p.locator('.act.main.on').count(), 0, 'Alt+Shift+P inside dialog must not start playback');
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('.sheet', { state: 'detached' });
+      });
+    } finally { await p.context().close().catch(() => {}); }
+
+    const g = await gemini.start({ answer: () => [{ text: 'ok' }] });
+    const callBrowser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+    const q = await open(callBrowser, 'shortcuts-call', ready, { permissions: ['microphone'] });
+    await q.addInitScript(([live, chat]) => { self.AANGAN_LIVE = live; self.AANGAN_CHAT = chat; }, [g.live, g.chat]);
+    await q.route('https://generativelanguage.googleapis.com/**', r => r.fulfill({ status: r.request().method() === 'OPTIONS' ? 204 : 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: '{}' }));
+    await q.reload();
+    try {
+      await step('call screen: bare m does not mute and Alt+Shift+M toggles mute', async () => {
+        await q.evaluate(async () => {
+          const teacher = await import('/js/teacher.js');
+          const err = await teacher.saveKey('AIza-not-a-real-key-for-tests-000000');
+          if (err) throw new Error('saveKey failed: ' + err);
+        });
+        await q.goto(at + 'app/#/teacher');
+        await q.waitForSelector('.button.ring');
+        await q.click('.button.ring');
+        await q.waitForSelector('.call-view');
+        const mic = q.locator('.call-view footer .act').first();
+        await q.waitForFunction(() => document.querySelector('.call-view footer .act')?.getAttribute('aria-pressed') === 'false');
+        await q.keyboard.press('m');
+        await wait(150);
+        assert.equal(await mic.getAttribute('aria-pressed'), 'false', 'bare m must not mute call');
+        await q.keyboard.press('Alt+Shift+M');
+        await q.waitForFunction(() => document.querySelector('.call-view footer .act')?.getAttribute('aria-pressed') === 'true');
+        await q.keyboard.press('Alt+Shift+M');
+        await q.waitForFunction(() => document.querySelector('.call-view footer .act')?.getAttribute('aria-pressed') === 'false');
+        // Ignore shortcut inside write dialog
+        await q.click('.call-view footer .act >> nth=2');
+        await q.waitForSelector('.sheet textarea');
+        await q.keyboard.press('Alt+Shift+M');
+        await wait(150);
+        assert.equal(await mic.getAttribute('aria-pressed'), 'false', 'Alt+Shift+M inside dialog must not mute call');
+        await q.keyboard.press('Escape');
+        await q.waitForSelector('.sheet', { state: 'detached' });
+        await q.click('.act.end');
+      });
+    } finally {
+      await callBrowser.close().catch(() => {});
+      g.close();
+    }
+  },
 };
 
 (async () => {
   for (let i = 0; i < 80; i++) try { await fetch(at); break; } catch { await wait(100); }
   const only = process.argv[2], b = await chromium.launch(), failed = [];
-  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
+  for (const group of only ? [[only]] : [['start', 'photo'], ['pdf', 'speaking'], ['offline'], ['teacher'], ['work'], ['looks', 'csp', 'shortcuts']]) await Promise.all(group.map(n => tests[n](b).catch(e => { failed.push(n); console.log('FAILED', n, e.message.slice(0, 900)); })));
   if (problems.length) console.log([...new Set(problems)].join('\n'));
   const closeWithTimeout = p => Promise.race([p.catch(() => {}), wait(5000)]);
   await closeWithTimeout(Promise.all(b.contexts().map(c => c.close().catch(() => {}))));

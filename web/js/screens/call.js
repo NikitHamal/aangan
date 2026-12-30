@@ -4,7 +4,7 @@ import { avatar } from '../avatar-view.js';
 import { makeBoard } from '../board.js';
 import { boardView } from '../board-view.js';
 import { langOf } from '../../engine/shared/page.js';
-import { button, el, icon, iconButton, sheet } from '../ui.js';
+import { button, el, icon, iconButton, isShortcut, sheet } from '../ui.js';
 import { writing } from '../writing.js';
 import { t } from '../state.js';
 
@@ -35,7 +35,7 @@ export default async function screen({ go, back }) {
     if (eye.of !== c.camera) { eye.of = c.camera; eye.hidden = !c.camera; eye.replaceChildren(...(c.camera ? [c.camera.video, iconButton('flip', t('call.flip'), () => teacher.camera(true, c.camera.facing === 'user' ? 'environment' : 'user'))] : [])); c.camera?.video.play().catch(() => {}); }
   };
   const tick = setInterval(() => { clock.textContent = teacher.time(); }, 500), unwatch = teacher.watch(draw);
-  const keys = e => { if (e.target.closest?.('input,textarea,dialog')) return; if (e.key === 'Escape') back('pages'); else if (e.key === 'm') teacher.mute(!teacher.call?.muted); };
+  const keys = e => { if (e.target.closest?.('input,textarea,dialog')) return; if (e.key === 'Escape') back('pages'); else if (isShortcut(e, 'KeyM')) { e.preventDefault(); teacher.mute(!teacher.call?.muted); } };
   addEventListener('keydown', keys); clock.textContent = teacher.time(); draw();
   return { view, full: true, title: t('teacher.name'), close() { clearInterval(tick); unwatch(); board.close(); removeEventListener('keydown', keys); if (teacher.call?.camera) teacher.camera(false); } };
 }

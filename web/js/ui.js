@@ -93,3 +93,15 @@ export const pickFile = accept => new Promise(resolve => {
   const input = el('input', { type: 'file', accept, onchange: () => resolve(input.files[0]) });
   input.click();
 });
+
+/** True when a modifier-key shortcut (Alt+Shift+<key>) fires outside editable fields and dialogs. */
+export function isShortcut(e, match) {
+  if (!e || e.isComposing || e.repeat) return false;
+  if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return false;
+  const target = e.target?.nodeType === 3 ? e.target.parentElement : e.target;
+  if (target?.isContentEditable || target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),dialog')) return false;
+  const code = typeof match === 'string' ? (match.length === 1 ? 'Key' + match.toUpperCase() : match) : match?.code;
+  const key = typeof match === 'string' ? (match.startsWith('Key') ? match.slice(3).toLowerCase() : match.toLowerCase()) : match?.key?.toLowerCase();
+  if (e.code) return e.code === code;
+  return typeof e.key === 'string' && e.key.toLowerCase() === key;
+}

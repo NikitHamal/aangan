@@ -5,7 +5,7 @@ import * as tools from '../tools.js';
 import * as sound from '../sound.js';
 import { translate, tool, way, target } from '../translate.js';
 import { langOf, sentences, typed, words } from '../../engine/shared/page.js';
-import { button, calm, el, icon, iconButton, move, say, sheet, saveFile } from '../ui.js';
+import { button, calm, el, icon, iconButton, isShortcut, move, say, sheet, saveFile } from '../ui.js';
 import { need } from '../tool-card.js';
 import { writing } from '../writing.js';
 import { wordCard } from '../word-card.js';
@@ -240,7 +240,7 @@ export default async function page({ id, extra, go, back }) {
   const view = el('div', { class: 'doc-view' + (swap ? '' : ' no-picture') },
     el('header', {}, iconButton('close', t('close'), () => back('pages')), title, swap, doc.pages.length > 1 && el('div', { class: 'turn' }, before, count, after), iconButton('more', t('page.menu'), more)),
     picture, el('div', { class: 'words' }, text, back2), el('footer', {}, trans, read, listen, notes));
-  const keys = e => { if (e.target.closest?.('input,textarea,dialog')) return; if (e.key === 'ArrowRight') turn(1); else if (e.key === 'ArrowLeft') turn(-1); else if (e.key === 'Escape') back('pages'); else if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); listen.click(); } };
+  const keys = e => { if (e.target.closest?.('input,textarea,dialog')) return; if (e.key === 'ArrowRight') turn(1); else if (e.key === 'ArrowLeft') turn(-1); else if (e.key === 'Escape') back('pages'); else if (isShortcut(e, 'KeyP')) { e.preventDefault(); listen.click(); } };
   addEventListener('keydown', keys);
   const unwatch = jobs.watch(() => { for (const j of jobs.list()) if (j.doc === doc) blocks.forEach(b => b.para.tr && b.show(b.para.tr)); });
   /** What the teacher may do with the open page. */
