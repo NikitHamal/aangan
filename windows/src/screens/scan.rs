@@ -271,16 +271,9 @@ pub fn view(app: &mut App, s: &Rc<Scanner>) -> El {
     let mut done = app.busy(done, saving);
     done.off = saving;
 
-    let foot_inner = if narrow {
-        if count > 0 {
-            row(12.0, vec![stack(vec![shutter]).align(Side::Mid).grow(), done]).align(Side::Mid).full()
-        } else {
-            stack(vec![shutter]).mid().full()
-        }
-    } else {
-        let right = stack(vec![if count > 0 { done } else { space(0.0, 48.0) }]).align(Side::End).justify(Side::Mid).grow();
-        row(16.0, vec![stack(vec![]).grow(), shutter, right]).align(Side::Mid).full().most(1024.0)
-    };
+    // The shutter stands in the middle, with or without a way to finish beside it
+    let right = stack(vec![if count > 0 { done } else { space(0.0, 48.0) }]).align(Side::End).justify(Side::Mid).grow();
+    let foot_inner = row(if narrow { 6.0 } else { 16.0 }, vec![stack(vec![]).grow(), shutter, right]).align(Side::Mid).full().most(1024.0);
     let foot = stack(vec![foot_inner]).align(Side::Mid).full().pad(g, if narrow { 10.0 } else { 14.0 });
 
     col(0.0, vec![head, body.grow(), foot]).full().tall()

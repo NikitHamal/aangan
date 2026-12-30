@@ -130,7 +130,7 @@ pub fn view(app: &mut App) -> El {
     let on = app.opening;
     let side = room >= 780.0;
     // The words take three lines here, so the picture stands lower
-    let tight = room < 345.0;
+    let tight = room < 345.0 || !wide && !english();
     let h = if side { (app.ui.w * 0.2).clamp(196.0, 272.0).min((app.ui.h * 0.42).max(196.0)) } else { (room * 0.52).clamp(196.0, 260.0) + if tight { 32.0 } else { 0.0 } };
     let w = if side { (room - 36.0) * 2.1 / 5.1 } else { room };
     let scan = app.disc(id("scan disc"), "camera", t("bring.scan"), true, |a| scan::open(a, None));
@@ -163,7 +163,12 @@ fn library(app: &mut App, all: Vec<Rc<Doc>>, room: f32) -> El {
     let open = app.library.open;
     let find = app.round(id("pages find"), "search", t("pages.search"), 44.0, if open { Some(Btn::Plain) } else { None }, |a| {
         a.library.open = !a.library.open;
-        if a.library.open { a.ui.focus = Some(id("pages search")) } else { a.library.clear(); a.ui.edits.remove(&id("pages search")); let docs = a.docs.list(); refresh(a, &docs) }
+        if a.library.open {
+            a.ui.focus = Some(id("pages search"));
+            // What is found needs room below, so the shelf comes up to the top
+            let up = a.ui.names().iter().find(|n| n.0 == t("pages.search")).map_or(0.0, |n| n.1.y - 18.0);
+            if let Some(r) = a.ui.rolls.get_mut(&id("pages")) { r.to = (r.at + up).max(0.0); r.most = r.most.max(r.to) }
+        } else { a.library.clear(); a.ui.edits.remove(&id("pages search")); let docs = a.docs.list(); refresh(a, &docs) }
         a.ui.live = true;
     });
     let mut kids = vec![row(8.0, vec![app.head(t("pages.mine")).grow(), find]).full()];
@@ -177,9 +182,9 @@ fn library(app: &mut App, all: Vec<Rc<Doc>>, room: f32) -> El {
     }
     let shown: Vec<Rc<Doc>> = match &app.library.ids { Some(ids) => ids.iter().filter_map(|i| all.iter().find(|d| d.id == *i).cloned()).collect(), None => all };
     if shown.is_empty() {
-        let reset = app.button(id("pages reset"), t("pages.reset"), Btn::Plain, None, |a| { a.library.reset(); a.ui.edits.remove(&id("pages search")); a.ui.live = true });
+        let reset = app.button(id("pages reset"), t("pages.reset"), Btn::Plain, None, |a| { a.library.clear(); a.ui.edits.remove(&id("pages search")); a.ui.live = true });
         kids.push(col(14.0, vec![app.lead(t("pages.none")), reset]).pad(0.0, 14.0));
-        return col(14.0, kids).full();
+        return col(14.0, kids).full().least(0.0, if open { app.ui.h - 60.0 } else { 0.0 });
     }
     let wide = app.ui.wide();
     let n = if wide { ((room / 164.0) as usize).clamp(3, 8) } else { 3 };
@@ -191,7 +196,7 @@ fn library(app: &mut App, all: Vec<Rc<Doc>>, room: f32) -> El {
     while cards.peek().is_some() { let r = row(0.0, cards.by_ref().take(n).collect()).align(Side::Start).full(); rows.push(board(app, r, high, if wide { 10.0 } else { 9.0 })) }
     kids.push(col(if wide { 20.0 } else { 14.0 }, rows).full());
     let _ = p;
-    col(14.0, kids).full()
+    col(14.0, kids).full().least(0.0, if open { app.ui.h - 60.0 } else { 0.0 })
 }
 
 fn card(app: &mut App, d: &Rc<Doc>, w: f32, high: f32) -> El {

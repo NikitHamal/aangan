@@ -75,8 +75,10 @@ pub fn sprout(step: usize, w: f32, p: &Palette) -> El {
     }).size(w, w * 64.0 / 48.0)
 }
 
-macro_rules! kept { ($($n:literal),*) => { fn kept(name: &str, dark: bool) -> &'static [u8] { match (name, dark) { $(($n, false) => include_bytes!(concat!("../../../web/art/plates/", $n, "-light.webp")), ($n, true) => include_bytes!(concat!("../../../web/art/plates/", $n, "-dark.webp")),)* _ => &[] } } } }
-kept!("b-scan", "b-file", "b-link", "b-write", "c-water", "c-place", "c-parts", "growing-en", "growing-ne", "t-dict", "yard-tall");
+macro_rules! kept { ($($n:literal),*) => { fn kept(name: &str, dark: bool) -> &'static [u8] { match (name, dark) { $(($n, false) => include_bytes!(concat!("../../../web/art/plates/", $n, "-light.webp")), ($n, true) => include_bytes!(concat!("../../../web/art/plates/", $n, "-dark.webp")),)*
+    // The courtyard for a tall place, with its shade thinned out where the drawing is cut at its sides
+    ("yard-tall", false) => include_bytes!("../../art/yard-tall-light.webp"), ("yard-tall", true) => include_bytes!("../../art/yard-tall-dark.webp"), _ => &[] } } } }
+kept!("b-scan", "b-file", "b-link", "b-write", "c-water", "c-place", "c-parts", "growing-en", "growing-ne", "t-dict");
 
 impl App {
     /// One of the printed pictures, as large as its place allows.

@@ -63,7 +63,7 @@ pub fn view(app: &mut App) -> El {
 
     let big = if side { (w * 0.034).clamp(32.0, 50.0) } else if h < 640.0 { 25.0 } else { 30.0 };
     let title = text(t("hello.title"), TITLE.at(big, if english() { 1.14 } else { 1.34 }), p.ink);
-    let words = col(12.0, vec![title.arrive(&mut app.ui, id("start title"), 1), text(t("hello.text"), BODY.at(if side { 17.0 } else { 15.0 }, 1.55), p.second).most(420.0).arrive(&mut app.ui, id("start text"), 2)]);
+    let words = col(12.0, vec![title.arrive(&mut app.ui, id("start title"), 1), text(t("hello.text"), BODY.at(if side { 17.0 } else { 15.0 }, 1.55), p.second).most(match (english(), side) { (true, true) => 335.0, (true, false) => 295.0, _ => 420.0 }).arrive(&mut app.ui, id("start text"), 2)]);
     // The language is the one thing worth asking here
     let tongues = [(true, "English"), (false, "नेपाली")].into_iter().map(|(v, name)| {
         let on = english() == v;
