@@ -57,7 +57,7 @@ h2 { font-size:clamp(1.75rem,1.5rem + .6vw,2.5rem); font-weight:300; line-height
 .mean { min-height:3em; margin-top:.5em; font-size:clamp(15px,1.15vw,21px); line-height:1.5; color:var(--ink2); text-wrap:balance; } .mean b { font-weight:500; color:var(--ink); }
 .hero .actions { margin-top:clamp(18px,1.79vw,42px); } .hero .action { min-height:clamp(44px,2.82vw,58px); font-size:clamp(14px,1vw,20px); padding:0 1.4em; } .when-stop,.going .when-play { display:none; } .going .when-stop { display:block; }
 .pips { position:absolute; left:0; right:0; top:100%; display:flex; justify-content:center; gap:2px; opacity:0; visibility:hidden; transition:opacity .3s; } .reading .pips { opacity:1; visibility:visible; } .pips button { width:30px; height:44px; padding:0; border:0; background:none; display:grid; place-items:center; } .pips i { width:10px; height:10px; border-radius:5px; background:var(--s3); transition:width .35s var(--out),background-color .2s; } .pips button:hover i { background:var(--ink3); } .pips [aria-current] i { width:26px; background:var(--ink); }
-.lesson { width:min(100%,calc((100svh - 64px) * 1.62)); aspect-ratio:1440/610; margin-top:auto; padding-top:0; } .hero { padding-bottom:clamp(0px,1.4vh,18px); }
+.lesson { width:min(100%,max(56rem,calc((100svh - 64px - 17.5rem) * 2.36))); aspect-ratio:1440/610; margin-top:auto; } .hero { padding-bottom:clamp(0px,1.4vh,18px); }
 .lesson { max-width:2100px; }
 @media (prefers-reduced-motion:no-preference) {
   html { scroll-behavior:smooth; } .rise { animation:rise .8s var(--out) both .12s; } h1 .rise { display:inline-block; } h1 .rise:nth-child(2) { animation-delay:.2s; } h1 .rise:nth-child(3) { animation-delay:.28s; } p.rise { animation-delay:.38s; } .actions.rise { animation-delay:.46s; }
