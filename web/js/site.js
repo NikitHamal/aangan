@@ -177,7 +177,7 @@ $('lamp').onclick = async () => {
   let kind = 'scan', sweep = 0;
   const run = () => {
     const me = ++sweep, from = performance.now();
-    const rest = innerWidth < 900 ? 96 : 57;
+    const rest = innerWidth < 900 ? 96 : 55;
     if (calm()) return cut(rest);
     const go = now => { if (me !== sweep) return; const u = clamp((now - from - 350) / 1500, 0, 1); cut(((1 - (1 - u) ** 3) * rest).toFixed(2)); if (u < 1) requestAnimationFrame(go); };
     cut(0); requestAnimationFrame(go);
