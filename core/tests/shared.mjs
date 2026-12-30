@@ -1,7 +1,7 @@
 // Checks the scripts that all three apps share: node core/tests/shared.mjs
 import assert from 'node:assert/strict';
 import * as page from '../js/page.js';
-import { article } from '../js/article.js';
+import { article, attribute } from '../js/article.js';
 import { found, front, join, places, when } from '../js/online.js';
 import { digits, phrases, plain } from '../js/phrase.js';
 import { openWords } from '../js/meaning.js';
@@ -18,8 +18,91 @@ const text = 'Snow melts in spring, and it fills the rivers of the hills &amp; v
 assert.deepEqual(article(`<!doctype html><title>Site</title><meta property="og:title" content="Rivers &#38; snow"><nav><p>Home, sport, politics and all the other things we have for you today</p></nav><div class=main><h1>Rivers</h1><section><p>${text}<sup class="reference">[1]</sup><p>${text}</section><section><h2>More</h2><p>${text}</p><script>if (a < b) "<p>no</p>"</script><ul><li>One<li>Two</ul></section></div><footer><p>Contact</p></footer>`),
   { title: 'Rivers & snow', paras: [...Array(2).fill('Snow melts in spring, and it fills the rivers of the hills & valleys.'), 'More', 'Snow melts in spring, and it fills the rivers of the hills & valleys.', 'One', 'Two'] });
 assert.equal(article('<p>Short'), null);
-const book = openWords(readFileSync(new URL('../../web/models/dict/words.tsv', import.meta.url), 'utf8'));
+// Raw-text tags: mixed-case closing tags, multiple titles, unclosed raw-text tags, and repeated attribute() calls
+assert.deepEqual(
+  article(`<!doctype html><title>  </title><TITLE>Hills &amp; Rivers</TiTlE><title>Ignored</title><div class=main><STYLE>body { color: red; } <p>fake</p></StYlE><p>${text}</p><SCRIPT>var x = "<p>not a para</p>";</ScRiPt><p>${text}</p><textarea><p>inside textarea</p></TeXtArEa><noscript><p>no js</p></NoScRiPt><template><p>tpl</p></TeMpLaTe></div>`),
+  { title: 'Hills & Rivers', paras: Array(2).fill('Snow melts in spring, and it fills the rivers of the hills & valleys.') }
+);
+assert.deepEqual(
+  article(`<title>Unclosed Title &amp; More`),
+  null
+);
+assert.deepEqual(
+  article(`<title>Fallback Title</title><div class=main><p>${text}</p><p>${text}</p><script>if (a < b) "<p>never closes</p>"`),
+  { title: 'Fallback Title', paras: Array(2).fill('Snow melts in spring, and it fills the rivers of the hills & valleys.') }
+);
+assert.equal(attribute(' href="/a?x=1&amp;y=2" title=\'One\' data-k=val', 'href'), '/a?x=1&y=2');
+assert.equal(attribute(' href="/b" HREF="/c"', 'href'), '/b');
+assert.equal(attribute(' title=\'One\'', 'title'), 'One');
+assert.equal(attribute(' data-k=val', 'data-k'), 'val');
+assert.equal(attribute(' href="/a"', 'missing'), '');
+for (let i = 0; i < 80; i++) assert.equal(attribute(` data-a${i}="v${i}"`, `data-a${i}`), `v${i}`);
+assert.equal(attribute(' href="/still-works"', 'href'), '/still-works');
+const dictText = readFileSync(new URL('../../web/models/dict/words.tsv', import.meta.url), 'utf8');
+const book = openWords(dictText);
 for (const [w, m] of [['समुद्रको', 'sea'], ['घरहरूमा', 'house'], ['clouds', 'cloud']]) assert(JSON.stringify(book.look(w)).includes(m), w);
+{ // Indexed find() matches baseline full-scan output and stays sub-linear on misses/rare prefixes
+  const rows = new Map(), back = new Map(), turned = [];
+  for (const line of dictText.split('\n')) {
+    const [word, kind, part, all] = line.split('\t');
+    if (!all) continue;
+    const row = { word, kind, part, means: all.split('; ') };
+    rows.has(word) ? rows.get(word).push(row) : rows.set(word, [row]);
+    if (/[\u0900-\u097F]/.test(word)) for (const m of row.means) { const k = m.toLowerCase().replace(/^(to|a|an|the) /, ''); if (/^[a-z' -]{2,24}$/.test(k)) back.has(k) ? back.get(k).push(row) : back.set(k, [row]); }
+    else if (/^[\u0900-\u097F]+$/.test(all)) turned.push([all, word]);
+  }
+  for (const [ne, en] of turned) { const r = rows.get(ne); if (!r) rows.set(ne, [{ word: ne, kind: 'm', part: '', means: [en] }]); else if (r[0].kind === 'm' && !r[0].means.includes(en) && r[0].means.length < 4) r[0].means.push(en); }
+  const TAILS = ['हरूलाई', 'हरूले', 'हरूको', 'हरूका', 'हरूमा', 'हरूबाट', 'हरू', 'लाई', 'बाट', 'सँग', 'को', 'का', 'की', 'ले', 'मा', 'नै', 'चाहिँ', 'भन्दा', 'सम्म'];
+  const VERBS = ['नुहुन्छ', 'नुहोस्', 'नुपर्छ', 'िन्छ', 'न्छन्', 'न्छ', 'छन्', 'छ', 'एको', 'एका', 'एकी', 'ने', 'न', 'यो', 'ए', 'दै', 'ेर', 'ेको', 'ेका', 'े', 'नु'];
+  const cleanWord = w => w.replace(/^[^\u0900-\u097FA-Za-z]+|[^\u0900-\u097FA-Za-z]+$/g, '').replace(/[।॥]/g, '');
+  const baselineLook = raw => {
+    const w = cleanWord(raw);
+    if (!w) return null;
+    if (/^[A-Za-z]/.test(w)) {
+      const k = w.toLowerCase();
+      for (const f of [k, k.replace(/ies$/, 'y'), k.replace(/es$/, ''), k.replace(/s$/, ''), k.replace(/ied$/, 'y'), k.replace(/ed$/, ''), k.replace(/ed$/, 'e'), k.replace(/ing$/, ''), k.replace(/ing$/, 'e'), k.replace(/(.)\1(ing|ed)$/, '$1')]) if (rows.has(f) || back.has(f)) return { word: f, rows: [...(rows.get(f) || []), ...(back.get(f) || []).slice(0, 6)] };
+      return null;
+    }
+    const tries = [w];
+    for (const t of TAILS) if (w.length > t.length + 1 && w.endsWith(t)) tries.push(w.slice(0, -t.length));
+    for (const s of [...tries]) for (const t of VERBS) if (s.length > t.length && s.endsWith(t)) tries.push(s.slice(0, -t.length) + 'नु', s.slice(0, -t.length) + '्नु');
+    const found = tries.filter(x => rows.has(x));
+    const hand = found.find(x => rows.get(x).some(r => r.kind === 'w')), word = hand || found[0];
+    return word ? { word, rows: [...rows.get(word)].sort((a, b) => (a.kind === 'w' ? 0 : 1) - (b.kind === 'w' ? 0 : 1)) } : null;
+  };
+  const baselineFind = (typed, most = 30) => {
+    const q = typed.trim().toLowerCase(), out = [];
+    if (!q) return out;
+    const exact = baselineLook(q);
+    if (exact) out.push(...exact.rows);
+    const from = /^[a-z]/.test(q) ? [...back.keys()].filter(k => k.startsWith(q)).sort((a, b) => a.length - b.length).slice(0, most).flatMap(k => back.get(k).slice(0, 2)) : [];
+    if (!from.length) for (const [w, r] of rows) { if (w.startsWith(q)) from.push(...r); if (from.length > most) break; }
+    return [...new Set([...out, ...from])].slice(0, most);
+  };
+  for (const [q, most] of [
+    ['a', 30], ['w', 30], ['wa', 30], ['in', 30], ['water', 30], ['house', 30], ['zz', 30],
+    ['ने', 30], ['पा', 30], ['स', 30], ['क्ष्', 30], ['ज्ञ', 30],
+    ['', 30], ['   ', 30], ['  Water ', 30], ['WATER', 30], ['a', 5], ['ने', 10], ['water', 1], ['a', 50],
+  ]) assert.deepEqual(book.find(q, most), baselineFind(q, most), `find(${JSON.stringify(q)}, ${most})`);
+
+  // Regression guard: miss/rare prefix lookups must scale sub-linearly (O(log N)), not linearly (O(N))
+  const makeDict = n => {
+    const lines = new Array(n);
+    for (let i = 0; i < n; i++) lines[i] = `ने${String(i).padStart(5, '0')}\tw\tn\tword${String(i).padStart(5, '0')}`;
+    return openWords(lines.join('\n'));
+  };
+  const small = makeDict(500), large = makeDict(50000);
+  const measure = (dict, q) => {
+    for (let i = 0; i < 50; i++) dict.find(q);
+    const t0 = performance.now();
+    for (let i = 0; i < 400; i++) dict.find(q);
+    return performance.now() - t0;
+  };
+  for (const q of ['zz', 'क्ष्']) {
+    const ratio = measure(large, q) / Math.max(measure(small, q), 0.01);
+    assert(ratio < 15, `expected sub-linear scaling for find(${JSON.stringify(q)}) across 100x size, got ${ratio.toFixed(1)}x`);
+  }
+}
 assert.deepEqual(page.matched(['पानी', 'पर्छ\u00a0।', 'अब'], [90, 10, 70, 20]), { clear: 'पानी पर्छ\u00a0।', not_clear: ['अब'] });
 { // Finding something to read
   const item = (title, link, date, about = '') => `<item><title>${title}</title>\n<link> ${link} </link><category><![CDATA[समाज]]></category><pubDate>${date}</pubDate><description><![CDATA[<p><img src="x">${about}</p>]]></description></item>`;

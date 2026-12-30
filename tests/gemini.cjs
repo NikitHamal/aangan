@@ -26,7 +26,7 @@ const pack = (body, op = 1) => { const b = Buffer.from(body), h = b.length < 126
 /** Speech that is not speech: a hum that opens and closes like syllables, 24 kHz. */
 const hum = seconds => { const n = Math.round(24000 * seconds), b = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(9000 * Math.sin(i * .045) * Math.abs(Math.sin(i / 24000 * 9))), i * 2); return b.toString('base64'); };
 
-exports.start = ({ port = 0, answer } = {}) => new Promise(ready => {
+exports.start = ({ port = 0, answer, sample } = {}) => new Promise(ready => {
   const seen = { setups: [], sound: 0, pictures: 0, texts: [], tools: [], chats: [] };
   let socket = null;
   const send = m => socket?.write(pack(JSON.stringify(m), 2));  // Google sends its text as binary frames
@@ -49,10 +49,27 @@ exports.start = ({ port = 0, answer } = {}) => new Promise(ready => {
     s.on('error', () => {}); socket = s;
     s.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n');
     seen.key = new URL(q.url, 'http://x').searchParams.get('key');
+    let previewSetup = null;
     frames(s, raw => {
       const m = JSON.parse(raw);
-      if (m.setup) { seen.setups.push(m.setup); send({ setupComplete: {} }); send({ sessionResumptionUpdate: { newHandle: 'h' + seen.setups.length, resumable: true } }); }
-      if (m.realtimeInput?.audio) seen.sound++; if (m.realtimeInput?.video) seen.pictures++; if (m.realtimeInput?.text) seen.texts.push(m.realtimeInput.text);
+      if (m.setup) {
+        seen.setups.push(m.setup);
+        if (!m.setup.tools) previewSetup = m.setup;
+        send({ setupComplete: {} });
+        if (m.setup.tools) send({ sessionResumptionUpdate: { newHandle: 'h' + seen.setups.length, resumable: true } });
+      }
+      if (m.realtimeInput?.audio) seen.sound++; if (m.realtimeInput?.video) seen.pictures++;
+      if (m.realtimeInput?.text) {
+        seen.texts.push(m.realtimeInput.text);
+        if (previewSetup) {
+          const voice = previewSetup.generationConfig?.speechConfig?.voiceConfig?.prebuiltVoiceConfig?.voiceName || '';
+          const reply = sample ? sample(voice, m.realtimeInput.text) : { speak: 'Hello, I am Habre.', seconds: 0.6 };
+          if (reply?.error) send({ error: reply.error });
+          else if (reply?.close) say.close(reply.close, reply.why || '');
+          else if (reply?.drop) say.drop();
+          else say.speak(reply?.speak || 'Hello, I am Habre.', reply?.seconds || 0.6);
+        }
+      }
       if (m.toolResponse) seen.tools.push(...m.toolResponse.functionResponses);
     });
   });

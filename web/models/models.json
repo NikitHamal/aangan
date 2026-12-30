@@ -3,7 +3,7 @@
  "tools": [
   {
    "id": "voice",
-   "credit": "Voice by Sakhiya",
+   "credit": "Voice by Sakhiya (1 MB Lite)",
    "link": "https://github.com/NikitHamal/Sakhiya",
    "licence": "Sakhiya model licence, noncommercial",
    "files": [
@@ -17,6 +17,43 @@
      ],
      "size": 1138112,
      "sha256": "d1be2231678c64b593f24aac9c84debd34bc04df98cf57b74305d59d1607c887"
+    },
+    {
+     "name": "frontend.json",
+     "bundled": true,
+     "parts": [
+      "voice/frontend.json"
+     ],
+     "size": 4347363,
+     "sha256": "9b6709e877ce6c8528f2a83d192023092d1c262314bcd1be8d057ce4cb4860f7"
+    },
+    {
+     "name": "en_lexicon.bin",
+     "bundled": true,
+     "parts": [
+      "voice/en_lexicon.bin"
+     ],
+     "size": 2013007,
+     "sha256": "fec16a3e320de43c7a72386ca0e8eb95bde72574a7ccafae6784579dbac63199"
+    }
+   ]
+  },
+  {
+   "id": "voice-hq",
+   "credit": "Voice by Sakhiya Laya Bi (5 MB)",
+   "link": "https://huggingface.co/NikitHamal/sakhiya-laya-bi",
+   "licence": "Sakhiya model licence, noncommercial",
+   "files": [
+    {
+     "name": "model.q8_0.gguf",
+     "urls": [
+      "https://huggingface.co/NikitHamal/sakhiya-laya-bi/resolve/f7e59dd2a4b1c0fc4c55a6b00ff082c064cde2c5/model.q8_0.gguf"
+     ],
+     "parts": [
+      "voice-hq/model.q8_0.gguf"
+     ],
+     "size": 4847552,
+     "sha256": "a26bf88aa02ad271a0027a773144d5b91fe123ce223ba599470e68c581d61cc5"
     },
     {
      "name": "frontend.json",

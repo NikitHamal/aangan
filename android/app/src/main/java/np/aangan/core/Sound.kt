@@ -1,6 +1,7 @@
 package np.aangan.core
 
 import android.annotation.SuppressLint
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -30,12 +31,24 @@ class Ending {
 /** Playing and recording. Playing stops when its coroutine is cancelled; the microphone is only open inside [record]. */
 object Sound {
     /** Plays 16-bit mono samples. Calls onWord on the main thread with the index of the word being said. */
-    @Suppress("DEPRECATION")
     suspend fun play(pcm: ShortArray, rate: Int, marks: IntArray = IntArray(0), onWord: (Int) -> Unit = {}) {
         if (pcm.isEmpty()) return
         // Streamed, because old devices refuse a whole page of speech in one buffer
         val room = max(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), 8192) * 2
-        val track = AudioTrack(AudioManager.STREAM_MUSIC, rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, room, AudioTrack.MODE_STREAM)
+        val track = AudioTrack(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+            AudioFormat.Builder()
+                .setSampleRate(rate)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build(),
+            room,
+            AudioTrack.MODE_STREAM,
+            AudioManager.AUDIO_SESSION_ID_GENERATE,
+        )
         if (track.state != AudioTrack.STATE_INITIALIZED) return track.release()
         try { coroutineScope {
             track.play()

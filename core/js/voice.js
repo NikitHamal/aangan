@@ -1,6 +1,10 @@
 // Sakhiya with a start time for every word. Runs in the browser's voice worker and in the native core.
-globalThis.openVoice = async ({ config, session, frontend, lexicon }) => {
+globalThis.openVoice = async ({ config, session, frontend, lexicon, rules }) => {
   await SK.load(frontend);
+  if (rules && SK.setLinguisticRules) {
+    const parsed = typeof rules === 'string' ? await (await fetch(rules)).json() : rules;
+    SK.setLinguisticRules(parsed);
+  }
   if (lexicon) await SK.loadEnLexicon(lexicon);
   const tts = new SakhiyaWeb();
   let parts = [];
