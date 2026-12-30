@@ -172,7 +172,7 @@ for (const r of rows) { r.addEventListener('pointerenter', e => { if (e.pointerT
 // ---- Habre: his own face, and his own board
 async function habre() {
   if (!(await json('data/site.json')).teacher) return;
-  const box = $('habre'), chalk = $('chalk'), asks = [...$('asks').children]; box.hidden = false;
+  const box = $('habre'), chalk = $('chalk'), asks = [...$('asks').children]; box.hidden = false; if (location.hash === '#habre') box.scrollIntoView();
   let mood = 'idle', turn = 0, asked = 'cloud', begun = false;
   $('face').append(avatar(230, () => mood, () => ({ mic: 0, voice: mood === 'happy' ? .12 : 0, bright: .5 })));
   const act = async what => {
