@@ -9,16 +9,17 @@ import { number, set, state, t } from '../state.js';
 const KEYS = 'https://aistudio.google.com/apikey', LIMITS = 'https://aistudio.google.com/usage';
 
 function setup(done) {
-  const field = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': t('teacher.key'), placeholder: t('teacher.key') }), adult = el('input', { type: 'checkbox' }), wrong = el('p', { class: 'wrong', role: 'alert' });
+  const wrong = el('p', { id: 'teacher-key-err', class: 'wrong', role: 'alert' });
+  const keyInput = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: t('teacher.key'), 'aria-describedby': 'teacher-key-err' }), adult = el('input', { type: 'checkbox' });
   const save = el('button', { type: 'submit', class: 'button gold', disabled: true }, el('span', {}, t('teacher.save')));
-  const can = () => { save.disabled = !(adult.checked && field.value.trim()); };
-  field.oninput = adult.onchange = can;
+  const can = () => { save.disabled = !(adult.checked && keyInput.value.trim()); };
+  keyInput.oninput = adult.onchange = can;
   const form = el('form', { class: 'form', onsubmit: async e => {
     e.preventDefault(); save.disabled = true; wrong.textContent = ''; save.firstChild.textContent = t('teacher.checking');
-    const bad = await teacher.saveKey(field.value);
+    const bad = await teacher.saveKey(keyInput.value);
     save.firstChild.textContent = t('teacher.save'); can();
     if (bad) wrong.textContent = t('teacher.error.' + bad); else { box.close(); say(t('teacher.ready')); done(); }
-  } }, field, wrong, el('label', { class: 'tick' }, adult, el('span', {}, t('teacher.adult'))), el('p', { class: 'fine' }, t('teacher.privacy')), save);
+  } }, formField(t('teacher.key'), keyInput, { id: 'teacher-api-key' }), wrong, el('label', { class: 'tick' }, adult, el('span', {}, t('teacher.adult'))), el('p', { class: 'fine' }, t('teacher.privacy')), save);
   const box = sheet(t('teacher.setup.start'), el('ol', { class: 'guide' },
     el('li', {}, el('div', {}, el('p', {}, t('teacher.step1')), el('a', { class: 'button', href: KEYS, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), el('span', {}, t('teacher.step1.open'))))),
     el('li', {}, el('div', {}, el('p', {}, t('teacher.step2')), el('div', { class: 'mock', 'aria-hidden': 'true', lang: 'en' }, el('span', {}, icon('plus'), 'Create API key'), icon('next'), el('span', {}, icon('copy'), 'Copy')))),

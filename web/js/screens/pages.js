@@ -28,9 +28,9 @@ export default async function pages({ go }) {
   };
   const file = async () => { const files = await pick('application/pdf,image/*,text/plain,.txt,.md', true); const d = files.length && await busy(() => bring.files(files), big); if (d) go('page/' + d.id); };
   const link = () => {
-    const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off', 'aria-label': t('bring.link') });
+    const input = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://', autocomplete: 'off' });
     const ok = el('button', { type: 'submit', class: 'button gold' }, el('span', {}, t('bring.read')));
-    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, input, ok);
+    const form = el('form', { class: 'form', onsubmit: async e => { e.preventDefault(); if (!input.value.trim()) return; ok.disabled = true; const doc = await busy(() => bring.link(input.value.trim())); ok.disabled = false; if (doc) { box.close(); go('page/' + doc.id); } } }, formField(t('bring.link'), input, { id: 'bring-link-url' }), ok);
     const box = sheet(t('bring.link'), form); input.focus();
   };
   const write = () => go('write');
@@ -48,7 +48,7 @@ export default async function pages({ go }) {
     'data-sample': p.id,
     onclick: () => openDemo(p.id),
   },
-    el('span', { class: 'cover' }, el('strong', {}, state.app === 'ne' ? p.title : p.titleEn), el('small', {}, el('i', {}, grade + ' · '), subject)),
+    el('span', { class: 'cover' }, el('strong', { lang: state.app === 'ne' ? 'ne' : 'en' }, state.app === 'ne' ? p.title : p.titleEn), el('small', {}, el('i', {}, grade + ' · '), subject)),
     el('span', { class: 'face' }, COVER[p.id] ? plate(COVER[p.id]) : null),
   ); });
   const demoSection = demoCards.length ? el('section', { class: 'demo-shelf', 'aria-label': t('demo.pick') },
@@ -60,7 +60,8 @@ export default async function pages({ go }) {
     const lines = d.pages[0]?.paras?.slice(0, 5).map(p => p.t).join(' ').slice(0, 260);
     const face = el('div', { class: 'thumb' }, COVER[d.demo] && d.demo !== 'water-cycle' ? plate(COVER[d.demo]) : lines ? el('p', { lang: langOf(lines) }, lines) : icon({ pdf: 'file', link: 'link', text: 'write' }[d.from] || 'camera'));
     docs.picture(d.id, 0).then(b => { if (!b) return; const src = URL.createObjectURL(b); face.replaceChildren(el('img', { src, alt: '', onload: () => URL.revokeObjectURL(src) })); });
-    return [d.id, el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', {}, bring.nameOf(d)), el('small', {}, t('book.pages', { n: d.pages.length }))))];
+    const name = bring.nameOf(d);
+    return [d.id, el('a', { class: 'doc', href: '#/page/' + d.id }, face, el('span', {}, el('strong', { lang: langOf(name) }, name), el('small', {}, t('book.pages', { n: d.pages.length }))))];
   }));
   let query = '', filter = 'all', sort = 'recent', field = null, grid = null, library = null;
   if (here.length) {

@@ -2,7 +2,7 @@
 import * as jobs from './jobs.js';
 import * as teacher from './teacher.js';
 import { avatar } from './avatar-view.js';
-import { el, icon, iconButton, move } from './ui.js';
+import { el, icon, iconButton, move, setProgress } from './ui.js';
 import { t } from './state.js';
 
 const dock = el('div', { id: 'dock' });
@@ -16,13 +16,13 @@ function jobRow(j) {
   row.draw = () => {
     name.textContent = j.name();
     note.textContent = j.state === 'paused' ? t('job.paused') : j.state === 'waiting' ? t('job.waiting') : j.kind === 'download' ? t('downloading', { p: Math.round(j.done * 100) }) : `${t('job.' + j.kind)} · ${t('job.of', { n: Math.min(j.total, Math.floor(j.done) + 1), total: j.total })}`;
-    row.style.setProperty('--part', j.done / j.total);
+    setProgress(row, j.done / j.total, name.textContent);
     if (was !== j.state) { was = j.state; pause.replaceChildren(icon(j.state === 'paused' ? 'play' : 'pause')); const label = t(j.state === 'paused' ? 'job.continue' : 'job.pause'); pause.setAttribute('aria-label', label); pause.title = label; }
   };
   return row;
 }
 function faceRow() {
-  const words = el('span', { class: 'said' }), pill = el('button', { type: 'button', class: 'open', onclick: () => go(teacher.call ? 'call' : 'chat') }, avatar(56, teacher.mood, () => teacher.call?.audio?.level() || { mic: 0, voice: 0, bright: .5 }), words), buttons = el('div', { class: 'ends' });
+  const words = el('span', { class: 'said', 'aria-live': 'polite' }), pill = el('button', { type: 'button', class: 'open', onclick: () => go(teacher.call ? 'call' : 'chat') }, avatar(56, teacher.mood, () => teacher.call?.audio?.level() || { mic: 0, voice: 0, bright: .5 }), words), buttons = el('div', { class: 'ends' });
   const row = el('div', { class: 'talk' }, pill, buttons);
   let was = '';
   row.draw = () => {

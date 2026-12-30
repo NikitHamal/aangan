@@ -26,6 +26,8 @@ export const back = path => (history.state?.inside ? history.back() : go(path, t
 function drawNav(name, full) {
   nav.hidden = full;
   document.body.classList.toggle('full', full);
+  const skip = document.querySelector('.skip');
+  if (skip) skip.textContent = t('skip');
   if (nav.dataset.app !== state.app) {
     nav.replaceChildren(el('a', { href: '#/pages', class: 'brand', 'aria-label': t('app'), tabIndex: -1 }, brand()), ...TABS.filter(tab => tab !== 'teacher' || site.teacher).map(tab => el('a', { href: '#/' + tab, 'data-tab': tab }, el('span', {}, icon(tab)), el('b', {}, t('nav.' + tab)))));
     nav.dataset.app = state.app;
@@ -34,6 +36,7 @@ function drawNav(name, full) {
 }
 
 async function show() {
+  if (location.hash === '#main') { main.focus(); return; }
   const mine = ++turn, [name = 'pages', id, extra] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (name === 'demo') {
     const doc = await openSample(id);
